@@ -633,9 +633,9 @@ class AnalisaService
             $lt = $ltMap->get($pid);
 
             $out = (float) ($ai->out ?? 0);
-            $jumlahHari = (int) ($ai->jumlah_hari_periode ?: 122);
+            $jumlahHari = (int) ($ai->jumlah_hari_periode ?: self::DEFAULT_IMPOR_JUMLAH_HARI);
             if ($jumlahHari <= 0) {
-                $jumlahHari = 122;
+                $jumlahHari = self::DEFAULT_IMPOR_JUMLAH_HARI;
             }
             // ADU murni per produk (tidak bergantung supplier)
             $aduRaw = $jumlahHari > 0 ? ($out / $jumlahHari) : 0.0;
@@ -1162,7 +1162,7 @@ class AnalisaService
         $reviewPeriod = (int) ($meta->review_period ?: 30);
         $bufferDays = max(0, $ltMax - $ltAvg) + $meta->tambahanHariAbc();
 
-        // Demand otomatis dari permintaan bahan baku Gudang Produksi (jendela 4 bulan)
+        // Demand otomatis dari permintaan bahan baku Gudang Produksi (periode impor N hari, lihat imporWindow)
         $jumlahHari = $this->imporWindow()['days'];
         $outTotal = (float) $this->pusatDemandImpor((int) $meta->produk_id)['total'];
 
@@ -1354,7 +1354,7 @@ class AnalisaService
             $harga = (float) ($existingAnalisa?->harga_per_satuan ?? $meta?->harga_per_satuan ?? $p->harga_hpp ?? 0);
             $moq = (float) ($p->satuan_order_moq ?: 1);
 
-            // Jendela 4 bulan terakhir (otomatis); ADU = total permintaan / jumlah hari jendela
+            // Periode impor N hari terakhir (lihat imporWindow); ADU = total permintaan / jumlah hari jendela
             $win = $this->imporWindow();
             $periodeMulai = $win['start']->toDateString();
             $periodeAkhir = $win['end']->toDateString();
@@ -1950,33 +1950,44 @@ class AnalisaService
         return $this->demand()->aduBahanPusat([$produkId], null, $w)[$produkId] ?? ['total' => 0.0, 'adu' => 0.0];
     }
 
-    public const SETTING_IMPOR_PERIODE_MULAI = 'impor_periode_mulai';
+    /** Key analisa_setting: jumlah hari periode OUT impor (global, semua SKU). */
+    public const SETTING_IMPOR_JUMLAH_HARI = 'impor_jumlah_hari';
 
-    public const SETTING_IMPOR_PERIODE_AKHIR = 'impor_periode_akhir';
+    public const DEFAULT_IMPOR_JUMLAH_HARI = 122;
+
+    public const MIN_IMPOR_JUMLAH_HARI = 30;
+
+    public const MAX_IMPOR_JUMLAH_HARI = 365;
+
+    /** Jumlah hari periode OUT impor dari pengaturan; kosong/rusak/di luar batas = default 122. */
+    public function imporJumlahHari(): int
+    {
+        $nilai = AnalisaSetting::getValue(self::SETTING_IMPOR_JUMLAH_HARI);
+
+        if ($nilai === null || ! ctype_digit($nilai)) {
+            return self::DEFAULT_IMPOR_JUMLAH_HARI;
+        }
+
+        $n = (int) $nilai;
+
+        return $n >= self::MIN_IMPOR_JUMLAH_HARI && $n <= self::MAX_IMPOR_JUMLAH_HARI
+            ? $n
+            : self::DEFAULT_IMPOR_JUMLAH_HARI;
+    }
 
     /**
-     * Periode OUT global impor: dari pengaturan bila keduanya valid, selain itu jendela 4 bulan terakhir.
+     * Periode OUT global impor: N hari terakhir sampai hari ini (inklusif), N = imporJumlahHari().
+     * Jumlah hari tetap, tidak bergantung panjang bulan.
      *
      * @return array{start: Carbon, end: Carbon, days: int, custom: bool}
      */
     public function imporWindow(): array
     {
-        $mulai = AnalisaSetting::getValue(self::SETTING_IMPOR_PERIODE_MULAI);
-        $akhir = AnalisaSetting::getValue(self::SETTING_IMPOR_PERIODE_AKHIR);
+        $n = $this->imporJumlahHari();
+        $end = now();
 
-        if ($mulai && $akhir) {
-            try {
-                $start = Carbon::parse($mulai);
-                $end = Carbon::parse($akhir);
-                if ($end->gte($start)) {
-                    return $this->demand()->windowBetween($start, $end) + ['custom' => true];
-                }
-            } catch (\Throwable) {
-                // nilai rusak -> jatuh ke default
-            }
-        }
-
-        return $this->demand()->window() + ['custom' => false];
+        return $this->demand()->windowBetween($end->copy()->subDays($n - 1), $end)
+            + ['custom' => $n !== self::DEFAULT_IMPOR_JUMLAH_HARI];
     }
 
     private function pusatAdu(int $produkId): float

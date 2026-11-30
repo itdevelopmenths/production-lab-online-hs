@@ -838,7 +838,7 @@ class AnalisaController extends Controller
                 'faktor_konversi' => (float) ($ai->produk?->faktor_konversi ?: 1),
                 'periode_mulai' => $ai->periode_mulai?->format('Y-m-d'),
                 'periode_akhir' => $ai->periode_akhir?->format('Y-m-d'),
-                'jumlah_hari_periode' => (int) ($ai->jumlah_hari_periode ?: 122),
+                'jumlah_hari_periode' => (int) ($ai->jumlah_hari_periode ?: AnalisaService::DEFAULT_IMPOR_JUMLAH_HARI),
                 'adu_base' => (float) $ai->adu_base,
                 'adu_eta' => (float) $ai->adu_eta,
                 'klasifikasi_abc' => $ai->klasifikasi_abc,

@@ -6,6 +6,7 @@ use App\Models\AnalisaFulfillmentInput;
 use App\Models\Gudang;
 use App\Models\KartuStok;
 use App\Models\Produk;
+use App\Services\AnalisaService;
 use App\Services\DemandAduService;
 use Carbon\CarbonInterface;
 
@@ -34,6 +35,17 @@ trait SeedsDemandRequests
             'referensi_id' => null,
             'catatan' => 'Fixture pemakaian produksi',
         ]);
+    }
+
+    /**
+     * Pemakaian bahan di batch produksi hari ini sehingga ADU Impor (total ÷ jumlah hari periode impor) = $adu per hari.
+     */
+    protected function seedImporDemand(Produk $produk, float $adu): KartuStok
+    {
+        $days = app(AnalisaService::class)->imporWindow()['days'];
+        $pusatDays = app(DemandAduService::class)->window()['days'];
+
+        return $this->seedPusatDemand($produk, $adu * $days / $pusatDays);
     }
 
     /**
@@ -68,7 +80,7 @@ trait SeedsDemandRequests
     {
         return Gudang::firstOrCreate(
             ['tipe' => $tipe],
-            ['kode' => 'T-' . strtoupper(substr($tipe, 0, 4)), 'nama' => 'Gudang Uji ' . $tipe, 'is_pusat' => false, 'status' => 'aktif']
+            ['kode' => 'T-'.strtoupper(substr($tipe, 0, 4)), 'nama' => 'Gudang Uji '.$tipe, 'is_pusat' => false, 'status' => 'aktif']
         );
     }
 }

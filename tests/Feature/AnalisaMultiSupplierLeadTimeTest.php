@@ -523,7 +523,7 @@ class AnalisaMultiSupplierLeadTimeTest extends TestCase
         ]);
 
         // ADU = 100.0 per hari dari permintaan bahan baku Gudang Produksi
-        $this->seedPusatDemand($this->produkImpor, 100);
+        $this->seedImporDemand($this->produkImpor, 100);
         AnalisaImpor::create([
             'produk_id' => $this->produkImpor->id,
             'supplier_terpilih_id' => $this->supplierA->id,

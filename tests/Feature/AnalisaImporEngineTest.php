@@ -266,7 +266,7 @@ class AnalisaImporEngineTest extends TestCase
         $abcA = \App\Models\KlasifikasiAbc::where('kode', 'a')->firstOrFail();
 
         // ADU otomatis dari permintaan bahan baku Gudang Produksi: 448 pcs/hari (jendela 4 bulan)
-        $this->seedPusatDemand($p, 448);
+        $this->seedImporDemand($p, 448);
 
         // 2. Submit update manual impor (out/periode tidak lagi diinput manual)
         $res = $this->postJson(route('analisa.update-manual-impor'), [
@@ -284,8 +284,8 @@ class AnalisaImporEngineTest extends TestCase
         // 3. Verifikasi hasil kalkulasi engine pada database
         $ai = AnalisaImpor::where('produk_id', $p->id)->firstOrFail();
 
-        // Jumlah hari = jendela 4 bulan terakhir (otomatis)
-        $this->assertEquals(app(\App\Services\DemandAduService::class)->window()['days'], $ai->jumlah_hari_periode);
+        // Jumlah hari = periode impor (default 122 hari bergulir)
+        $this->assertEquals(app(\App\Services\AnalisaService::class)->imporWindow()['days'], $ai->jumlah_hari_periode);
 
         // ADU Base = 448 pcs/hari (murni per produk, tidak bergantung supplier / LT)
         $this->assertEqualsWithDelta(448.0, (float) $ai->adu_base, 0.01);
