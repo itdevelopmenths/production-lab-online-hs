@@ -189,8 +189,8 @@
         lokalSubTab: 'rekomendasi',
         imporSubTab: 'rekomendasi',
         // Periode OUT global impor (satu untuk semua SKU); nilai awal dari server pada load().
-        imporPeriode: { mulai: '', akhir: '', jumlah_hari: 0, custom: false },
-        imporPeriodeForm: { mulai: '', akhir: '' },
+        imporPeriode: { mulai: '', akhir: '', jumlah_hari: 0, custom: false, default_hari: 122 },
+        imporJumlahHariForm: '',
         savingImporPeriode: false,
         rows: [],
         tables: {
@@ -1390,15 +1390,10 @@
             this.savingAddSku = false;
           }
         },
-        imporPeriodeHari(){
-          const { mulai, akhir } = this.imporPeriodeForm;
-          if (!mulai || !akhir) return 0;
-          const diff = Math.round((new Date(akhir) - new Date(mulai)) / 86400000) + 1;
-          return diff > 0 ? diff : 0;
-        },
         async simpanImporPeriode(reset = false){
-          if (!reset && this.imporPeriodeHari() <= 0) {
-            Swal.fire({ icon: 'error', title: 'Periode tidak valid', text: 'Periode akhir tidak boleh sebelum periode mulai.', confirmButtonColor: '#111111' });
+          const n = Number(this.imporJumlahHariForm);
+          if (!reset && (!Number.isInteger(n) || n < 30 || n > 365)) {
+            Swal.fire({ icon: 'error', title: 'Jumlah hari tidak valid', text: 'Jumlah hari harus 30–365.', confirmButtonColor: '#111111' });
             return;
           }
           this.savingImporPeriode = true;
@@ -1410,13 +1405,16 @@
                 'Accept': 'application/json',
                 'X-CSRF-TOKEN': '{{ csrf_token() }}'
               },
-              body: JSON.stringify({
-                periode_mulai: reset ? null : this.imporPeriodeForm.mulai,
-                periode_akhir: reset ? null : this.imporPeriodeForm.akhir
-              })
+              body: JSON.stringify({ jumlah_hari: reset ? null : n })
             });
-            const j = await res.json();
+            if (res.status === 419) {
+              Swal.fire({ icon: 'error', title: 'Sesi habis', text: 'Sesi habis, muat ulang halaman.', confirmButtonColor: '#111111' });
+              return;
+            }
+            const isJson = (res.headers.get('content-type') || '').includes('application/json');
+            const j = isJson ? await res.json() : {};
             if (res.ok && j.success) {
+              Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: j.message, showConfirmButton: false, timer: 2500 });
               await this.load();
             } else {
               const msg = j.message || (j.errors ? Object.values(j.errors)[0][0] : 'Gagal menyimpan periode.');
@@ -1454,7 +1452,7 @@
           }
         },
         simulasiImporJumlahHari(){
-          return Number(this.imporPeriode.jumlah_hari) || 122;
+          return Number(this.imporPeriode.jumlah_hari) || Number(this.imporPeriode.default_hari) || 122;
         },
         simulasiImporTambahanBuffer(){
           if (this.manualImporForm.klasifikasi_abc_id) {
@@ -1845,7 +1843,7 @@
               this.meta = j.meta;
               if (this.tab === 'impor' && j.meta.periode) {
                 this.imporPeriode = j.meta.periode;
-                this.imporPeriodeForm = { mulai: j.meta.periode.mulai, akhir: j.meta.periode.akhir };
+                this.imporJumlahHariForm = j.meta.periode.jumlah_hari;
               }
             }
             // Auto-check items with status 'order' / 'po'

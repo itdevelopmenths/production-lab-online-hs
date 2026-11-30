@@ -180,6 +180,22 @@ class AnalisaImporPeriodeTest extends TestCase
         $this->assertContains('analisa.periode_impor', app(PermissionCatalogService::class)->getAllPermissionKeys());
     }
 
+    public function test_halaman_manager_tampil_form_jumlah_hari(): void
+    {
+        $manager = User::where('email', 'manager@heavenscent.id')->firstOrFail();
+
+        $this->actingAs($manager)->get(route('analisa.index'))->assertOk()
+            ->assertSee('Periode OUT (semua SKU impor)')
+            ->assertSee('x-model.number="imporJumlahHariForm"', false);
+    }
+
+    public function test_halaman_purchasing_hanya_info_periode_tanpa_form(): void
+    {
+        $this->actingAs($this->purchasing)->get(route('analisa.index'))->assertOk()
+            ->assertSee('Periode OUT (semua SKU impor)')
+            ->assertDontSee('x-model.number="imporJumlahHariForm"', false);
+    }
+
     public function test_setting_tanggal_lama_diabaikan(): void
     {
         AnalisaSetting::setValue('impor_periode_mulai', '2026-07-01');
