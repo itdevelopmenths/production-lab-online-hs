@@ -211,6 +211,7 @@ class PermissionCatalogService
                     'actions' => [
                         'analisa.view' => 'Lihat Perhitungan Analisa Stok',
                         'analisa.manage' => 'Simpan Konfigurasi Parameter',
+                        'analisa.periode_impor' => 'Atur Jumlah Hari Periode Impor',
                         'analisa.snapshot' => 'Simpan Riwayat Snapshot Analisa',
                         'analisa.create_po' => 'Buat PO Otomatis dari Rekomendasi',
                     ],

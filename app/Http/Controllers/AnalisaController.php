@@ -735,38 +735,42 @@ class AnalisaController extends Controller
     }
 
     /**
-     * Atur periode OUT global untuk seluruh SKU impor (kosongkan keduanya = jendela 4 bulan terakhir).
+     * Atur jumlah hari periode OUT global untuk seluruh SKU impor (N hari terakhir sampai hari ini).
+     * jumlah_hari = null mengembalikan ke default 122 hari.
      */
     public function updateImporPeriode(Request $request): JsonResponse
     {
-        $this->authorize('analisa.manage');
+        $this->authorize('analisa.periode_impor');
+
+        $min = AnalisaService::MIN_IMPOR_JUMLAH_HARI;
+        $max = AnalisaService::MAX_IMPOR_JUMLAH_HARI;
 
         $data = $request->validate([
-            'periode_mulai' => ['nullable', 'date', 'required_with:periode_akhir'],
-            'periode_akhir' => ['nullable', 'date', 'required_with:periode_mulai', 'after_or_equal:periode_mulai'],
+            'jumlah_hari' => ['present', 'nullable', 'integer', "min:{$min}", "max:{$max}"],
         ], [
-            'periode_mulai.required_with' => 'Periode mulai wajib diisi bersama periode akhir.',
-            'periode_akhir.required_with' => 'Periode akhir wajib diisi bersama periode mulai.',
-            'periode_akhir.after_or_equal' => 'Periode akhir tidak boleh sebelum periode mulai.',
+            'jumlah_hari.present' => 'Jumlah hari wajib dikirim.',
+            'jumlah_hari.integer' => 'Jumlah hari harus bilangan bulat.',
+            'jumlah_hari.min' => "Jumlah hari minimal {$min}.",
+            'jumlah_hari.max' => "Jumlah hari maksimal {$max}.",
         ]);
 
-        $mulai = ! empty($data['periode_mulai']) ? Carbon::parse($data['periode_mulai'])->toDateString() : null;
-        $akhir = ! empty($data['periode_akhir']) ? Carbon::parse($data['periode_akhir'])->toDateString() : null;
+        $n = $data['jumlah_hari'] === null ? null : (int) $data['jumlah_hari'];
 
-        DB::transaction(function () use ($mulai, $akhir) {
-            AnalisaSetting::setValue(AnalisaService::SETTING_IMPOR_PERIODE_MULAI, $mulai);
-            AnalisaSetting::setValue(AnalisaService::SETTING_IMPOR_PERIODE_AKHIR, $akhir);
+        DB::transaction(function () use ($n) {
+            AnalisaSetting::setValue(AnalisaService::SETTING_IMPOR_JUMLAH_HARI, $n === null ? null : (string) $n);
             $this->analisa->generateImpor(null, auth()->id());
         });
 
         return response()->json([
             'success' => true,
-            'message' => $mulai ? 'Periode OUT impor diperbarui & analisa dihitung ulang.' : 'Periode OUT impor dikembalikan ke 4 bulan terakhir.',
+            'message' => $n === null
+                ? 'Periode OUT impor dikembalikan ke '.AnalisaService::DEFAULT_IMPOR_JUMLAH_HARI.' hari.'
+                : "Periode OUT impor diatur {$n} hari & analisa dihitung ulang.",
             'periode' => $this->imporPeriodeMeta(),
         ]);
     }
 
-    /** @return array{mulai: string, akhir: string, jumlah_hari: int, custom: bool} */
+    /** @return array{mulai: string, akhir: string, jumlah_hari: int, custom: bool, default_hari: int} */
     private function imporPeriodeMeta(): array
     {
         $w = $this->analisa->imporWindow();
@@ -776,6 +780,7 @@ class AnalisaController extends Controller
             'akhir' => $w['end']->toDateString(),
             'jumlah_hari' => $w['days'],
             'custom' => $w['custom'],
+            'default_hari' => AnalisaService::DEFAULT_IMPOR_JUMLAH_HARI,
         ];
     }
 

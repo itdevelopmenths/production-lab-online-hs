@@ -39,6 +39,7 @@ class PermissionSeeder extends Seeder
 
             // Analisa Stok
             'analisa.view', 'analisa.manage', 'analisa.snapshot', 'analisa.create_po',
+            'analisa.periode_impor',
 
             // Produksi (Batch)
             'batch.view', 'batch.create', 'batch.release',

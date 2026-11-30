@@ -249,7 +249,7 @@ Route::middleware('auth')->group(function () {
         Route::post('generate-impor', [AnalisaController::class, 'generateImpor'])
             ->middleware('can:analisa.manage')->name('generate-impor');
         Route::post('impor-periode', [AnalisaController::class, 'updateImporPeriode'])
-            ->middleware('can:analisa.manage')->name('impor-periode.update');
+            ->middleware('can:analisa.periode_impor')->name('impor-periode.update');
         Route::post('stages-impor', [AnalisaController::class, 'updateLeadTimeStagesImpor'])
             ->middleware('can:analisa.manage')->name('stages-impor.update');
         Route::post('stages-lokal', [AnalisaController::class, 'updateLeadTimeStages'])

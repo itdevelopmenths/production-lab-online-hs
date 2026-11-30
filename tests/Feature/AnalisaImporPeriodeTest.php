@@ -2,13 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Models\AnalisaImpor;
 use App\Models\AnalisaSetting;
 use App\Models\Produk;
 use App\Models\User;
 use App\Services\AnalisaService;
+use App\Services\Authorization\PermissionCatalogService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Spatie\Permission\Models\Permission;
 use Tests\Concerns\SeedsDemandRequests;
 use Tests\TestCase;
 
@@ -75,6 +78,106 @@ class AnalisaImporPeriodeTest extends TestCase
     public static function nilaiRusak(): array
     {
         return [['abc'], ['0'], ['29'], ['366'], ['9999'], ['90.5'], ['-90']];
+    }
+
+    private function setJumlahHari(mixed $n, ?User $user = null)
+    {
+        $user ??= User::where('email', 'manager@heavenscent.id')->firstOrFail();
+
+        return $this->actingAs($user)->postJson(route('analisa.impor-periode.update'), ['jumlah_hari' => $n]);
+    }
+
+    public function test_manager_ubah_jumlah_hari_berlaku_semua_sku(): void
+    {
+        $a = $this->botol('BTL-A');
+        $b = $this->botol('BTL-B');
+        $this->seedPusatDemand($a, 5);
+        $this->seedPusatDemand($b, 6);
+
+        $this->setJumlahHari(90)->assertOk()->assertJson(['success' => true]);
+
+        foreach ([$a, $b] as $p) {
+            $ai = AnalisaImpor::where('produk_id', $p->id)->firstOrFail();
+            $this->assertSame(90, (int) $ai->jumlah_hari_periode);
+            $this->assertSame('2026-09-02', $ai->periode_mulai->toDateString());
+            $this->assertSame('2026-11-30', $ai->periode_akhir->toDateString());
+        }
+
+        $meta = $this->getJson(route('analisa.impor.data'))->assertOk()->json('meta.periode');
+        $this->assertSame(90, $meta['jumlah_hari']);
+        $this->assertTrue($meta['custom']);
+        $this->assertSame(122, $meta['default_hari']);
+        $this->assertSame('2026-09-02', $meta['mulai']);
+        $this->assertSame('2026-11-30', $meta['akhir']);
+    }
+
+    public function test_out_hanya_dihitung_dalam_n_hari(): void
+    {
+        $p = $this->botol();
+        $dalam = $this->seedPusatDemand($p, 10, now()->subDays(10));
+        $this->seedPusatDemand($p, 7, now()->subDays(100));
+
+        $this->setJumlahHari(90)->assertOk();
+
+        $ai = AnalisaImpor::where('produk_id', $p->id)->firstOrFail();
+        $this->assertEquals(round((float) $dalam->qty), (float) $ai->out);
+        $this->assertEqualsWithDelta((float) $dalam->qty / 90, (float) $ai->adu_base, 0.01);
+    }
+
+    public function test_reset_null_kembali_122(): void
+    {
+        $this->botol();
+        $this->setJumlahHari(90)->assertOk();
+        $this->assertTrue(app(AnalisaService::class)->imporWindow()['custom']);
+
+        $this->setJumlahHari(null)->assertOk();
+
+        $w = app(AnalisaService::class)->imporWindow();
+        $this->assertSame(122, $w['days']);
+        $this->assertFalse($w['custom']);
+    }
+
+    #[DataProvider('jumlahHariInvalid')]
+    public function test_jumlah_hari_invalid_ditolak(mixed $n): void
+    {
+        $this->setJumlahHari($n)->assertStatus(422)->assertJsonValidationErrors('jumlah_hari');
+
+        $this->assertNull(AnalisaSetting::getValue(AnalisaService::SETTING_IMPOR_JUMLAH_HARI));
+    }
+
+    public static function jumlahHariInvalid(): array
+    {
+        return [[29], [366], [90.5], ['abc'], [0], [-90]];
+    }
+
+    public function test_string_angka_diterima(): void
+    {
+        $this->setJumlahHari('90')->assertOk();
+
+        $this->assertSame(90, app(AnalisaService::class)->imporWindow()['days']);
+    }
+
+    public function test_purchasing_tanpa_permission_ditolak(): void
+    {
+        $this->setJumlahHari(90, $this->purchasing)->assertForbidden();
+
+        $this->assertNull(AnalisaSetting::getValue(AnalisaService::SETTING_IMPOR_JUMLAH_HARI));
+    }
+
+    public function test_gudang_ditolak(): void
+    {
+        $gudang = User::where('email', 'gudang@heavenscent.id')->firstOrFail();
+
+        $this->setJumlahHari(90, $gudang)->assertForbidden();
+    }
+
+    public function test_permission_periode_impor_ada_di_catalog_dan_hanya_manager(): void
+    {
+        $this->assertNotNull(Permission::where('name', 'analisa.periode_impor')->first());
+        $this->assertTrue(User::where('email', 'manager@heavenscent.id')->firstOrFail()->can('analisa.periode_impor'));
+        $this->assertFalse($this->purchasing->can('analisa.periode_impor'));
+
+        $this->assertContains('analisa.periode_impor', app(PermissionCatalogService::class)->getAllPermissionKeys());
     }
 
     public function test_setting_tanggal_lama_diabaikan(): void

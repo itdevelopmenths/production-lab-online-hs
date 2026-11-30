@@ -104,10 +104,12 @@ class AnalisaImporFinalReviewTest extends TestCase
             'supplier_id' => $sup->id, 'produk_id' => $p->id, 'jumlah_transaksi' => 2,
             'average_lt_hari' => 60.0, 'max_lt_hari' => 70.0, 'diperbarui_pada' => now(),
         ]);
-        // 10/hari pada jendela default; periode global 2026-07-01..2026-09-28 (90 hari) hanya memuat entri 2026-08-15.
-        $dalam = $this->seedPusatDemand($p, 10, Carbon::parse('2026-08-15'));
-        $this->actingAs($this->purchasing)->postJson(route('analisa.impor-periode.update'), [
-            'periode_mulai' => '2026-07-01', 'periode_akhir' => '2026-09-28',
+        // Periode global 90 hari bergulir (2026-09-02..2026-11-30) memuat entri 10 hari lalu; ADU = qty ÷ 90.
+        $this->travelTo(Carbon::parse('2026-11-30 10:00'));
+        $dalam = $this->seedPusatDemand($p, 10, now()->subDays(10));
+        $manager = User::where('email', 'manager@heavenscent.id')->firstOrFail();
+        $this->actingAs($manager)->postJson(route('analisa.impor-periode.update'), [
+            'jumlah_hari' => 90,
         ])->assertOk();
         $this->actingAs($this->purchasing)->postJson(route('analisa.update-manual-impor'), [
             'produk_id' => $p->id, 'review_period' => 30,

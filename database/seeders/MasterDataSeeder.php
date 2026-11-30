@@ -7,11 +7,15 @@ use App\Models\AnalisaImporMeta;
 use App\Models\AnalisaLokalInput;
 use App\Models\Bom;
 use App\Models\Gudang;
+use App\Models\KartuStok;
 use App\Models\LeadTimeStage;
 use App\Models\Produk;
 use App\Models\Supplier;
+use App\Services\AnalisaService;
+use App\Services\DemandAduService;
 use App\Services\StokService;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
 class MasterDataSeeder extends Seeder
 {
@@ -38,7 +42,7 @@ class MasterDataSeeder extends Seeder
         // Multi-supplier relasi aktif
         foreach ([$alk, $oil, $btl, $cap] as $p) {
             if ($p->supplier_id) {
-                \Illuminate\Support\Facades\DB::table('produk_supplier')->updateOrInsert(
+                DB::table('produk_supplier')->updateOrInsert(
                     ['produk_id' => $p->id, 'supplier_id' => $p->supplier_id],
                     ['status' => 'aktif', 'created_at' => now(), 'updated_at' => now()]
                 );
@@ -61,19 +65,20 @@ class MasterDataSeeder extends Seeder
         // ===== Demand ADU Gudang Pusat: pemakaian bahan di batch produksi (4 bulan terakhir) =====
         // ADU bahan = total bahan keluar ber-referensi batch_produksi / jumlah hari jendela (DemandAduService).
         // Riwayat pemakaian contoh dicatat langsung di kartu stok (tanpa mengubah saldo stok).
-        $days = app(\App\Services\DemandAduService::class)->window()['days'];
+        $days = app(DemandAduService::class)->window()['days'];
         // ALK-01 (lokal): terjual rata-rata 39.303,25/bulan -> total 4 bulan; ADU lokal = total ÷ 120.
-        // BTL-P50 (impor): ADU 47.312/122 per hari sepanjang jendela.
-        foreach ([[$alk, 39303.25 * 4 / $days], [$btl, 47312 / 122]] as [$produkDemand, $aduDemand]) {
-            $sudahAda = \App\Models\KartuStok::where('produk_id', $produkDemand->id)
+        // BTL-P50 (impor): ADU 47.312/122 per hari sepanjang jendela periode impor (N hari, default 122).
+        $hariImpor = app(AnalisaService::class)->imporWindow()['days'];
+        foreach ([[$alk, 39303.25 * 4 / $days, $days], [$btl, 47312 / 122, $hariImpor]] as [$produkDemand, $aduDemand, $hariDemand]) {
+            $sudahAda = KartuStok::where('produk_id', $produkDemand->id)
                 ->where('referensi_tipe', 'batch_produksi')->where('catatan', 'Seed pemakaian produksi')->exists();
             if (! $sudahAda) {
-                \App\Models\KartuStok::create([
+                KartuStok::create([
                     'tanggal' => now()->toDateString(),
                     'produk_id' => $produkDemand->id,
                     'gudang_id' => $gOps->id,
                     'tipe' => 'out',
-                    'qty' => round($aduDemand * $days, 2),
+                    'qty' => round($aduDemand * $hariDemand, 2),
                     'saldo_setelah' => 0,
                     'referensi_tipe' => 'batch_produksi',
                     'referensi_id' => null,
@@ -93,7 +98,7 @@ class MasterDataSeeder extends Seeder
             LeadTimeStage::firstOrCreate(['produk_id' => $alk->id, 'skenario' => 'average', 'tahap' => $tahap], ['jumlah_hari' => $avg]);
             LeadTimeStage::firstOrCreate(['produk_id' => $alk->id, 'skenario' => 'max', 'tahap' => $tahap], ['jumlah_hari' => $max, 'tambahan_buffer_hari' => $tahap === 'input' ? 2 : null]);
         }
-        app(\App\Services\AnalisaService::class)->generateLokal($alk->id);
+        app(AnalisaService::class)->generateLokal($alk->id);
 
         // ===== Analisa Impor (BTL-P50) =====
         $meta = AnalisaImporMeta::firstOrCreate(['produk_id' => $btl->id], [
