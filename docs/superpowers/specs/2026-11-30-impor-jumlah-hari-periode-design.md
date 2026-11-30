@@ -48,11 +48,14 @@ diatur Manager dari UI. Default N = 122.
   `{start, end, days, custom}`; `custom` = N ≠ default.
 - `DemandAduService`: tidak berubah (`window()` tetap dipakai lokal).
 - `AnalisaController::updateImporPeriode` diganti menerima `jumlah_hari`
-  (`required|integer|min:30|max:365`), atau `null` untuk reset ke 122. Simpan setting,
+  (`required|integer|min:30|max:365`), atau `reset: true` untuk kembali ke 122.
+  `jumlah_hari` kosong/null tanpa `reset` ditolak 422 (string kosong tidak boleh diam-diam mereset). Simpan setting,
   `generateImpor()` di transaksi yang sama (seperti sekarang). `authorize('analisa.periode_impor')`.
 - Route `analisa.impor-periode.update` dipertahankan (nama & URL), middleware diganti
   `can:analisa.periode_impor`.
-- `imporPeriodeMeta()` tambah `jumlah_hari_setting` (N) di samping `mulai/akhir/jumlah_hari`.
+- `imporPeriodeMeta()` tambah `default_hari` (122), `min_hari` (30), `max_hari` (365) di samping
+  `mulai/akhir/jumlah_hari/custom`. `jumlah_hari` selalu = N, jadi tidak perlu field `jumlah_hari_setting` terpisah.
+  UI mengambil batas input dari `min_hari`/`max_hari`, bukan angka tertulis.
 
 **Hapus mekanisme lama**
 - Konstanta & pembacaan `SETTING_IMPOR_PERIODE_MULAI/AKHIR` dihapus.

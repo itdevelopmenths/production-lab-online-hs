@@ -10,6 +10,7 @@ use App\Services\AnalisaService;
 use App\Services\Authorization\PermissionCatalogService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\Models\Permission;
 use Tests\Concerns\SeedsDemandRequests;
@@ -124,13 +125,20 @@ class AnalisaImporPeriodeTest extends TestCase
         $this->assertEqualsWithDelta((float) $dalam->qty / 90, (float) $ai->adu_base, 0.01);
     }
 
-    public function test_reset_null_kembali_122(): void
+    private function postPeriode(array $payload)
+    {
+        $manager = User::where('email', 'manager@heavenscent.id')->firstOrFail();
+
+        return $this->actingAs($manager)->postJson(route('analisa.impor-periode.update'), $payload);
+    }
+
+    public function test_reset_eksplisit_kembali_122(): void
     {
         $this->botol();
         $this->setJumlahHari(90)->assertOk();
         $this->assertTrue(app(AnalisaService::class)->imporWindow()['custom']);
 
-        $this->setJumlahHari(null)->assertOk();
+        $this->postPeriode(['reset' => true])->assertOk();
 
         $w = app(AnalisaService::class)->imporWindow();
         $this->assertSame(122, $w['days']);
@@ -148,6 +156,57 @@ class AnalisaImporPeriodeTest extends TestCase
     public static function jumlahHariInvalid(): array
     {
         return [[29], [366], [90.5], ['abc'], [0], [-90]];
+    }
+
+    public function test_payload_tanpa_jumlah_hari_ditolak(): void
+    {
+        $this->setJumlahHari(90)->assertOk();
+
+        $this->postPeriode([])->assertStatus(422)->assertJsonValidationErrors('jumlah_hari');
+
+        $this->assertSame(90, app(AnalisaService::class)->imporWindow()['days']);
+    }
+
+    #[DataProvider('jumlahHariKosong')]
+    public function test_jumlah_hari_kosong_tanpa_reset_ditolak_dan_tidak_mereset(mixed $kosong): void
+    {
+        $this->setJumlahHari(90)->assertOk();
+
+        $this->setJumlahHari($kosong)->assertStatus(422)->assertJsonValidationErrors('jumlah_hari');
+
+        $this->assertSame(90, app(AnalisaService::class)->imporWindow()['days']);
+    }
+
+    public static function jumlahHariKosong(): array
+    {
+        return [[''], [null]];
+    }
+
+    public function test_meta_memuat_batas_min_max(): void
+    {
+        $meta = $this->actingAs($this->purchasing)->getJson(route('analisa.impor.data'))->assertOk()->json('meta.periode');
+
+        $this->assertSame(30, $meta['min_hari']);
+        $this->assertSame(365, $meta['max_hari']);
+    }
+
+    public function test_generate_impor_membaca_setting_periode_sekali_per_run(): void
+    {
+        foreach (['BTL-1', 'BTL-2', 'BTL-3'] as $sku) {
+            $this->seedPusatDemand($this->botol($sku), 5);
+        }
+        AnalisaSetting::setValue(AnalisaService::SETTING_IMPOR_JUMLAH_HARI, '90');
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        app(AnalisaService::class)->generateImpor();
+        $bacaSetting = collect(DB::getQueryLog())
+            ->filter(fn ($q) => str_contains($q['query'], 'analisa_setting') && str_starts_with(strtolower(ltrim($q['query'])), 'select'))
+            ->count();
+        DB::disableQueryLog();
+
+        $this->assertSame(1, $bacaSetting);
+        $this->assertSame([90], AnalisaImpor::pluck('jumlah_hari_periode')->unique()->values()->all());
     }
 
     public function test_string_angka_diterima(): void
@@ -186,7 +245,9 @@ class AnalisaImporPeriodeTest extends TestCase
 
         $this->actingAs($manager)->get(route('analisa.index'))->assertOk()
             ->assertSee('Periode OUT (semua SKU impor)')
-            ->assertSee('x-model.number="imporJumlahHariForm"', false);
+            ->assertSee('x-model.number="imporJumlahHariForm"', false)
+            ->assertSee(':min="imporPeriode.min_hari"', false)
+            ->assertSee(':max="imporPeriode.max_hari"', false);
     }
 
     public function test_halaman_purchasing_hanya_info_periode_tanpa_form(): void

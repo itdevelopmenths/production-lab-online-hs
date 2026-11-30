@@ -1163,8 +1163,9 @@ class AnalisaService
         $bufferDays = max(0, $ltMax - $ltAvg) + $meta->tambahanHariAbc();
 
         // Demand otomatis dari permintaan bahan baku Gudang Produksi (periode impor N hari, lihat imporWindow)
-        $jumlahHari = $this->imporWindow()['days'];
-        $outTotal = (float) $this->pusatDemandImpor((int) $meta->produk_id)['total'];
+        $win = $this->imporWindow();
+        $jumlahHari = $win['days'];
+        $outTotal = (float) $this->pusatDemandImpor((int) $meta->produk_id, $win)['total'];
 
         $varianHasil = [];
         $totalQtyOrder = 0.0;
@@ -1302,6 +1303,8 @@ class AnalisaService
 
         $generated = [];
         $now = now();
+        // Periode impor dihitung sekali per run: satu baca setting, jendela sama untuk semua SKU.
+        $win = $this->imporWindow();
 
         foreach ($products as $p) {
             $meta = AnalisaImporMeta::where('produk_id', $p->id)->first();
@@ -1349,13 +1352,12 @@ class AnalisaService
             ])->save();
 
             // 2. Data Out, Periode, & Harga
-            $demandImpor = $this->pusatDemandImpor((int) $p->id);
+            $demandImpor = $this->pusatDemandImpor((int) $p->id, $win);
             $out = (float) $demandImpor['total'];
             $harga = (float) ($existingAnalisa?->harga_per_satuan ?? $meta?->harga_per_satuan ?? $p->harga_hpp ?? 0);
             $moq = (float) ($p->satuan_order_moq ?: 1);
 
             // Periode impor N hari terakhir (lihat imporWindow); ADU = total permintaan / jumlah hari jendela
-            $win = $this->imporWindow();
             $periodeMulai = $win['start']->toDateString();
             $periodeAkhir = $win['end']->toDateString();
             $jumlahHari = $win['days'];
@@ -1942,10 +1944,14 @@ class AnalisaService
         return $this->demand()->aduBahanPusat([$produkId])[$produkId] ?? ['total' => 0.0, 'adu' => 0.0];
     }
 
-    /** Permintaan bahan impor dalam periode global impor (lihat imporWindow). */
-    public function pusatDemandImpor(int $produkId): array
+    /**
+     * Permintaan bahan impor dalam periode global impor (lihat imporWindow).
+     *
+     * @param  array{start: Carbon, end: Carbon, days: int}|null  $window  jendela yang sudah dihitung pemanggil; null = hitung sekarang
+     */
+    public function pusatDemandImpor(int $produkId, ?array $window = null): array
     {
-        $w = $this->imporWindow();
+        $w = $window ?? $this->imporWindow();
 
         return $this->demand()->aduBahanPusat([$produkId], null, $w)[$produkId] ?? ['total' => 0.0, 'adu' => 0.0];
     }

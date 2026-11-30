@@ -15,7 +15,7 @@
             <form @submit.prevent="simpanImporPeriode(false)" class="flex flex-wrap items-end gap-2">
                 <label class="flex flex-col gap-1 text-[11px] text-[#667085] dark:text-gray-400">
                     Jumlah hari
-                    <input type="number" min="30" max="365" step="1" required x-model.number="imporJumlahHariForm" class="h-9 w-24 px-2.5 text-xs border border-[#E8E8E8] dark:border-gray-700 bg-white dark:bg-gray-950 focus:border-[#111111] dark:focus:border-white tabular-nums text-[#101828] dark:text-white outline-none rounded-[6px]">
+                    <input type="number" :min="imporPeriode.min_hari" :max="imporPeriode.max_hari" step="1" required x-model.number="imporJumlahHariForm" class="h-9 w-24 px-2.5 text-xs border border-[#E8E8E8] dark:border-gray-700 bg-white dark:bg-gray-950 focus:border-[#111111] dark:focus:border-white tabular-nums text-[#101828] dark:text-white outline-none rounded-[6px]">
                 </label>
                 <button type="submit" :disabled="savingImporPeriode" class="h-9 px-3.5 disabled:opacity-50 text-xs font-medium transition cursor-pointer btn-glossy rounded-[6px]">Terapkan</button>
                 <button type="button" x-show="imporPeriode.custom" @click="simpanImporPeriode(true)" :disabled="savingImporPeriode" class="h-9 px-3.5 disabled:opacity-50 text-xs font-medium transition cursor-pointer btn-soft rounded-[6px]" x-text="'Reset ke ' + imporPeriode.default_hari + ' hari'"></button>

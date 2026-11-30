@@ -189,7 +189,7 @@
         lokalSubTab: 'rekomendasi',
         imporSubTab: 'rekomendasi',
         // Periode OUT global impor (satu untuk semua SKU); nilai awal dari server pada load().
-        imporPeriode: { mulai: '', akhir: '', jumlah_hari: 0, custom: false, default_hari: 122 },
+        imporPeriode: { mulai: '', akhir: '', jumlah_hari: 0, custom: false, default_hari: 122, min_hari: 30, max_hari: 365 },
         imporJumlahHariForm: '',
         savingImporPeriode: false,
         rows: [],
@@ -1392,8 +1392,9 @@
         },
         async simpanImporPeriode(reset = false){
           const n = Number(this.imporJumlahHariForm);
-          if (!reset && (!Number.isInteger(n) || n < 30 || n > 365)) {
-            Swal.fire({ icon: 'error', title: 'Jumlah hari tidak valid', text: 'Jumlah hari harus 30–365.', confirmButtonColor: '#111111' });
+          const { min_hari: minHari, max_hari: maxHari } = this.imporPeriode;
+          if (!reset && (!Number.isInteger(n) || n < minHari || n > maxHari)) {
+            Swal.fire({ icon: 'error', title: 'Jumlah hari tidak valid', text: `Jumlah hari harus ${minHari}–${maxHari}.`, confirmButtonColor: '#111111' });
             return;
           }
           this.savingImporPeriode = true;
@@ -1405,7 +1406,7 @@
                 'Accept': 'application/json',
                 'X-CSRF-TOKEN': '{{ csrf_token() }}'
               },
-              body: JSON.stringify({ jumlah_hari: reset ? null : n })
+              body: JSON.stringify(reset ? { reset: true } : { jumlah_hari: n })
             });
             if (res.status === 419) {
               Swal.fire({ icon: 'error', title: 'Sesi habis', text: 'Sesi habis, muat ulang halaman.', confirmButtonColor: '#111111' });

@@ -736,7 +736,8 @@ class AnalisaController extends Controller
 
     /**
      * Atur jumlah hari periode OUT global untuk seluruh SKU impor (N hari terakhir sampai hari ini).
-     * jumlah_hari = null mengembalikan ke default 122 hari.
+     * Reset ke default 122 hari harus eksplisit lewat `reset: true`; jumlah_hari kosong/null tanpa reset ditolak,
+     * supaya string kosong (diubah jadi null oleh ConvertEmptyStringsToNull) tidak diam-diam mereset periode.
      */
     public function updateImporPeriode(Request $request): JsonResponse
     {
@@ -746,15 +747,16 @@ class AnalisaController extends Controller
         $max = AnalisaService::MAX_IMPOR_JUMLAH_HARI;
 
         $data = $request->validate([
-            'jumlah_hari' => ['present', 'nullable', 'integer', "min:{$min}", "max:{$max}"],
+            'reset' => ['sometimes', 'boolean'],
+            'jumlah_hari' => ['exclude_if:reset,true', 'required', 'integer', "min:{$min}", "max:{$max}"],
         ], [
-            'jumlah_hari.present' => 'Jumlah hari wajib dikirim.',
+            'jumlah_hari.required' => 'Jumlah hari wajib diisi.',
             'jumlah_hari.integer' => 'Jumlah hari harus bilangan bulat.',
             'jumlah_hari.min' => "Jumlah hari minimal {$min}.",
             'jumlah_hari.max' => "Jumlah hari maksimal {$max}.",
         ]);
 
-        $n = $data['jumlah_hari'] === null ? null : (int) $data['jumlah_hari'];
+        $n = $request->boolean('reset') ? null : (int) $data['jumlah_hari'];
 
         DB::transaction(function () use ($n) {
             AnalisaSetting::setValue(AnalisaService::SETTING_IMPOR_JUMLAH_HARI, $n === null ? null : (string) $n);
@@ -770,7 +772,7 @@ class AnalisaController extends Controller
         ]);
     }
 
-    /** @return array{mulai: string, akhir: string, jumlah_hari: int, custom: bool, default_hari: int} */
+    /** @return array{mulai: string, akhir: string, jumlah_hari: int, custom: bool, default_hari: int, min_hari: int, max_hari: int} */
     private function imporPeriodeMeta(): array
     {
         $w = $this->analisa->imporWindow();
@@ -781,6 +783,8 @@ class AnalisaController extends Controller
             'jumlah_hari' => $w['days'],
             'custom' => $w['custom'],
             'default_hari' => AnalisaService::DEFAULT_IMPOR_JUMLAH_HARI,
+            'min_hari' => AnalisaService::MIN_IMPOR_JUMLAH_HARI,
+            'max_hari' => AnalisaService::MAX_IMPOR_JUMLAH_HARI,
         ];
     }
 

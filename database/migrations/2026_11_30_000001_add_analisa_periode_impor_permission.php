@@ -30,6 +30,10 @@ return new class extends Migration
         DB::table('analisa_setting')->whereIn('key', self::SETTING_LAMA)->delete();
     }
 
+    /**
+     * Hanya menghapus permission. Key setting lama (impor_periode_mulai/akhir) yang dihapus di up()
+     * tidak dikembalikan: mekanisme periode berbasis tanggal sudah tidak ada, jadi penghapusan itu permanen.
+     */
     public function down(): void
     {
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
