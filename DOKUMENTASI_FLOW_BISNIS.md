@@ -364,13 +364,13 @@ Bagian ini menjelaskan **seluruh rumus perhitungan** yang digunakan oleh sistem 
 
 ### 5.0 Sumber ADU Berantai (Fulfillment → Produksi → Gudang Pusat)
 
-ADU (*Average Daily Usage*) dihitung berantai mengikuti alur Excel analisa, dari kebutuhan riil (penjualan dan pemakaian), bukan dari dokumen permintaan antar gudang. Jendela pemakaian = **4 bulan terakhir** (bergulir, inklusif, $\approx 122\text{–}124$ hari).
+ADU (*Average Daily Usage*) dihitung berantai mengikuti alur Excel analisa, dari kebutuhan riil (penjualan dan pemakaian), bukan dari dokumen permintaan antar gudang. Jendela pemakaian **lokal** = **4 bulan terakhir** (bergulir, inklusif). Jendela pemakaian **impor** = **N hari terakhir sampai hari ini** (bergulir, inklusif; standar $N = 122$, rentang $30\text{–}365$), diatur global oleh pemegang permission `analisa.periode_impor` (standar: Manager) di panel *Periode OUT* tab Impor. Jumlah hari impor tetap, tidak bergantung panjang bulan.
 
 | Tingkat | Barang | Sumber ADU | Dipakai untuk |
 | :--- | :--- | :--- | :--- |
 | **1. Gudang Fulfillment** | Produk jadi | Input **Terjual rata-rata/bulan** per gudang: $\text{ADU}_g = \text{Terjual}_g / 30$ (tanpa pembulatan, sesuai Excel) | Kebutuhan kirim ke fulfillment (5.3) |
 | **2. Gudang Produksi** | Produk jadi | $\text{ADU} = \sum_g \text{ADU}_g$ seluruh gudang fulfillment | Rekomendasi produksi (batch) |
-| **3. Gudang Pusat** | Bahan baku & kemasan | Pemakaian bahan di **batch produksi** 4 bulan ($P$). Lokal: $\text{ADU} = (P / 4) / 30$ (sesuai Excel "Terjual rata-rata ÷ 30"). Impor: $\text{ADU Base} = P / \text{Jumlah Hari Jendela}$ (Excel ÷122) | Analisa Bahan Lokal (5.1) & Impor (5.2) |
+| **3. Gudang Pusat** | Bahan baku & kemasan | Pemakaian bahan di **batch produksi** 4 bulan ($P$). Lokal: $\text{ADU} = (P / 4) / 30$ (sesuai Excel "Terjual rata-rata ÷ 30"). Impor: $\text{ADU Base} = P_N / N$, $P_N$ = pemakaian dalam N hari terakhir (standar ÷122) | Analisa Bahan Lokal (5.1) & Impor (5.2) |
 
 - Pemakaian bahan = kartu stok **keluar** ber-referensi `batch_produksi` (tercatat otomatis saat batch di-*release*), untuk produk bertipe bahan/kemas.
 - **Bahan tanpa riwayat pemakaian 4 bulan** (mis. varian baru) memakai proyeksi BOM: $\text{ADU}_{\text{bahan}} = \sum_{pj} \text{ADU}_{pj} \times \text{Takaran per Unit}_{pj,\text{bahan}}$. Begitu ada pemakaian riil, angka pemakaian yang dipakai.
@@ -441,8 +441,8 @@ Untuk setiap produk jadi (gudang produksi = gudang operasional batch terakhir pr
 Bahan impor memiliki karakteristik waktu pengiriman yang panjang, sehingga selama menunggu barang tiba (*ETA*), laju kebutuhan harian disesuaikan menjadi **ADU ETA** dan stok diproyeksikan ke titik saat barang tiba.
 
 #### Daftar Variabel Input:
-- $\text{Out}$ = Total permintaan bahan baku dari Gudang Produksi dalam jendela 4 bulan terakhir (lihat 5.0).
-- $D_{\text{periode}}$ = Jumlah hari dalam periode analisa: $(\text{Tanggal Akhir} - \text{Tanggal Mulai}) + 1$ (standar = $122\text{ hari}$).
+- $\text{Out}$ = Total pemakaian bahan di batch produksi dalam jendela impor N hari terakhir (lihat 5.0).
+- $D_{\text{periode}}$ = $N$, jumlah hari periode impor (standar = $122\text{ hari}$, rentang $30\text{–}365$). Periode = $\text{hari ini} - (N - 1)$ s.d. hari ini.
 - $LT_{\text{avg}}$ = Rata-rata waktu kirim (*Lead Time Average*) impor (hari).
 - $LT_{\text{max}}$ = Waktu kirim terlama (*Lead Time Max*) impor (hari).
 - $RP$ = *Review Period* impor (standar = $30\text{ hari}$).
