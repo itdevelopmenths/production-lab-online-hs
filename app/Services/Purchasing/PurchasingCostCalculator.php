@@ -2,6 +2,8 @@
 
 namespace App\Services\Purchasing;
 
+use Illuminate\Validation\ValidationException;
+
 class PurchasingCostCalculator
 {
     /**
@@ -90,7 +92,13 @@ class PurchasingCostCalculator
         $totalAdj = round($itemAdjSum + $headerAdjustment, 2);
 
         $processedItems = [];
-        $count = count($items);
+
+        // Alokasi header prorata; item terakhir menanggung sisa pembulatan agar jumlah alokasi sama persis dengan header.
+        $weights = array_map(fn ($item) => (float) ($item['harga_total'] ?? 0), $items);
+        $allocDiskon = $this->allocateProrata($headerDiskon, $weights);
+        $allocPpn = $this->allocateProrata($headerPpn, $weights);
+        $allocOngkir = $this->allocateProrata($headerOngkir, $weights);
+        $allocAdj = $this->allocateProrata($headerAdjustment, $weights);
 
         foreach ($items as $index => $item) {
             $faktor = (float) ($item['faktor_konversi'] ?? 1.0000);
@@ -118,18 +126,16 @@ class PurchasingCostCalculator
             $o = (float) ($item['ongkir'] ?? 0);
             $a = (float) ($item['adjustment'] ?? 0);
 
-            // Alokasi header prorata jika ada
-            if ($subtotalProduk > 0) {
-                $ratio = $hargaTotal / $subtotalProduk;
-                $d += round($headerDiskon * $ratio, 2);
-                $p += round($headerPpn * $ratio, 2);
-                $o += round($headerOngkir * $ratio, 2);
-                $a += round($headerAdjustment * $ratio, 2);
-            } elseif ($count > 0) {
-                $d += round($headerDiskon / $count, 2);
-                $p += round($headerPpn / $count, 2);
-                $o += round($headerOngkir / $count, 2);
-                $a += round($headerAdjustment / $count, 2);
+            $d += $allocDiskon[$index] ?? 0.0;
+            $p += $allocPpn[$index] ?? 0.0;
+            $o += $allocOngkir[$index] ?? 0.0;
+            $a += $allocAdj[$index] ?? 0.0;
+
+            $rawNet = round($hargaTotal - $d + $p + $o + $a, 2);
+            if ($rawNet < 0) {
+                throw ValidationException::withMessages([
+                    'items' => 'Total bersih item ke-'.(((int) $index) + 1).' bernilai negatif (diskon/adjustment melebihi nilai barang). Perbaiki diskon atau adjustment item tersebut.',
+                ]);
             }
 
             $netTotal = $this->calculateItemNet($hargaTotal, $d, $p, $o, $a);
@@ -164,5 +170,36 @@ class PurchasingCostCalculator
             'grand_total' => $grandTotal,
             'items' => $processedItems,
         ];
+    }
+
+    /**
+     * Bagi $total ke tiap bobot secara prorata (pembulatan 2 desimal).
+     * Entri terakhir mengambil sisa, sehingga jumlah hasil selalu sama persis dengan $total.
+     *
+     * @param  array<int|string, float>  $weights
+     * @return array<int|string, float>
+     */
+    private function allocateProrata(float $total, array $weights): array
+    {
+        $keys = array_keys($weights);
+        $n = count($keys);
+        if ($n === 0) {
+            return [];
+        }
+
+        $sum = array_sum($weights);
+        $out = [];
+        $acc = 0.0;
+        foreach ($keys as $pos => $key) {
+            if ($pos === $n - 1) {
+                $share = round($total - $acc, 2);
+            } else {
+                $share = round($sum > 0 ? $total * ($weights[$key] / $sum) : $total / $n, 2);
+            }
+            $acc = round($acc + $share, 2);
+            $out[$key] = $share;
+        }
+
+        return $out;
     }
 }

@@ -291,8 +291,8 @@ class StokController extends Controller
                 if (! $canSeePrice) {
                     return '—';
                 }
-                // Pakai HPP yang tampil di kolom HPP (2 desimal) agar Qty × HPP di kalkulator = Nilai Stok sistem.
-                $hpp = round((float) ($hppMap[$s->produk_id] ?? 0), 2);
+                // Pakai HPP presisi penuh (4 desimal tersimpan); pembulatan 2 desimal hanya di hasil akhir (formatNilaiStok).
+                $hpp = (float) ($hppMap[$s->produk_id] ?? 0);
                 $nilai = (float) $s->qty_saat_ini * $hpp;
 
                 return $this->formatNilaiStok($nilai);

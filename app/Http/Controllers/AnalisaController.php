@@ -1551,6 +1551,10 @@ class AnalisaController extends Controller
             ]);
         }
 
+        $guard = app(\App\Services\Purchasing\PurchasingInputGuard::class);
+        $guard->assertKonversiValid($data['items']);
+        $guard->assertAdjustmentNegatifDiizinkan($request->user(), $data['items'], (float) ($data['adjustment'] ?? 0));
+
         $totals = $this->calculator->calculatePoTotals(
             $data['items'],
             (float) ($data['diskon_total'] ?? 0),

@@ -181,7 +181,8 @@ class PurchasingComprehensiveQATest extends TestCase
             ['produk_id' => 502, 'qty' => 0, 'harga_total' => 0],
         ];
 
-        $result = $calculator->calculatePoTotals($items, 10000, 2000, 5000, 0);
+        // Diskon header dikosongkan: potongan atas subtotal 0 akan membuat net item negatif dan kini ditolak.
+        $result = $calculator->calculatePoTotals($items, 0, 2000, 5000, 0);
 
         $this->assertEquals(0, $result['subtotal_produk']);
         $this->assertIsArray($result['items']);

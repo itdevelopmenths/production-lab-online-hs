@@ -208,6 +208,8 @@ class StokRencanaAndFormattingTest extends TestCase
         $row2 = $data->firstWhere('sku', 'DEC-TEST-02');
         $this->assertNotNull($row2);
         $this->assertEquals('Rp 106.666,67', $row2['hpp']);
+        // Nilai stok memakai HPP 4 desimal (106666,6667 × 3), bukan HPP tampilan 2 desimal (yang menghasilkan 320.000,01).
+        $this->assertEquals('Rp 320.000,00', $row2['nilai_stok']);
 
         $row3 = $data->firstWhere('sku', 'DEC-TEST-03');
         $this->assertNotNull($row3);

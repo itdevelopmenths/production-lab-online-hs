@@ -125,6 +125,7 @@ class PermissionCatalogService
                         'purchasing.create' => 'Buat Draft Pengajuan PO',
                         'purchasing.edit' => 'Ubah Draft Dokumen PO',
                         'purchasing.edit_invoice_eta' => 'Ubah No. Invoice & ETA PO (Setelah Draft)',
+                        'purchasing.adjustment_negatif' => 'Input Adjustment Negatif PO di Atas Batas Pembulatan (Rp 1.000)',
                         'purchasing.submit' => 'Ajukan PO ke Manajer',
                         'purchasing.approve' => 'Setujui (Approval) Pesanan PO',
                         'purchasing.receive' => 'Terima Barang Datang (Gudang)',

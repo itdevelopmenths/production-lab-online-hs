@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Gudang;
 use App\Models\KartuStok;
+use App\Models\Produk;
 use App\Models\Stok;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -112,38 +113,43 @@ class StokService
     }
 
     /**
-     * Average HPP global per produk dari seluruh PO yang sudah diterima gudang
-     * (status selesai atau sudah ada barang_datang), satu nilai untuk semua gudang:
+     * Average HPP global per produk dari PO yang barangnya benar-benar diterima, satu nilai untuk semua gudang:
      *
-     *   HPP Average = Σ (hpp_per_satuan × qty) ÷ Σ qty
+     *   HPP Average = Σ (hpp_per_satuan × qty_diterima) ÷ Σ qty_diterima
      *
-     * Jika hpp_per_satuan item kosong, harga_total item dipakai sebagai total bersihnya.
+     * - Bobot = qty_diterima dari dokumen barang datang berstatus `diposting` (bukan qty pesanan),
+     *   sehingga barang yang kurang kirim tidak menurunkan HPP.
+     * - PO berstatus `selesai` tanpa dokumen penerimaan (data lama) memakai qty pesanan.
+     * - PO dibatalkan tidak dihitung.
+     * - Item gratis (hpp_per_satuan = 0) tetap masuk penyebut sehingga ikut menurunkan rata-rata.
      *
      * @param  array<int>  $produkIds  Jika kosong, hitung untuk seluruh produk yang punya PO
      * @return array<int, float> [produk_id => hpp_average]
      */
     public function averagePoHppMap(array $produkIds = []): array
     {
+        $received = DB::table('barang_datang_items as bdi')
+            ->join('barang_datang as bd', 'bd.id', '=', 'bdi.bardat_id')
+            ->join('purchase_orders as rpo', 'rpo.id', '=', 'bd.po_id')
+            ->where(function ($q) {
+                $q->where('bd.status_posting', 'diposting')
+                    ->orWhere('rpo.status', 'selesai');
+            })
+            ->groupBy('bdi.po_item_id')
+            ->select('bdi.po_item_id', DB::raw('SUM(bdi.qty_diterima) as qty_terima'));
+
+        $qtyEfektif = "CASE WHEN rcv.po_item_id IS NOT NULL THEN rcv.qty_terima WHEN po.status = 'selesai' THEN poi.qty ELSE 0 END";
+
         $query = DB::table('purchase_order_items as poi')
             ->join('purchase_orders as po', 'po.id', '=', 'poi.po_id')
-            ->where(function ($q) {
-                $q->where('po.status', 'selesai')
-                    ->orWhereExists(function ($sub) {
-                        $sub->select(DB::raw(1))
-                            ->from('barang_datang as bd')
-                            ->whereColumn('bd.po_id', 'po.id');
-                    });
-            })
-            ->where('poi.qty', '>', 0)
-            ->where(function ($q) {
-                $q->where('poi.hpp_per_satuan', '>', 0)
-                    ->orWhere('poi.harga_total', '>', 0);
-            })
+            ->leftJoinSub($received, 'rcv', 'rcv.po_item_id', '=', 'poi.id')
+            ->where('po.status', '!=', 'dibatalkan')
+            ->whereRaw("({$qtyEfektif}) > 0")
             ->groupBy('poi.produk_id')
             ->select(
                 'poi.produk_id',
-                DB::raw('SUM(CASE WHEN poi.hpp_per_satuan > 0 THEN poi.hpp_per_satuan * poi.qty ELSE poi.harga_total END) as total_nilai'),
-                DB::raw('SUM(poi.qty) as total_qty')
+                DB::raw("SUM(poi.hpp_per_satuan * ({$qtyEfektif})) as total_nilai"),
+                DB::raw("SUM({$qtyEfektif}) as total_qty")
             );
 
         if (! empty($produkIds)) {
@@ -167,6 +173,7 @@ class StokService
     /**
      * Simpan average HPP terbaru ke master produk (produk.harga_hpp),
      * dipanggil setelah penerimaan PO agar master selalu sama dengan HPP sistem.
+     * Lewat model Produk supaya perubahan masuk jejak audit master data.
      *
      * @param  array<int>  $produkIds
      */
@@ -177,8 +184,19 @@ class StokService
             return;
         }
 
-        foreach ($this->averagePoHppMap($produkIds) as $produkId => $avg) {
-            DB::table('produk')->where('id', $produkId)->update(['harga_hpp' => $avg]);
+        $averages = $this->averagePoHppMap($produkIds);
+        if (empty($averages)) {
+            return;
+        }
+
+        foreach (Produk::whereIn('id', array_keys($averages))->get() as $produk) {
+            $avg = $averages[(int) $produk->id];
+            if (abs((float) $produk->harga_hpp - $avg) < 0.00005) {
+                continue;
+            }
+
+            $produk->harga_hpp = $avg;
+            $produk->save();
         }
     }
 
@@ -191,7 +209,7 @@ class StokService
      * 4. Prioritas 4 (Fallback 3): Referensi Analisa Impor (analisa_impor_meta.harga_per_satuan)
      * 5. Khusus produk jadi: Kalkulasi akumulasi HPP bahan dari resep BOM (jika ada)
      *
-     * @param array<int> $produkIds Jika kosong, hitung untuk seluruh produk aktif
+     * @param  array<int>  $produkIds  Jika kosong, hitung untuk seluruh produk aktif
      * @return array<int, float> [produk_id => hpp_value]
      */
     public function resolveHppMap(array $produkIds = []): array
@@ -262,6 +280,7 @@ class StokService
             $prod = $masterProducts[$id] ?? null;
             if (! $prod) {
                 $result[$id] = 0.0;
+
                 continue;
             }
 
@@ -276,4 +295,3 @@ class StokService
         return $result;
     }
 }
-

@@ -25,7 +25,7 @@ class PermissionSeeder extends Seeder
 
             // Purchasing
             'purchasing.view', 'purchasing.price.view', 'purchasing.create', 'purchasing.edit',
-            'purchasing.edit_invoice_eta',
+            'purchasing.edit_invoice_eta', 'purchasing.adjustment_negatif',
             'purchasing.submit', 'purchasing.approve', 'purchasing.receive',
             'purchasing.pay', 'purchasing.cancel', 'purchasing.audit',
 
