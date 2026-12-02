@@ -60,7 +60,6 @@
                 $po->no_po => null,
             ]"
             :backUrl="route('purchasing.index')"
-            backSize="xs"
         >
             <x-slot:actions>
                 <x-audit-toggle :abilities="['purchasing.audit', 'audit.view']" />

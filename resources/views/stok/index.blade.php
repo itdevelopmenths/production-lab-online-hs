@@ -6,12 +6,12 @@
         >
             <x-slot:actions>
                 @can('stok.opname')
-                <x-button href="{{ route('stok.opname') }}" variant="secondary" size="xs">
+                <x-button href="{{ route('stok.opname') }}" variant="secondary" size="sm">
                     Opname Fisik
                 </x-button>
                 @endcan
                 @can('stok.mutasi')
-                <x-button @click="openMutasi = true" variant="primary" size="xs">
+                <x-button @click="openMutasi = true" variant="primary" size="sm">
                     <x-slot:icon>
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                     </x-slot:icon>
@@ -234,6 +234,51 @@
     @push('scripts')
     <script>
     $(function(){
+        const STATE_KEY = 'hs_stok_dt_state';
+        const RESTORE_FLAG_KEY = 'hs_stok_restore';
+
+        let shouldRestore = false;
+        try {
+            const navEntry = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+            const fromLedgerRef = typeof document.referrer === 'string' && /\/stok\/[^/]+\/ledger(?:\?|$)/.test(document.referrer);
+            shouldRestore = sessionStorage.getItem(RESTORE_FLAG_KEY) === '1'
+                || (navEntry && navEntry.type === 'back_forward')
+                || fromLedgerRef;
+            sessionStorage.removeItem(RESTORE_FLAG_KEY);
+        } catch (e) {}
+
+        let restoredState = null;
+        if (shouldRestore) {
+            try {
+                const raw = sessionStorage.getItem(STATE_KEY);
+                if (raw) {
+                    restoredState = JSON.parse(raw);
+                }
+            } catch (e) {
+                restoredState = null;
+            }
+        }
+
+        const applySavedSelectValue = function(selector, value) {
+            if (value === undefined || value === null) return;
+            const $el = $(selector);
+            const strVal = String(value);
+            const hasOption = $el.find('option').filter(function() {
+                return $(this).val() === strVal;
+            }).length > 0;
+            if (hasOption) {
+                $el.val(strVal);
+                if ($el[0]) {
+                    $el[0].dispatchEvent(new Event('change'));
+                }
+            }
+        };
+
+        if (restoredState) {
+            applySavedSelectValue('#filter-gudang', restoredState.hsGudangId);
+            applySavedSelectValue('#filter-kategori', restoredState.hsKategori);
+        }
+
         const canSeePrice = {{ $canSeePrice ? 'true' : 'false' }};
         const cols = [
             { data: 'sku', orderable: false, searchable: true },
@@ -255,6 +300,20 @@
         const tbl = $('#tbl').DataTable({
             processing: true,
             serverSide: true,
+            stateSave: true,
+            stateDuration: -1,
+            stateSaveParams: function(settings, data) {
+                data.hsGudangId = $('#filter-gudang').val() ?? '';
+                data.hsKategori = $('#filter-kategori').val() ?? '';
+            },
+            stateSaveCallback: function(settings, data) {
+                try {
+                    sessionStorage.setItem(STATE_KEY, JSON.stringify(data));
+                } catch (e) {}
+            },
+            stateLoadCallback: function() {
+                return restoredState;
+            },
             ajax: {
                 url: '{{ route("stok.data") }}',
                 data: function(d) {
@@ -265,8 +324,25 @@
             columns: cols
         });
 
+        tbl.on('xhr.dt', function(e, settings, json) {
+            if (!json) return;
+            const info = tbl.page.info();
+            if (json.recordsFiltered > 0 && info.start >= json.recordsFiltered) {
+                setTimeout(function() {
+                    tbl.page('last').draw('page');
+                }, 0);
+            }
+        });
+
         $('#filter-gudang, #filter-kategori').on('change', function(){
             tbl.ajax.reload();
+        });
+
+        $(document).on('click', '#tbl a[href*="/ledger"]', function() {
+            try {
+                tbl.state.save();
+                sessionStorage.setItem(RESTORE_FLAG_KEY, '1');
+            } catch (e) {}
         });
     });
     </script>

@@ -4,7 +4,6 @@
         subtitle="Riwayat barang masuk dan keluar di semua gudang"
         :breadcrumbs="['Stok & Mutasi' => route('stok.index'), 'Log Pergerakan' => null]"
         :backUrl="route('stok.index')"
-        backSize="xs"
     />
 
     {{-- Filter Toolbar --}}

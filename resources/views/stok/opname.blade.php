@@ -4,7 +4,6 @@
             title="Stock Opname Fisik"
             :breadcrumbs="['Inventori' => null, 'Stok & Mutasi' => route('stok.index'), 'Stock Opname' => null]"
             :backUrl="route('stok.index')"
-            backSize="xs"
         />
 
             <!-- Info Guidance Box -->

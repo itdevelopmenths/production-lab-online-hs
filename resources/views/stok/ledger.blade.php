@@ -4,7 +4,6 @@
         subtitle="Riwayat audit saldo mutasi fisik produk SKU {{ $produk->sku }}"
         :breadcrumbs="['Stok & Mutasi' => route('stok.index'), 'Kartu Stok' => null]"
         :backUrl="route('stok.index')"
-        backSize="xs"
     />
 
     <div class="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-gray-900 p-4 rounded-[12px] border border-[#E8E8E8] dark:border-gray-800 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
@@ -78,6 +77,12 @@
 
         $('#filter-gudang').on('change', function(){
             tbl.ajax.reload();
+        });
+
+        $('a[data-back-button="true"], nav[aria-label="Breadcrumb"] a[href="{{ route('stok.index') }}"]').on('click', function() {
+            try {
+                sessionStorage.setItem('hs_stok_restore', '1');
+            } catch (e) {}
         });
     });
     </script>

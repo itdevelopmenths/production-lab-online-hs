@@ -384,4 +384,23 @@ class StokEnhancementTest extends TestCase
         $resTamperedId->assertOk();
         $this->assertCount(0, $resTamperedId->json('data'));
     }
+
+    public function test_stok_index_and_ledger_preserve_filter_and_pagination_state_on_return(): void
+    {
+        $manager = User::where('email', 'manager@heavenscent.id')->firstOrFail();
+        $produk = Produk::firstOrFail();
+
+        $indexResponse = $this->actingAs($manager)->get(route('stok.index'));
+        $indexResponse->assertOk()
+            ->assertSee('hs_stok_dt_state', false)
+            ->assertSee('hs_stok_restore', false)
+            ->assertSee('stateSave: true', false)
+            ->assertSee('hsGudangId', false)
+            ->assertSee('hsKategori', false);
+
+        $ledgerResponse = $this->actingAs($manager)->get(route('stok.ledger', $produk));
+        $ledgerResponse->assertOk()
+            ->assertSee('hs_stok_restore', false)
+            ->assertSee('data-back-button="true"', false);
+    }
 }

@@ -4,7 +4,6 @@
         subtitle="Kelola formula resep produk jadi dan kebutuhan bahan baku melalui berkas Excel/CSV atau grid interaktif (inputable)"
         :breadcrumbs="['Master Data' => null, 'BOM' => route('bom.index'), 'Impor Formula' => null]"
         :backUrl="route('bom.index')"
-        backSize="xs"
     />
 
     {{-- Script SheetJS untuk Parsing & Generator Berkas Excel (.xlsx, .xls) & CSV --}}
