@@ -30,7 +30,7 @@ class DashboardChartService
         }
 
         if (in_array($role, ['manager', 'gudang'], true) && $user->can('defect.view')) {
-            $charts[] = $this->defectRate();
+            $charts[] = $this->lossRate();
         }
 
         return $charts;
@@ -94,25 +94,25 @@ class DashboardChartService
         ];
     }
 
-    private function defectRate(): array
+    private function lossRate(): array
     {
         $bulan = $this->bulan();
         $rate = array_map(function (Carbon $b) {
             $summary = $this->transferService
                 ->getCombinedMonthlyWarehouseDefectAnalytics((int) $b->year, (int) $b->month)['summary'];
 
-            return (float) ($summary['defect_rate_percent'] ?? 0.0);
+            return (float) ($summary['loss_rate_percent'] ?? 0.0);
         }, $bulan);
 
         $maks = max(array_merge($rate, [0.0]));
 
         return [
-            'kunci' => 'defect_rate',
-            'judul' => 'Defect Rate 6 Bulan',
+            'kunci' => 'loss_rate',
+            'judul' => 'Loss Rate 6 Bulan',
             'kategori' => $this->kategori($bulan),
             'seri' => [
                 [
-                    'label' => 'Defect',
+                    'label' => 'Loss Rate',
                     'nada' => 'data',
                     'nilai' => $rate,
                     'teks' => array_map(fn (float $r) => number_format($r, 1, ',', '.').'%', $rate),

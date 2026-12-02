@@ -85,20 +85,20 @@ class DashboardChartServiceTest extends TestCase
     public function test_defect_chart_returns_six_months_of_rates(): void
     {
         $charts = app(DashboardChartService::class)->forRole('gudang', $this->user('gudang'));
-        $defect = collect($charts)->firstWhere('kunci', 'defect_rate');
+        $loss = collect($charts)->firstWhere('kunci', 'loss_rate');
 
-        $this->assertCount(6, $defect['kategori']);
-        $this->assertCount(6, $defect['seri'][0]['nilai']);
-        $this->assertSame('0,0%', $defect['seri'][0]['teks'][5]);
+        $this->assertCount(6, $loss['kategori']);
+        $this->assertCount(6, $loss['seri'][0]['nilai']);
+        $this->assertSame('0,0%', $loss['seri'][0]['teks'][5]);
     }
 
     public function test_charts_per_role(): void
     {
         $svc = app(DashboardChartService::class);
 
-        $this->assertSame(['nilai_po', 'defect_rate'], array_column($svc->forRole('manager', $this->user('manager')), 'kunci'));
+        $this->assertSame(['nilai_po', 'loss_rate'], array_column($svc->forRole('manager', $this->user('manager')), 'kunci'));
         $this->assertSame(['nilai_po'], array_column($svc->forRole('purchasing', $this->user('purchasing')), 'kunci'));
-        $this->assertSame(['defect_rate'], array_column($svc->forRole('gudang', $this->user('gudang')), 'kunci'));
+        $this->assertSame(['loss_rate'], array_column($svc->forRole('gudang', $this->user('gudang')), 'kunci'));
         $this->assertSame([], $svc->forRole('fulfillment', $this->user('fulfillment')));
         $this->assertSame([], $svc->forRole('qa_viewer', $this->user('manager')));
     }

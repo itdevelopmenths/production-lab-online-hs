@@ -65,7 +65,7 @@
                             <th class="px-4 py-2.5 text-left">Barang</th>
                             <th class="px-4 py-2.5 text-left">Lokasi Gudang</th>
                             <th class="px-4 py-2.5 text-right">Total Rusak</th>
-                            <th class="px-4 py-2.5 text-right">Defect Rate</th>
+                            <th class="px-4 py-2.5 text-right">Loss Rate</th>
                             <th class="px-4 py-2.5 text-center">Jumlah Dokumen</th>
                             <th class="px-4 py-2.5 text-left">Terakhir</th>
                         </tr>
@@ -86,7 +86,7 @@
                             </td>
                             <td class="px-4 py-3 text-right whitespace-nowrap tabular-nums font-medium text-red-600 dark:text-red-400"
                                 title="Rusak {{ NumberHelper::formatQty($item->total_rusak) }} dari {{ NumberHelper::formatQty($item->total_dikirim) }} {{ $item->satuan }} dikirim/dipesan">
-                                {{ number_format($item->defect_rate, 2, ',', '.') }}%
+                                {{ number_format($item->loss_rate, 2, ',', '.') }}%
                             </td>
                             <td class="px-4 py-3 text-center tabular-nums">{{ $item->jumlah_dokumen }}</td>
                             <td class="px-4 py-3 whitespace-nowrap tabular-nums">{{ \Illuminate\Support\Carbon::parse($item->terakhir)->format('d/m/Y') }}</td>
@@ -102,7 +102,7 @@
                                             <th class="py-1.5 pr-3 text-left">Asal → Tujuan</th>
                                             <th class="py-1.5 pr-3 text-right">Dikirim / Dipesan</th>
                                             <th class="py-1.5 pr-3 text-right">Rusak</th>
-                                            <th class="py-1.5 pr-3 text-right">Defect Rate</th>
+                                            <th class="py-1.5 pr-3 text-right">Loss Rate</th>
                                             <th class="py-1.5 text-left">Keterangan</th>
                                         </tr>
                                     </thead>

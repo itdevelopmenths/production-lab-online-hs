@@ -35,7 +35,7 @@
                             <h5 class="text-sm font-semibold text-[#101828] dark:text-white">Laporan Defect & Kerusakan</h5>
                             <span class="text-[#667085] dark:text-gray-400 group-hover:text-[#101828] dark:group-hover:text-white group-hover:translate-x-0.5 transition text-xs font-medium">&rarr;</span>
                         </div>
-                        <p class="text-xs text-[#667085] dark:text-gray-400 mt-1 leading-relaxed">Monitoring batch produksi dan transfer yang mengalami unit rusak/cacat serta defect rate.</p>
+                        <p class="text-xs text-[#667085] dark:text-gray-400 mt-1 leading-relaxed">Monitoring batch produksi dan transfer yang mengalami unit rusak/cacat serta loss rate.</p>
                     </div>
                 </a>
             </div>

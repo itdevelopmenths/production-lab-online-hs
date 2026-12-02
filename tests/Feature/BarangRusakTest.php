@@ -72,6 +72,7 @@ class BarangRusakTest extends TestCase
         ]));
 
         $response->assertOk()
+            ->assertSee('Loss Rate')
             ->assertSee('TRF-RSK-01')
             ->assertSee('TRF-RSK-02')
             ->assertSee(route('transfers.show', $t1), false)
@@ -83,6 +84,7 @@ class BarangRusakTest extends TestCase
         $items = $response->viewData('items');
         $this->assertCount(1, $items);
         $this->assertEquals(5.0, $items[0]->total_rusak);
+        $this->assertEquals(2.5, $items[0]->loss_rate);
         $this->assertSame(2, $items[0]->jumlah_dokumen);
     }
 

@@ -138,17 +138,17 @@ class DashboardController extends Controller
         // 3. Batch Produksi Aktif
         $batchAktifCount = BatchProduksi::whereIn('status', ['rencana', 'release'])->count();
 
-        // 4. Defect Rate Gabungan Bulan Ini (Transfer + Purchasing + Batch)
+        // 4. Loss Rate Gabungan Bulan Ini (Transfer + Purchasing + Batch)
         $monthDefectSummary = $this->transferService
             ->getCombinedMonthlyWarehouseDefectAnalytics((int) now()->year, (int) now()->month)['summary'];
         $totalRusak = (float) ($monthDefectSummary['total_qty_rusak'] ?? 0);
-        $defectRate = (float) ($monthDefectSummary['defect_rate_percent'] ?? 0.0);
+        $lossRate = (float) ($monthDefectSummary['loss_rate_percent'] ?? 0.0);
 
         $bulanLalu = now()->subMonthNoOverflow();
         $prevDefectSummary = $this->transferService
             ->getCombinedMonthlyWarehouseDefectAnalytics((int) $bulanLalu->year, (int) $bulanLalu->month)['summary'];
-        $prevDefectRate = (float) ($prevDefectSummary['defect_rate_percent'] ?? 0.0);
-        $defectMemburuk = $defectRate > $prevDefectRate && $totalRusak >= 5;
+        $prevLossRate = (float) ($prevDefectSummary['loss_rate_percent'] ?? 0.0);
+        $defectMemburuk = $lossRate > $prevLossRate && $totalRusak >= 5;
 
         // 5. Komitmen Pembayaran PO Belum Lunas
         $poKomitmenQuery = PurchaseOrder::query()
@@ -225,13 +225,13 @@ class DashboardController extends Controller
                 'icon' => '<svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>',
             ],
             [
-                'title' => 'Defect Rate Bulan Ini',
+                'title' => 'Loss Rate Bulan Ini',
                 'status' => $defectMemburuk ? 'bad' : null,
-                'baseline' => 'vs ' . number_format($prevDefectRate, 1, ',', '.') . '% bln lalu',
-                'value' => number_format($defectRate, 1, ',', '.') . '%',
+                'baseline' => 'vs ' . number_format($prevLossRate, 1, ',', '.') . '% bln lalu',
+                'value' => number_format($lossRate, 1, ',', '.') . '%',
                 'subtitle' => number_format($totalRusak, 1) . ' unit rusak (Transfer, PO & Batch)',
                 'href' => route('transfers.index', ['year' => now()->year, 'month' => now()->month]),
-                'footerText' => 'Audit Defect',
+                'footerText' => 'Audit Loss Rate',
                 'icon' => '<svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>',
             ],
             [

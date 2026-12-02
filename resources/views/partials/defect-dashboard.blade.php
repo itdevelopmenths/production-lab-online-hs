@@ -123,13 +123,13 @@
 
                 <div class="p-3.5 rounded-[12px] bg-[#FBFBFB] dark:bg-gray-950/60 border border-[#e8e8e8] dark:border-gray-800 shadow-theme-xs flex flex-col justify-between">
                     <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-medium text-text-muted">Defect Rate</span>
-                        @if(($defectAnalytics['summary']['defect_rate_percent'] ?? 0) > 0)
+                        <span class="text-[11px] font-medium text-text-muted">Loss Rate</span>
+                        @if(($defectAnalytics['summary']['loss_rate_percent'] ?? 0) > 0)
                             <span class="size-1.5 rounded-full bg-red-500 animate-pulse"></span>
                         @endif
                     </div>
-                    <div class="text-xl font-medium tabular-nums mt-1 {{ ($defectAnalytics['summary']['defect_rate_percent'] ?? 0) > 0 ? 'text-red-600 dark:text-red-400' : 'text-[#101828] dark:text-white' }}">
-                        {{ number_format($defectAnalytics['summary']['defect_rate_percent'] ?? 0, 2) }}%
+                    <div class="text-xl font-medium tabular-nums mt-1 {{ ($defectAnalytics['summary']['loss_rate_percent'] ?? 0) > 0 ? 'text-red-600 dark:text-red-400' : 'text-[#101828] dark:text-white' }}">
+                        {{ number_format($defectAnalytics['summary']['loss_rate_percent'] ?? 0, 2) }}%
                     </div>
                     <span class="text-[11px] text-text-muted mt-0.5">{{ !empty($isCombinedDefectSources) ? 'Rasio rusak vs volume' : 'Rasio rusak vs kirim' }}</span>
                 </div>
@@ -190,7 +190,7 @@
                                 <th class="px-3.5 py-2.5 text-right w-32 font-normal">{{ !empty($isCombinedDefectSources) ? 'Total Volume' : 'Qty Dikirim' }}</th>
                                 <th class="px-3.5 py-2.5 text-right w-32 font-normal">Qty Baik</th>
                                 <th class="px-3.5 py-2.5 text-right w-32 text-red-600 dark:text-red-400 font-medium">Qty Rusak</th>
-                                <th class="px-3.5 py-2.5 text-right w-24 font-normal">Defect %</th>
+                                <th class="px-3.5 py-2.5 text-right w-24 font-normal">Loss %</th>
                                 <th class="px-3.5 py-2.5 text-left font-normal">{{ !empty($isCombinedDefectSources) ? 'Rincian per Gudang / Lokasi' : 'Rincian per Gudang Penerima' }}</th>
                             </tr>
                         </thead>
@@ -208,8 +208,8 @@
                                     <td class="px-3.5 py-2.5 text-right font-medium text-red-600 dark:text-red-400 tabular-nums">
                                         {{ $mRow['qty_rusak'] > 0 ? \App\Helpers\NumberHelper::formatQty($mRow['qty_rusak']) : '-' }}
                                     </td>
-                                    <td class="px-3.5 py-2.5 text-right font-medium tabular-nums {{ $mRow['defect_rate_percent'] > 0 ? 'text-red-600 dark:text-red-400' : 'text-text-muted' }}">
-                                        {{ number_format($mRow['defect_rate_percent'], 2) }}%
+                                    <td class="px-3.5 py-2.5 text-right font-medium tabular-nums {{ $mRow['loss_rate_percent'] > 0 ? 'text-red-600 dark:text-red-400' : 'text-text-muted' }}">
+                                        {{ number_format($mRow['loss_rate_percent'], 2) }}%
                                     </td>
                                     <td class="px-3.5 py-2.5">
                                         @if(!empty($mRow['warehouses']))

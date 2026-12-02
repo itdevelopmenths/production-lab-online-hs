@@ -65,12 +65,12 @@
     @php
         $totalBatches = $batches->count();
         $totalRusak = $batches->sum('qty_rusak');
-        $validDefects = $batches->map(fn($b) => $b->defectRate())->filter(fn($d) => $d !== null);
+        $validDefects = $batches->map(fn($b) => $b->lossRate())->filter(fn($d) => $d !== null);
         $avgDefect = $validDefects->isNotEmpty() ? $validDefects->avg() : null;
 
         $trfSummary = $transferAnalytics['summary'] ?? [];
         $trfTotalRusak = $trfSummary['total_qty_rusak'] ?? 0;
-        $trfRate = $trfSummary['defect_rate_percent'] ?? 0;
+        $trfRate = $trfSummary['loss_rate_percent'] ?? 0;
         $trfTopGudang = $trfSummary['gudang_tertinggi_nama'] ?? '—';
         $trfTopQty = $trfSummary['gudang_tertinggi_qty'] ?? 0;
         $trfTerdampakCount = $trfSummary['transfer_terdampak_count'] ?? 0;
@@ -80,10 +80,10 @@
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5 mb-6">
         <x-stat-box title="Batch Produksi Defect" :value="number_format($totalBatches)" subtitle="Batch" iconColor="gray" />
         <x-stat-box title="Rusak Produksi" :value="number_format($totalRusak, 0, ',', '.')" subtitle="Pcs" iconColor="rose" />
-        <x-stat-box title="Defect Rate Produksi" :value="$avgDefect !== null ? number_format($avgDefect, 1) . '%' : '0.0%'" iconColor="rose" />
+        <x-stat-box title="Loss Rate Produksi" :value="$avgDefect !== null ? number_format($avgDefect, 1) . '%' : '0.0%'" iconColor="rose" />
         <x-stat-box title="Rusak Pengiriman (Transfer)" :value="number_format($trfTotalRusak, 0, ',', '.')" subtitle="Pcs" iconColor="rose" />
         <x-stat-box title="Gudang Paling Terdampak" :value="$trfTopGudang" :subtitle="number_format($trfTopQty, 0, ',', '.') . ' Pcs rusak'" iconColor="amber" />
-        <x-stat-box title="Defect Rate Transfer" :value="number_format($trfRate, 2) . '%'" :subtitle="$trfTerdampakCount . ' transfer terdampak'" iconColor="amber" />
+        <x-stat-box title="Loss Rate Transfer" :value="number_format($trfRate, 2) . '%'" :subtitle="$trfTerdampakCount . ' transfer terdampak'" iconColor="amber" />
     </div>
 
     <div class="space-y-6">
@@ -100,13 +100,13 @@
                             <th class="px-4 py-3">Produk Jadi</th>
                             <th class="px-4 py-3 text-right">Output Baik</th>
                             <th class="px-4 py-3 text-right">Output Rusak</th>
-                            <th class="px-4 py-3 text-center">Tingkat Defect</th>
+                            <th class="px-4 py-3 text-center">Loss Rate</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-[#E8E8E8] dark:divide-gray-800">
                         @forelse($batches as $b)
                         @php
-                            $defect = $b->defectRate();
+                            $defect = $b->lossRate();
                             $produkLabel = $b->outputs->isNotEmpty()
                                 ? $b->outputs->map(fn($o) => $o->produk?->nama)->filter()->join(', ')
                                 : ($b->produk?->nama ?? '—');

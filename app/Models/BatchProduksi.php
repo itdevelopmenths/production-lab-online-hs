@@ -110,13 +110,18 @@ class BatchProduksi extends Model
         return (float) $this->qty_baik / (float) $this->qty_rencana * 100;
     }
 
-    public function defectRate(): ?float
+    public function lossRate(): ?float
     {
         $total = (float) ($this->qty_baik ?? 0) + (float) ($this->qty_rusak ?? 0);
         if ($this->qty_rusak === null || $total <= 0) {
             return null;
         }
         return (float) $this->qty_rusak / $total * 100;
+    }
+
+    public function defectRate(): ?float
+    {
+        return $this->lossRate();
     }
 
     /**

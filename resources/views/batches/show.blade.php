@@ -9,7 +9,6 @@
             $batch->no_batch => null,
         ]"
         :backUrl="route('batches.index')"
-        backSize="xs"
     >
         <x-slot:actions>
             <x-audit-toggle :abilities="['batch.audit', 'audit.view']" />
@@ -770,9 +769,9 @@
                     </span>
                 </div>
                 <div class="flex items-center justify-between text-xs pt-1">
-                    <span class="text-text-muted">Defect Rate</span>
+                    <span class="text-text-muted">Loss Rate</span>
                     <span class="font-medium text-[#101828] dark:text-white tabular-nums">
-                        {{ $batch->defectRate() !== null ? number_format($batch->defectRate(), 1) . '%' : '-' }}
+                        {{ $batch->lossRate() !== null ? number_format($batch->lossRate(), 1) . '%' : '-' }}
                     </span>
                 </div>
             </x-card>

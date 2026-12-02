@@ -467,7 +467,7 @@ class TransferService
 
                 return (object) [
                     'total_dikirim' => $totalDikirim,
-                    'defect_rate' => $totalDikirim > 0 ? round(($totalRusak / $totalDikirim) * 100, 2) : 0.0,
+                    'loss_rate' => $totalDikirim > 0 ? round(($totalRusak / $totalDikirim) * 100, 2) : 0.0,
                     'produk_id' => (int) $first->produk_id,
                     'sku' => $first->sku,
                     'produk_nama' => $first->produk_nama,
@@ -486,7 +486,7 @@ class TransferService
 
     /**
      * Total qty dikirim/dipesan per "produk_gudang" untuk semua dokumen selesai pada periode
-     * (termasuk yang tanpa rusak), dipakai sebagai pembagi defect rate.
+     * (termasuk yang tanpa rusak), dipakai sebagai pembagi loss rate.
      *
      * @param  array<int>|null  $gudangIds
      * @return array<string, float>
@@ -800,7 +800,7 @@ class TransferService
         $totalDikirim = (float) $filtered->sum('qty_total');
         $totalTransfer = $filtered->pluck('doc_key')->unique()->count();
         $transferTerdampak = $filtered->filter(fn ($r) => $r->qty_rusak > 0)->pluck('doc_key')->unique()->count();
-        $defectRatePercent = $totalDikirim > 0 ? round(($totalRusak / $totalDikirim) * 100, 2) : 0.0;
+        $lossRatePercent = $totalDikirim > 0 ? round(($totalRusak / $totalDikirim) * 100, 2) : 0.0;
 
         $bySource = [
             'transfer' => (float) $filtered->where('source', 'transfer')->sum('qty_rusak'),
@@ -896,7 +896,7 @@ class TransferService
                 'qty_dikirim' => $mQtyKirim,
                 'qty_baik' => $mQtyBaik,
                 'qty_rusak' => $mQtyRusak,
-                'defect_rate_percent' => $mRate,
+                'loss_rate_percent' => $mRate,
                 'warehouses' => $warehouses,
             ];
         }
@@ -911,7 +911,7 @@ class TransferService
                 'total_dikirim_bulan_ini' => $totalDikirim,
                 'total_qty_rusak' => $totalRusak,
                 'total_rusak_bulan_ini' => $totalRusak,
-                'defect_rate_percent' => $defectRatePercent,
+                'loss_rate_percent' => $lossRatePercent,
                 'transfer_terdampak_count' => $transferTerdampak,
                 'gudang_tertinggi_nama' => $topGudang?->nama ?? '—',
                 'gudang_tertinggi_qty' => (float) ($topGudang?->total_rusak ?? 0),

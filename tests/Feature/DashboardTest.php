@@ -276,7 +276,7 @@ class DashboardTest extends TestCase
         $response->assertOk();
         $response->assertSee('Dashboard Barang Rusak & Defect Mutasi', false);
         $response->assertSee('Total Barang Rusak');
-        $response->assertSee('Defect Rate');
+        $response->assertSee('Loss Rate');
     }
 
     public function test_dashboard_defect_widget_permission_scoping(): void
@@ -595,7 +595,7 @@ class DashboardTest extends TestCase
         $manager = User::where('email', 'manager@heavenscent.id')->firstOrFail();
         $response = $this->actingAs($manager)->get('/');
 
-        $baseline = $this->kpi($response, 'Defect Rate Bulan Ini')['baseline'];
+        $baseline = $this->kpi($response, 'Loss Rate Bulan Ini')['baseline'];
         $this->assertStringStartsWith('vs ', $baseline);
         $this->assertStringEndsWith('% bln lalu', $baseline);
     }
@@ -704,7 +704,7 @@ class DashboardTest extends TestCase
         $this->actingAs($manager)->get('/')
             ->assertOk()
             ->assertSee('Nilai PO 6 Bulan')
-            ->assertSee('Defect Rate 6 Bulan')
+            ->assertSee('Loss Rate 6 Bulan')
             ->assertSee('role="img"', false)
             ->assertSee('Rp 2,5 jt');
     }
@@ -712,12 +712,12 @@ class DashboardTest extends TestCase
     public function test_gudang_sees_only_defect_chart_and_fulfillment_none(): void
     {
         $this->actingAs(User::where('email', 'gudang@heavenscent.id')->firstOrFail())->get('/')
-            ->assertSee('Defect Rate 6 Bulan')
+            ->assertSee('Loss Rate 6 Bulan')
             ->assertSee('Tidak ada barang rusak')
             ->assertDontSee('Nilai PO 6 Bulan');
 
         $this->actingAs(User::where('email', 'fulfillment@heavenscent.id')->firstOrFail())->get('/')
-            ->assertDontSee('Defect Rate 6 Bulan')
+            ->assertDontSee('Loss Rate 6 Bulan')
             ->assertDontSee('Nilai PO 6 Bulan');
     }
 

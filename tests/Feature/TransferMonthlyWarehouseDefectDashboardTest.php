@@ -149,8 +149,8 @@ class TransferMonthlyWarehouseDefectDashboardTest extends TestCase
         $this->assertEquals(20, (float) $analytics['summary']['total_rusak_bulan_ini']);
         // Total Dikirim: 50 + 30 + 100 = 180
         $this->assertEquals(180, (float) $analytics['summary']['total_dikirim_bulan_ini']);
-        // Defect rate: (20 / 180) * 100 = 11.11%
-        $this->assertEquals(11.11, (float) $analytics['summary']['defect_rate_percent']);
+        // Loss rate: (20 / 180) * 100 = 11.11%
+        $this->assertEquals(11.11, (float) $analytics['summary']['loss_rate_percent']);
         $this->assertEquals(3, $analytics['summary']['total_transfer_count']);
         $this->assertEquals(3, $analytics['summary']['transfer_terdampak_count']);
         // Gudang paling terdampak di bulan Maret: FF Solo dengan 12 unit rusak
@@ -183,7 +183,7 @@ class TransferMonthlyWarehouseDefectDashboardTest extends TestCase
         $this->assertEquals(180, (float) $maretMatrix['qty_dikirim']);
         $this->assertEquals(160, (float) $maretMatrix['qty_baik']);
         $this->assertEquals(20, (float) $maretMatrix['qty_rusak']);
-        $this->assertEquals(11.11, (float) $maretMatrix['defect_rate_percent']);
+        $this->assertEquals(11.11, (float) $maretMatrix['loss_rate_percent']);
         $this->assertNotEmpty($maretMatrix['warehouses']);
 
         // 6. Verifikasi rendering view transfers.index (HTTP GET)
@@ -306,7 +306,7 @@ class TransferMonthlyWarehouseDefectDashboardTest extends TestCase
         $combined = $this->trfService->getCombinedMonthlyWarehouseDefectAnalytics($year, $month);
         $this->assertEquals(20.0, (float) $combined['summary']['total_qty_rusak']);
         $this->assertEquals(200.0, (float) $combined['summary']['total_qty_dikirim']);
-        $this->assertEquals(10.0, (float) $combined['summary']['defect_rate_percent']);
+        $this->assertEquals(10.0, (float) $combined['summary']['loss_rate_percent']);
         $this->assertEquals(3, $combined['summary']['total_transfers']);
         $this->assertEquals(5.0, (float) $combined['summary']['by_source']['transfer']);
         $this->assertEquals(10.0, (float) $combined['summary']['by_source']['purchasing']);
