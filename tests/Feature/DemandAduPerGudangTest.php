@@ -133,7 +133,7 @@ class DemandAduPerGudangTest extends TestCase
                 'waktu_selesai' => now(),
             ]);
         }
-        // Stok produk jadi di Gudang Produksi: di atas Batas Min tapi di bawah Target -> tetap ORDER (ikut Excel).
+        // Stok produk jadi di Gudang Produksi: di atas 1,2 x Batas Min (480) tapi di bawah Target -> TIDAK.
         Stok::updateOrCreate(['produk_id' => $this->produkJadi->id, 'gudang_id' => $this->produksi->id], ['qty_saat_ini' => 500]);
 
         $rows = collect(app(AnalisaService::class)->produksi())->where('produk_id', $this->produkJadi->id)->values();
@@ -147,9 +147,15 @@ class DemandAduPerGudangTest extends TestCase
         $this->assertEqualsWithDelta(1.0, $row['safety_stock_hari'], 0.01);
         $this->assertEquals(400.0, $row['batas_minimum']);      // 100 * (3 + 1)
         $this->assertEquals(1900.0, $row['target_stock']);      // 100 * (3 + 1 + 15)
-        $this->assertSame('order', $row['status']);              // 500 <= 1900
+        $this->assertSame('tidak', $row['status']);              // 1,2 x 400 = 480 <= 500
         $this->assertEquals(-1400.0, $row['selisih']);
-        $this->assertEquals(1404.0, $row['qty_produksi']);       // 1400 dibulatkan ke kelipatan MOQ 12
+        $this->assertEquals(0.0, $row['qty_produksi']);
+
+        // Stok turun di bawah pemicu -> ORDER, qty menutup sampai Target.
+        Stok::updateOrCreate(['produk_id' => $this->produkJadi->id, 'gudang_id' => $this->produksi->id], ['qty_saat_ini' => 479]);
+        $row = collect(app(AnalisaService::class)->produksi())->where('produk_id', $this->produkJadi->id)->values()->first();
+        $this->assertSame('order', $row['status']);
+        $this->assertEquals(1428.0, $row['qty_produksi']);       // 1421 dibulatkan ke kelipatan MOQ 12
     }
 
     public function test_stok_minimum_is_per_gudang_and_not_leaked_to_produksi_for_materials(): void

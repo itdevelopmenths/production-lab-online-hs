@@ -56,6 +56,9 @@ class AnalisaService
     /** @var array<int, string> */
     public const IMPOR_PROFILES = ['impor', 'bahan_impor'];
 
+    /** Analisa Lokal, Fulfillment, dan Produksi: perlu order bila faktor ini x Batas Minimum > Stok Fisik. Impor tidak memakai aturan ini. */
+    public const FAKTOR_PEMICU_ORDER = 1.2;
+
     private ?DemandAduService $demandSvc = null;
 
     public static function isImporProfile(?string $profilAnalisa): bool
@@ -1040,14 +1043,9 @@ class AnalisaService
                 : $this->akanDatangGudangBahanBaku((int) $p->id);
             // Kolom stok_saat_ini / akan_datang lama di analisa_lokal_input sengaja diabaikan (tidak lagi dipakai).
 
-            // Sesuai Excel Analisa Lokal: ORDER bila Stok + Akan Datang ≤ Target Stock; qty menutup sampai Target.
-            $tersedia = $stokSaatIni + $akanDatang;
-            $isOrder = $targetStock > 0 && $tersedia <= $targetStock;
-            $selisih = $tersedia - $targetStock;
-            $status = $isOrder ? 'order' : 'tidak';
-
             $moq = (float) ($p->satuan_order_moq ?: 1);
-            $rumusMoq = $isOrder ? $this->bulatkanMoq(abs($selisih), $moq) : 0.0;
+            ['order' => $isOrder, 'selisih' => $selisih, 'qty' => $rumusMoq] = $this->keputusanOrder($batasMinimum, $targetStock, $stokSaatIni, $stokSaatIni + $akanDatang, $moq);
+            $status = $isOrder ? 'order' : 'tidak';
 
             $faktor = (float) ($p->faktor_konversi ?: 1);
             $rekomendasiOrder = ($faktor > 0) ? round($rumusMoq / $faktor) : $rumusMoq;
@@ -1120,7 +1118,6 @@ class AnalisaService
         $batasMinimum = $adu * ($totalAvg + $safetyStockHari);
         $targetStock = $adu * ($totalAvg + $safetyStockHari + (int) $input->review_period);
 
-        // Sesuai Excel Analisa Lokal: ORDER bila Stok + Akan Datang ≤ Target Stock.
         // Stok & akan datang live dari Gudang Bahan Baku. Nilai tersimpan di kolom input lama diabaikan;
         // hanya koreksi in-memory (atribut diubah tapi belum disimpan) yang dipakai, mis. simulasi.
         $stok = $input->isDirty('stok_saat_ini') && $input->stok_saat_ini !== null
@@ -1130,9 +1127,7 @@ class AnalisaService
             ? (float) $input->akan_datang
             : $this->akanDatangGudangBahanBaku((int) $input->produk_id);
         $tersedia = $stok + $akan;
-        $isOrder = $targetStock > 0 && $tersedia <= $targetStock;
-        $selisih = $tersedia - $targetStock;
-        $qtyOrder = $isOrder ? $this->bulatkanMoq(abs($selisih), $moq) : 0;
+        ['order' => $isOrder, 'selisih' => $selisih, 'qty' => $qtyOrder] = $this->keputusanOrder($batasMinimum, $targetStock, $stok, $tersedia, $moq);
 
         return [
             'adu' => $adu,
@@ -1706,9 +1701,7 @@ class AnalisaService
         }
 
         $stokAll = $stokTotal + $akanDatang;
-        $isOrder = $stokAll <= $targetTotal;
-        $selisih = $stokAll - $targetTotal;
-        $qtyOrder = $isOrder ? $this->bulatkanMoq(abs($selisih), $moq) : 0;
+        ['order' => $isOrder, 'selisih' => $selisih, 'qty' => $qtyOrder] = $this->keputusanOrder($batasMinTotal, $targetTotal, $stokTotal, $stokAll, $moq);
 
         return [
             'per_gudang' => $perGudang,
@@ -2007,6 +2000,27 @@ class AnalisaService
         return (float) ($this->demand()->aduBahanPusat([$produkId])[$produkId]['adu_lokal'] ?? 0.0);
     }
 
+    /** Pemicu order Lokal, Fulfillment, Produksi, dan label halaman Stok (selain bahan impor): hanya melihat Stok Fisik. */
+    public static function perluOrder(float $batasMinimum, float $stok): bool
+    {
+        return round(self::FAKTOR_PEMICU_ORDER * $batasMinimum, 4) > round($stok, 4);
+    }
+
+    /**
+     * Keputusan order: pemicu dari Stok Fisik, sedangkan qty menutup kekurangan $tersedia
+     * (stok + akan datang) sampai Target Stock, jadi bisa 0 walau perlu order.
+     *
+     * @return array{order: bool, selisih: float, qty: float}
+     */
+    private function keputusanOrder(float $batasMinimum, float $targetStock, float $stok, float $tersedia, float $moq): array
+    {
+        $order = self::perluOrder($batasMinimum, $stok);
+        $selisih = $tersedia - $targetStock;
+        $qty = $order && $selisih < 0 ? $this->bulatkanMoq(-$selisih, $moq) : 0.0;
+
+        return ['order' => $order, 'selisih' => $selisih, 'qty' => $qty];
+    }
+
     /** Bulatkan ke atas ke kelipatan MOQ. */
     private function bulatkanMoq(float $qty, float $moq): float
     {
@@ -2195,7 +2209,7 @@ class AnalisaService
      * Analisa barang jadi di Gudang Produksi (operasional).
      * ADU = Σ ADU penjualan seluruh Gudang Fulfillment (dari Analisa Fulfillment).
      * Lead time = rata-rata dan maksimum durasi batch (rencana -> selesai); safety = max - avg.
-     * ORDER (perlu produksi) bila Stok + Rencana Batch ≤ Target; qty menutup sampai Target.
+     * ORDER (perlu produksi) bila 1,2 x Batas Min > Stok Fisik; qty menutup Stok + Rencana Batch sampai Target.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -2277,9 +2291,8 @@ class AnalisaService
             $stok = (float) ($stokMap[$key] ?? 0.0);
             $akan = (float) ($akanDatang[$key] ?? 0.0);
             $tersedia = $stok + $akan;
-            $selisih = $tersedia - $target;
-            $isOrder = $target > 0 && $tersedia <= $target;
             $moq = (float) ($produk?->satuan_order_moq ?: 1);
+            ['order' => $isOrder, 'selisih' => $selisih, 'qty' => $qtyProduksi] = $this->keputusanOrder($batasMinimum, $target, $stok, $tersedia, $moq);
 
             $rows[] = [
                 'produk_id' => $pid,
@@ -2300,7 +2313,7 @@ class AnalisaService
                 'akan_datang' => $akan,
                 'selisih' => round($selisih, 2),
                 'status' => $isOrder ? 'order' : 'tidak',
-                'qty_produksi' => $isOrder ? $this->bulatkanMoq(abs($selisih), $moq) : 0.0,
+                'qty_produksi' => $qtyProduksi,
             ];
         }
 

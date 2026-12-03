@@ -161,26 +161,21 @@ class AnalisaStokTest extends TestCase
     // 🔍 2. BOUNDARY / EDGE-CASE SCENARIOS
     // ==========================================
 
-    public function test_boundary_case_stock_exactly_at_target_stock_triggers_order(): void
+    public function test_boundary_case_stock_at_order_trigger_is_not_order(): void
     {
         $analisaService = app(AnalisaService::class);
         $input = AnalisaLokalInput::with('produk')->firstOrFail();
 
-        // Pemicu ORDER mengikuti Excel: Stok + Akan Datang <= Target Stock
-        $hasil = $analisaService->lokal($input);
-        // Kolom stok_saat_ini ber-cast decimal:2; Target ALK-01 = 51094.225 akan dibulatkan KE ATAS (.23)
-        // dan melewati target. Pakai pembulatan ke bawah 2 desimal = nilai terbesar yang masih <= Target.
-        $exactBatasMin = floor($hasil['target_stock'] * 100) / 100;
+        // Pemicu ORDER: 1,2 x Batas Min > Stok Fisik.
+        $pemicu = 1.2 * $analisaService->lokal($input)['batas_minimum'];
 
-        // Case A: Exactly Equal -> triggers 'order'
-        $input->stok_saat_ini = $exactBatasMin;
+        // Case A: tepat di bawah pemicu -> 'order'
+        $input->stok_saat_ini = floor($pemicu * 100) / 100 - 0.01;
         $input->akan_datang = 0;
-        $hasilEqual = $analisaService->lokal($input);
-        $this->assertEquals('order', $hasilEqual['status']);
+        $this->assertEquals('order', $analisaService->lokal($input)['status']);
 
-        // Case B: Just Above by 1 unit -> triggers 'tidak' (AMAN)
-        $input->stok_saat_ini = $exactBatasMin + 1;
-        $input->akan_datang = 0;
+        // Case B: tepat di atas pemicu -> 'tidak'
+        $input->stok_saat_ini = floor($pemicu * 100) / 100 + 0.01;
         $hasilAbove = $analisaService->lokal($input);
         $this->assertEquals('tidak', $hasilAbove['status']);
         $this->assertEquals(0, $hasilAbove['qty_order']);
@@ -192,9 +187,9 @@ class AnalisaStokTest extends TestCase
         $input = AnalisaLokalInput::with('produk')->firstOrFail();
         $hasil = $analisaService->lokal($input);
 
-        // Difference of only 1 unit should round up to full MOQ of 5,000
-        $input->stok_saat_ini = $hasil['target_stock'] - 1;
-        $input->akan_datang = 0;
+        // Kekurangan 1 unit terhadap Target tetap dibulatkan naik ke satu MOQ 5.000
+        $input->stok_saat_ini = 8000;
+        $input->akan_datang = $hasil['target_stock'] - 8000 - 1;
         $res = $analisaService->lokal($input);
         $this->assertEquals('order', $res['status']);
         $this->assertEquals(5000, $res['qty_order']);

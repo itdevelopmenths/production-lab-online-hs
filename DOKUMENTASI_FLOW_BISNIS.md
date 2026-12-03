@@ -384,7 +384,7 @@ Untuk setiap produk jadi (gudang produksi = gudang operasional batch terakhir pr
 - **Lead Time Produksi** rata-rata dan maksimum diambil dari batch yang sudah selesai: durasi = waktu rencana batch dibuat sampai batch diselesaikan (hari, 1 desimal).
 - $\text{Safety Stock (Hari)} = \max(0, LT_{\text{max}} - LT_{\text{avg}})$
 - $\text{Batas Minimum} = \text{ADU} \times (LT_{\text{avg}} + \text{Safety})$, $\text{Target Stock} = \text{ADU} \times (LT_{\text{avg}} + \text{Safety} + 15)$
-- Stok tersedia = stok fisik di Gudang Produksi + rencana batch aktif (rencana/release). Status **ORDER** (perlu produksi) jika stok tersedia $\le$ **Target Stock**; rekomendasi produksi = $\lceil |\text{Stok Tersedia} - \text{Target}| / \text{MOQ} \rceil \times \text{MOQ}$.
+- Status **ORDER** (perlu produksi) jika $1{,}2 \times \text{Batas Minimum} > \text{Stok Fisik Gudang Produksi}$. Rekomendasi produksi = $\lceil (\text{Target} - \text{Stok Tersedia}) / \text{MOQ} \rceil \times \text{MOQ}$ dengan Stok Tersedia = stok fisik + rencana batch aktif (rencana/release); 0 bila sudah mencapai Target.
 - Tombol **Buat Draft Batch** membuka form Rencana Batch dengan produk, qty, dan gudang produksi terisi dari rekomendasi.
 - Produk yang belum punya batch selesai memakai lead time 0 (Batas Minimum 0) sampai ada riwayat batch.
 - Batas minimum di layar **Stok & Mutasi** kini per gudang: bahan hanya dibandingkan di Gudang Pusat, produk jadi di Gudang Produksi memakai angka di atas, dan di Gudang Fulfillment memakai angka per gudang pada 5.3.
@@ -415,13 +415,14 @@ Untuk setiap produk jadi (gudang produksi = gudang operasional batch terakhir pr
    $$\text{Batas Minimum} = \text{ADU} \times \big(LT_{\text{avg}} + \text{Safety Stock (Hari)}\big)$$
 4. **Target Stock (Stok Ideal Maksimum):**
    $$\text{Target Stock} = \text{ADU} \times \big(LT_{\text{avg}} + \text{Safety Stock (Hari)} + RP\big)$$
-5. **Stok Tersedia & Selisih terhadap Target Stock** (mengikuti Excel Analisa Lokal; Batas Minimum, Target, dan Selisih memakai desimal penuh, pembulatan hanya pada kelipatan MOQ):
+5. **Stok Tersedia & Selisih terhadap Target Stock** (Batas Minimum, Target, dan Selisih memakai desimal penuh, pembulatan hanya pada kelipatan MOQ):
    $$\text{Stok Tersedia} = S_{\text{now}} + S_{\text{in}}$$
    $\text{Selisih} = \text{Stok Tersedia} - \text{Target Stock}$
-6. **Penentuan Status Order:**
-   $$\text{Status} = \begin{cases} \text{\textbf{ORDER}}, & \text{jika } \text{Stok Tersedia} \le \text{Target Stock } (\text{Selisih} \le 0) \\ \text{\textbf{TIDAK}}, & \text{jika } \text{Stok Tersedia} > \text{Target Stock } (\text{Selisih} > 0) \end{cases}$$
+6. **Penentuan Status Order** (hanya melihat stok fisik, Akan Datang tidak diperhitungkan):
+   $$\text{Status} = \begin{cases} \text{\textbf{ORDER}}, & \text{jika } 1{,}2 \times \text{Batas Minimum} > S_{\text{now}} \\ \text{\textbf{TIDAK}}, & \text{jika } 1{,}2 \times \text{Batas Minimum} \le S_{\text{now}} \end{cases}$$
 7. **Kuantitas Rekomendasi Order (Pembulatan ke Atas Kelipatan MOQ):**
-   $$\text{Rekomendasi MOQ (Satuan Dasar)} = \begin{cases} \left\lceil \dfrac{|\text{Selisih}|}{\text{MOQ}} \right\rceil \times \text{MOQ}, & \text{jika Status} = \text{ORDER} \\ 0, & \text{jika Status} = \text{TIDAK} \end{cases}$$
+   $$\text{Rekomendasi MOQ (Satuan Dasar)} = \begin{cases} \left\lceil \dfrac{|\text{Selisih}|}{\text{MOQ}} \right\rceil \times \text{MOQ}, & \text{jika Status} = \text{ORDER dan Selisih} < 0 \\ 0, & \text{selain itu} \end{cases}$$
+   - Status ORDER dapat ber-qty **0** bila Stok Tersedia sudah mencapai Target (misalnya tertutup Akan Datang). Item seperti ini tidak dimuat otomatis ke form Draft PO.
 8. **Konversi ke Satuan Beli & Total Nominal Order:**
    $$\text{Rekomendasi Order (Satuan Beli)} = \text{pembulatan}\left(\frac{\text{Rekomendasi MOQ}}{F_{\text{konv}}}\right)$$
    $$\text{Total Nominal Order} = \text{pembulatan}\big(\text{Rekomendasi MOQ} \times H\big)$$
@@ -433,7 +434,7 @@ Untuk setiap produk jadi (gudang produksi = gudang operasional batch terakhir pr
 > - **Langkah 2 (ADU):** $39.303,25 / 30 = 1.310,1083\text{ ml/hari}$.
 > - **Langkah 3 (Batas Minimum):** $1.310,1083 \times (13 + 11) = 1.310,1083 \times 24 = \mathbf{31.442,60\text{ ml}}$.
 > - **Langkah 4 (Target Stock):** $1.310,1083 \times (13 + 11 + 15) = 1.310,1083 \times 39 = \mathbf{51.094,22\text{ ml}}$.
-> - **Langkah 5 (Selisih & Status):** $\text{Stok Tersedia} = 8.000\text{ ml}$. Karena $8.000 \le 51.094,22$ (Target), maka $\text{Selisih} = 8.000 - 51.094,22 = \mathbf{-43.094,22\text{ ml}} \implies \text{Status: \textbf{ORDER}}$.
+> - **Langkah 5 (Status & Selisih):** $1{,}2 \times 31.442,60 = 37.731,12 > 8.000 \implies \text{Status: \textbf{ORDER}}$. $\text{Selisih} = 8.000 - 51.094,22 = \mathbf{-43.094,22\text{ ml}}$.
 > - **Langkah 6 (Pembulatan MOQ 5.000 ml):** $\lceil 43.094,22 / 5.000 \rceil \times 5.000 = 9 \times 5.000 = \mathbf{45.000\text{ ml}}$.
 > - **Langkah 7 (Total Nominal):** $45.000 \times \text{Rp } 526 = \mathbf{\text{Rp } 23.670.000}$.
 
@@ -506,8 +507,8 @@ Untuk setiap gudang Fulfillment $g \in \{\text{Pusat, Surabaya, Solo, ...}\}$:
    - Parameter yang diinput manual per gudang (menu Analisa Stok → tab Produk Jadi (Fulfillment) → **Tambah Produk / Edit**): Terjual Rata-Rata 4 Bulan, Waktu Distribusi, Buffer Distribusi, Review Period.
    $$\text{Selisih} = \text{Stok Gabungan (All)} - \text{Target Stock Total}$$
 3. **Keputusan Kebutuhan Produksi:**
-   - Jika $\text{Stok Gabungan (All)} \le \text{Target Stock Total} \implies \text{Status: \textbf{ORDER}}$.
-   - $\text{Rekomendasi Jumlah Produksi} = \left\lceil \dfrac{|\text{Selisih}|}{\text{MOQ Produk Jadi}} \right\rceil \times \text{MOQ Produk Jadi}$.
+   - Jika $1{,}2 \times \text{Batas Minimum Total} > \sum_g \text{Stok Saat Ini}_g \implies \text{Status: \textbf{ORDER}}$ (Stok Akan Datang tidak ikut menentukan status).
+   - $\text{Rekomendasi Jumlah Produksi} = \left\lceil \dfrac{|\text{Selisih}|}{\text{MOQ Produk Jadi}} \right\rceil \times \text{MOQ Produk Jadi}$ bila Status ORDER dan $\text{Selisih} < 0$, selain itu 0.
 
 ---
 
@@ -519,8 +520,10 @@ Pada layar **Stok & Mutasi**, setiap baris barang pada suatu gudang dihitung seb
 2. **Stok Berjalan:**
    $$\text{Stok Berjalan} = \begin{cases} \text{Pesanan PO Disetujui (belum diposting)} + \text{Transfer Sedang Dikirim (In-Transit)}, & \text{untuk Bahan Baku/Kemas di Gudang Pusat} \\ \text{Transfer Sedang Dikirim (In-Transit)}, & \text{untuk Bahan Baku/Kemas di Gudang Lain} \\ \text{Transfer Sedang Dikirim (In-Transit)} + \text{Target Rencana Batch Aktif}, & \text{untuk Produk Jadi} \end{cases}$$
 3. **Status Peringatan Stok (`ORDER` vs `AMAN`):**
-   $$\text{Selisih Stok} = (\text{Stok Aktual} + \text{Stok Berjalan}) - \text{Batas Minimum}$$
-   $$\text{Status} = \begin{cases} \text{\textbf{ORDER} (Merah)}, & \text{jika } \text{Batas Minimum} > 0 \text{ dan } \text{Selisih Stok} \le 0 \\ \text{\textbf{AMAN} (Hijau)}, & \text{selain itu} \end{cases}$$
+   - **Selain bahan impor:**
+     $$\text{Status} = \begin{cases} \text{\textbf{ORDER} (Merah)}, & \text{jika } \text{Batas Minimum} > 0 \text{ dan } 1{,}2 \times \text{Batas Minimum} > \text{Stok Aktual} \\ \text{\textbf{AMAN} (Hijau)}, & \text{selain itu} \end{cases}$$
+     Stok Berjalan hanya informasi dan tidak ikut menentukan status.
+   - **Bahan impor:** **ORDER** jika $\text{Batas Minimum} > 0$ dan $(\text{Stok Aktual} + \text{Stok Berjalan}) - \text{Batas Minimum} \le 0$.
 4. **Urutan Penentuan Harga Pokok (HPP) & Nilai Stok:**
    - **Untuk Bahan Baku & Kemasan:** Sistem menentukan HPP menggunakan urutan prioritas otomatis:
      1. **Prioritas 1:** **Average HPP global** dari seluruh PO yang sudah diterima gudang. Satu nilai berlaku untuk semua gudang:

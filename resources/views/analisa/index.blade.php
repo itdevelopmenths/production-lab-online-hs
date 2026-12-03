@@ -1049,16 +1049,17 @@
           const maxLt = Number(this.manualLokalForm.total_max_lead_time) || 0;
           const buffer = Number(this.manualLokalForm.tambahan_buffer_hari) || 0;
           const ss = maxLt > 0 ? (Math.max(0, maxLt - avgLt) + buffer) : (Number(this.manualLokalForm.safety_stock) || 0);
-          // Sesuai Excel: ORDER bila Stok + Akan Datang ≤ Target Stock.
+          // ORDER bila 1,2 x Batas Min > Stok Fisik; qty menutup sampai Target setelah Akan Datang.
+          const batasMin = adu * (avgLt + ss);
           const rp = Number(this.manualLokalForm.review_period) || 15;
           const target = adu * (avgLt + ss + rp);
           const stok = Number(this.manualLokalForm.stok_saat_ini) || 0;
           const akanDatang = Number(this.manualLokalForm.akan_datang) || 0;
           const tersedia = stok + akanDatang;
-          if (target <= 0 || tersedia > target) {
+          if ({{ \App\Services\AnalisaService::FAKTOR_PEMICU_ORDER }} * batasMin <= stok || tersedia >= target) {
             return '0 ' + (this.manualLokalForm.satuan || '');
           }
-          const selisih = Math.abs(tersedia - target);
+          const selisih = target - tersedia;
           const moq = Number(this.manualLokalForm.satuan_order_moq) || 1;
           const roundedOrder = moq > 1 ? Math.ceil(selisih / moq) * moq : Math.ceil(selisih);
           return this.formatNumber(Math.round(roundedOrder)) + ' ' + (this.manualLokalForm.satuan || '');
@@ -1119,12 +1120,14 @@
           const target = aktif.reduce((s, g) => s + this.ffGudangTarget(g), 0);
           const stokAll = aktif.reduce((s, g) => s + (Number(g.stok_saat_ini) || 0) + (Number(g.akan_datang) || 0), 0);
           const moq = Number(this.ffForm.produk?.moq) || 1;
-          const order = stokAll <= target ? Math.ceil(Math.abs(stokAll - target) / moq) * moq : 0;
+          const stokFisik = aktif.reduce((s, g) => s + (Number(g.stok_saat_ini) || 0), 0);
+          const perlu = {{ \App\Services\AnalisaService::FAKTOR_PEMICU_ORDER }} * min > stokFisik;
+          const order = perlu && stokAll < target ? Math.ceil((target - stokAll) / moq) * moq : 0;
           return [
             { label: 'Batas Min', value: this.formatNumber(min) },
             { label: 'Target', value: this.formatNumber(target) },
             { label: 'Stok + Akan Datang', value: this.formatNumber(stokAll) },
-            { label: stokAll <= target ? 'Qty Order' : 'Status', value: stokAll <= target ? this.formatNumber(order) : 'AMAN' },
+            { label: perlu ? 'Qty Order' : 'Status', value: perlu ? this.formatNumber(order) : 'AMAN' },
           ];
         },
         async saveFulfillment(){
@@ -1849,7 +1852,7 @@
             }
             // Auto-check items with status 'order' / 'po'
             if (this.tab === 'lokal') {
-              this.selectedItemIds = this.rows.filter(r => r.status === 'order').map(r => r.id);
+              this.selectedItemIds = this.rows.filter(r => r.status === 'order' && Number(r.rumus_moq) > 0).map(r => r.id);
             } else if (this.tab === 'impor') {
               this.selectedItemIds = this.rows.filter(r => r.status === 'po').map(r => r.id);
             } else {

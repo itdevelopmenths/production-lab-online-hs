@@ -98,7 +98,7 @@
             </div>
             <p x-show="ffForm.produk" class="text-[11px] text-[#667085] dark:text-gray-400">
                 ADU = Terjual / 30 (tanpa pembulatan). Batas Min = ADU × (Lead Time + Buffer). Target = ADU × (Lead Time + Buffer + Review).
-                ORDER bila Stok + Akan Datang ≤ Target; Qty dibulatkan ke atas ke kelipatan batch (MOQ di Master Produk).
+                ORDER bila 1,2 × Batas Min > Stok Fisik; Qty menutup Stok + Akan Datang sampai Target, dibulatkan ke atas ke kelipatan batch (MOQ di Master Produk).
             </p>
         </div>
 

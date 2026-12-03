@@ -1368,8 +1368,9 @@ class AnalisaController extends Controller
             if (! empty($ids)) {
                 $query->whereIn('id', $ids);
             } else {
-                // Default: muat seluruh item yang statusnya perlu order ('order' atau 'po')
-                $query->whereIn('status', ['order', 'po']);
+                // Default: muat seluruh item yang statusnya perlu order ('order' atau 'po').
+                // ORDER ber-qty 0 (kebutuhan sudah tertutup Akan Datang) tidak dimuat.
+                $query->whereIn('status', ['order', 'po'])->where('rumus_moq', '>', 0);
             }
 
             $rekomendasiList = $query->get();

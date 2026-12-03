@@ -81,6 +81,7 @@ class StokController extends Controller
 
         // 1. Peta Batas Minimum dari modul Analisa Stok
         $batasMinMap = $this->analisa->getBatasMinimumMap();
+        $imporIds = array_flip($this->analisa->imporEligibleProdukIds());
 
         // 2. Inbound PO untuk Bahan/Kemas ke Gudang Pusat
         $gudangPusatRawId = Gudang::bahanBakuPusat()->value('id')
@@ -268,12 +269,17 @@ class StokController extends Controller
 
                 return '<span class="' . $toneClass . '">' . e($val) . '</span>';
             })
-            ->addColumn('status_stok', function ($s) use ($gudangPusatId, $inboundPo, $inboundRtMap, $rencanaBatchMap, $batasMinMap) {
+            ->addColumn('status_stok', function ($s) use ($imporIds, $gudangPusatId, $inboundPo, $inboundRtMap, $rencanaBatchMap, $batasMinMap) {
                 $aktual = (float) $s->qty_saat_ini;
-                $berjalan = $this->resolveStokBerjalan($s, $gudangPusatId, $inboundPo, $inboundRtMap, $rencanaBatchMap);
                 $batasMin = (float) $this->analisa->getBatasMinimumForStok($s->produk_id, $s->gudang_id, $batasMinMap);
-                $selisih = ($aktual + $berjalan) - $batasMin;
-                $isOrder = $batasMin > 0 && round($selisih, 4) <= 0;
+                if (isset($imporIds[$s->produk_id])) {
+                    // Bahan impor: Stok Aktual + Stok Berjalan dibandingkan dengan Batas Minimum.
+                    $berjalan = $this->resolveStokBerjalan($s, $gudangPusatId, $inboundPo, $inboundRtMap, $rencanaBatchMap);
+                    $isOrder = $batasMin > 0 && round($aktual + $berjalan - $batasMin, 4) <= 0;
+                } else {
+                    // Aturan sama dengan Analisa Lokal/Fulfillment/Produksi: hanya stok fisik.
+                    $isOrder = $batasMin > 0 && AnalisaService::perluOrder($batasMin, $aktual);
+                }
 
                 return $isOrder
                     ? UiTableHelper::statusPill('Perlu Order', 'cancelled')

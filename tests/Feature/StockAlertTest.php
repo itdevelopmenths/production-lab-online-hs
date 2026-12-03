@@ -52,7 +52,7 @@ class StockAlertTest extends TestCase
         $this->assertStringContainsString('0 ml', $row['stok_berjalan']);
         $this->assertStringContainsString('Aman', $row['status_stok']);
 
-        // 1. Turunkan stok aktual di bawah Batas Min (10.000 <= 31.442,6) tanpa PO berjalan -> ORDER
+        // 1. Stok aktual di bawah 1,2 x Batas Min (10.000 < 37.731) -> ORDER
         app(StokService::class)->setAbsolut($alk->id, $gBahan->id, 10000, 'Simulasi stok menipis');
 
         $rowLow = collect($this->getJson(route('stok.data', ['gudang_id' => $gBahan->id]))->json('data'))
@@ -61,7 +61,7 @@ class StockAlertTest extends TestCase
         $this->assertStringContainsString('0 ml', $rowLow['stok_berjalan']);
         $this->assertStringContainsString('Perlu Order', $rowLow['status_stok']);
 
-        // 2. Buat PO berjalan 25.000 ml -> Aktual tetap 10.000, Berjalan = 25.000, (10.000 + 25.000 - 31.442,6 > 0) -> AMAN
+        // 2. PO berjalan 100.000 ml tampil di Stok Berjalan tetapi tidak mengubah status
         $supplier = Supplier::firstOrFail();
         $po = PurchaseOrder::create([
             'no_po' => 'PO-ALERT-TEST-01',
@@ -71,34 +71,32 @@ class StockAlertTest extends TestCase
             'status' => 'berjalan',
             'created_by' => $user->id,
         ]);
-        $poItem = $po->items()->create([
+        $po->items()->create([
             'produk_id' => $alk->id,
-            'qty' => 25000,
-            'harga_total' => 25000 * 500,
+            'qty' => 100000,
+            'harga_total' => 100000 * 500,
             'hpp_per_satuan' => 500,
         ]);
 
         $rowCovered = collect($this->getJson(route('stok.data', ['gudang_id' => $gBahan->id]))->json('data'))
             ->firstWhere('sku', 'ALK-01');
         $this->assertStringContainsString('10.000 ml', $rowCovered['stok_aktual']);
-        $this->assertStringContainsString('25.000 ml', $rowCovered['stok_berjalan']);
-        $this->assertStringContainsString('Aman', $rowCovered['status_stok']);
+        $this->assertStringContainsString('100.000 ml', $rowCovered['stok_berjalan']);
+        $this->assertStringContainsString('Perlu Order', $rowCovered['status_stok']);
 
-        // 3. Kurangi qty PO berjalan menjadi 20.000 ml -> (10.000 + 20.000 - 31.442,6 <= 0) -> ORDER
-        $poItem->update(['qty' => 20000]);
-
-        $rowDeficit = collect($this->getJson(route('stok.data', ['gudang_id' => $gBahan->id]))->json('data'))
-            ->firstWhere('sku', 'ALK-01');
-        $this->assertStringContainsString('10.000 ml', $rowDeficit['stok_aktual']);
-        $this->assertStringContainsString('20.000 ml', $rowDeficit['stok_berjalan']);
-        $this->assertStringContainsString('Perlu Order', $rowDeficit['status_stok']);
-
-        // 4. Boundary tepat sama: batas_minimum = 30.000 -> (10.000 + 20.000 - 30.000 == 0 <= 0) -> ORDER
-        AnalisaLokal::where('produk_id', $alk->id)->update(['batas_minimum' => 30000]);
+        // 3. Tepat di pemicu: 1,2 x 10.000 == 12.000 -> AMAN; sedikit di bawahnya -> ORDER
+        AnalisaLokal::where('produk_id', $alk->id)->update(['batas_minimum' => 10000]);
+        app(StokService::class)->setAbsolut($alk->id, $gBahan->id, 12000, 'Tepat di pemicu');
 
         $rowBoundary = collect($this->getJson(route('stok.data', ['gudang_id' => $gBahan->id]))->json('data'))
             ->firstWhere('sku', 'ALK-01');
-        $this->assertStringContainsString('Perlu Order', $rowBoundary['status_stok']);
+        $this->assertStringContainsString('Aman', $rowBoundary['status_stok']);
+
+        app(StokService::class)->setAbsolut($alk->id, $gBahan->id, 11999, 'Di bawah pemicu');
+
+        $rowBelow = collect($this->getJson(route('stok.data', ['gudang_id' => $gBahan->id]))->json('data'))
+            ->firstWhere('sku', 'ALK-01');
+        $this->assertStringContainsString('Perlu Order', $rowBelow['status_stok']);
 
         // 5. Item dengan Batas Min Analisa = 0 dan stok 0 + berjalan 0 -> tetap AMAN (bukan ORDER palsu)
         $noMinProduk = Produk::create([
@@ -123,14 +121,13 @@ class StockAlertTest extends TestCase
         $this->assertStringContainsString('0 pcs', $rowNoMin['stok_berjalan']);
         $this->assertStringContainsString('Aman', $rowNoMin['status_stok']);
 
-        // 6. Toleransi presisi floating-point IEEE 754 pada boundary tepat sama (0.1 + 0.2 - 0.3 == 0 -> ORDER)
-        app(StokService::class)->setAbsolut($alk->id, $gBahan->id, 0.1, 'Simulasi stok desimal 0.1');
-        $poItem->update(['qty' => 0.2]);
-        AnalisaLokal::where('produk_id', $alk->id)->update(['batas_minimum' => 0.3]);
+        // 6. Toleransi presisi floating-point: 1,2 x 0,1 == 0,12 -> tetap AMAN (bukan ORDER palsu)
+        app(StokService::class)->setAbsolut($alk->id, $gBahan->id, 0.12, 'Simulasi stok desimal');
+        AnalisaLokal::where('produk_id', $alk->id)->update(['batas_minimum' => 0.1]);
 
         $rowFloatBoundary = collect($this->getJson(route('stok.data', ['gudang_id' => $gBahan->id]))->json('data'))
             ->firstWhere('sku', 'ALK-01');
         $this->assertNotNull($rowFloatBoundary);
-        $this->assertStringContainsString('Perlu Order', $rowFloatBoundary['status_stok']);
+        $this->assertStringContainsString('Aman', $rowFloatBoundary['status_stok']);
     }
 }

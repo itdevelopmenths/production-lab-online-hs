@@ -20,7 +20,7 @@
         <div x-show="lokalSubTab === 'rekomendasi'">
             <x-card class="tbl-modern" 
                 title="Tabel Rekomendasi Pemesanan Bahan Lokal (rekomendasi_order_lokal)" 
-                subtitle="ORDER bila Stok + Akan Datang ≤ Target Stock. Selisih terhadap Target dibulatkan ke kelipatan MOQ, lalu dikonversi ke satuan beli"
+                subtitle="ORDER bila 1,2 × Batas Min > Stok Fisik. Qty = kekurangan Stok + Akan Datang terhadap Target, dibulatkan ke kelipatan MOQ, lalu dikonversi ke satuan beli"
                 :noPadding="true"
             >
                 <x-slot:icon>

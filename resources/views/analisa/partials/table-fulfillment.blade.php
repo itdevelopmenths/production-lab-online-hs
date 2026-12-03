@@ -2,7 +2,7 @@
 <div x-show="tab === 'fulfillment' || tab === 'produksi'">
     <x-card class="tbl-modern" 
         title="Tabel Analisa Produk Jadi" 
-        subtitle="Fulfillment: ADU penjualan & kebutuhan kirim per produk (gabungan gudang fulfillment). Gudang Produksi: ADU = Σ ADU Fulfillment, lead time batch, dan rekomendasi produksi."
+        subtitle="Fulfillment: ADU penjualan & kebutuhan kirim per produk (gabungan gudang fulfillment). Gudang Produksi: ADU = Σ ADU Fulfillment, lead time batch, dan rekomendasi produksi. ORDER bila 1,2 × Batas Min > Stok Fisik."
         :noPadding="true"
     >
         <x-slot:icon>

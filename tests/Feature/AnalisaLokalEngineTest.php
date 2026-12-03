@@ -115,7 +115,7 @@ class AnalisaLokalEngineTest extends TestCase
         $this->assertNotNull($rek);
         $this->assertEquals(8000, (float) $rek->stok_saat_ini);
         $this->assertEquals(0, (float) $rek->akan_datang);
-        // Sesuai Excel: ORDER bila Stok + Akan Datang <= Target. Selisih = 8000 - 51094.23 = -43094.23
+        // ORDER karena 1,2 x Batas Min (37731.12) > stok 8000. Selisih = 8000 - 51094.23 = -43094.23
         $this->assertEqualsWithDelta(-43094.23, (float) $rek->selisih, 0.05);
         $this->assertEquals('order', $rek->status);
         // MOQ ALK-01 = 5000 -> CEILING(43094.23, 5000) = 45000
