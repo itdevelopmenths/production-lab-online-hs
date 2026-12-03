@@ -342,6 +342,70 @@ class BatchBiayaSnapshotTest extends TestCase
         $this->assertEqualsWithDelta(5000, (float) $batch->biaya_bahan_resep, 0.01);
     }
 
+    public function test_batch_tanpa_alokasi_berbiaya_nol_ditandai_tidak_lengkap(): void
+    {
+        $batch = $this->buatBatchRelease();
+        AlokasiBahan::where('batch_id', $batch->id)->delete();
+
+        $this->selesaikanSingle($batch, 8, 2)->assertSessionHas('success');
+
+        $batch->refresh();
+        $this->assertSame('selesai', $batch->status);
+        $this->assertFalse((bool) $batch->biaya_lengkap);
+        $this->assertEqualsWithDelta(0, (float) $batch->outputs()->firstOrFail()->hpp_snapshot, 0.0001);
+    }
+
+    public function test_biaya_nol_tanpa_qty_baik_tetap_lengkap(): void
+    {
+        $batch = $this->buatBatchRelease();
+        AlokasiBahan::where('batch_id', $batch->id)->delete();
+        $output = $batch->outputs()->firstOrFail();
+
+        $hasil = app(BatchBiayaService::class)->hitung($batch, [$output->id => 0]);
+
+        $this->assertTrue($hasil->lengkap);
+
+        $hasil = app(BatchBiayaService::class)->hitung($batch, [$output->id => 5]);
+        $this->assertFalse($hasil->lengkap);
+    }
+
+    public function test_request_id_audit_yang_bukan_uuid_diabaikan(): void
+    {
+        $batch = $this->buatBatchRelease();
+        $lama = $this->buatRequestBahan($batch, false);
+        $this->buatTransferSelesai($batch, $lama, $this->oil, 4);
+
+        $this->actingAs($this->operasional);
+        $batch->recordAudit(event: 'adjust_bahan', actionTitle: 'Rusak', metadata: ['request_id' => 'bukan-uuid']);
+        $batch->recordAudit(event: 'adjust_bahan', actionTitle: 'Lama', metadata: ['request_id' => $lama->id]);
+
+        $bindings = [];
+        DB::listen(function ($q) use (&$bindings) {
+            $bindings = array_merge($bindings, $q->bindings);
+        });
+
+        $hasil = app(BatchBiayaService::class)->hitung($batch, [$batch->outputs()->firstOrFail()->id => 10]);
+
+        $this->assertNotContains('bukan-uuid', $bindings);
+        $this->assertEqualsWithDelta(4 * 50, $hasil->biayaBahanTambahan, 0.01);
+    }
+
+    public function test_id_output_ganda_ditolak(): void
+    {
+        $batch = $this->buatBatchMultiOutput();
+        $out1 = $batch->outputs()->where('produk_id', $this->pj1->id)->firstOrFail();
+
+        $this->actingAs($this->operasional)->post(route('batches.complete', $batch), [
+            'outputs' => [
+                ['id' => $out1->id, 'qty_baik' => 9, 'qty_rusak' => 1],
+                ['id' => $out1->id, 'qty_baik' => 9, 'qty_rusak' => 1],
+            ],
+        ])->assertSessionHasErrors('outputs.0.id');
+
+        $this->assertSame('release', $batch->fresh()->status);
+        $this->assertSame(0, StokLapisan::where('batch_id', $batch->id)->count());
+    }
+
     public function test_alokasi_tanpa_hpp_satuan_memakai_hpp_saat_selesai_dan_ditandai_estimasi(): void
     {
         $batch = $this->buatBatchRelease('release', denganHpp: false);

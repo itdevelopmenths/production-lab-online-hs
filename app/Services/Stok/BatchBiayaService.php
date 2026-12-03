@@ -8,6 +8,7 @@ use App\Models\Bom;
 use App\Models\StockRequest;
 use App\Services\StokService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Biaya batch produksi: HPP bahan dibekukan saat Release (alokasi_bahan.hpp_satuan),
@@ -120,6 +121,10 @@ class BatchBiayaService
         }
         $totalBobot = array_sum($bobot);
         $total = $biayaResep + $biayaTambahan;
+        // Ada hasil baik tetapi tanpa biaya sama sekali: HPP pasti belum benar.
+        if ($total <= 0 && array_sum(array_column($daftar, 'qty_baik')) > 0) {
+            $lengkap = false;
+        }
 
         $snapshot = [];
         foreach ($daftar as $key => $o) {
@@ -183,7 +188,7 @@ class BatchBiayaService
 
         foreach ($batch->operationalAudits()->where('event', 'adjust_bahan')->get() as $audit) {
             $id = $audit->metadata['request_id'] ?? null;
-            if (is_string($id) && $id !== '') {
+            if (is_string($id) && Str::isUuid($id)) {
                 $requestIds[] = $id;
             }
         }

@@ -94,6 +94,18 @@ class HppProdukJadiMenuTest extends TestCase
         $this->actingAs($gudang)->getJson(route('stok.hpp-produk-jadi.data'))->assertOk();
     }
 
+    public function test_breadcrumb_tidak_menautkan_halaman_stok(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo(self::PERMISSION);
+
+        $this->actingAs($user)->get(route('stok.index'))->assertForbidden();
+        $this->actingAs($user)->get(route('stok.hpp-produk-jadi.index'))
+            ->assertOk()
+            ->assertSee('Stok &amp; Mutasi', false)
+            ->assertDontSee('href="'.route('stok.index').'"', false);
+    }
+
     public function test_scope_gudang_membatasi_total_dan_hpp_acuan(): void
     {
         $this->lapisan($this->ops, 4, 1000);

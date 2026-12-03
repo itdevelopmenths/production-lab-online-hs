@@ -57,7 +57,8 @@ class RekonsiliasiLapisanCommand extends Command
             fn (array $p) => abs($p['saldo'] - $p['lapisan']) >= self::TOLERANSI
         );
 
-        $belumTerpulihkan = StokLapisanPemakaian::query()
+        // Total sepanjang riwayat: tidak berkurang walau stok sudah kembali cocok.
+        $tanpaLapisan = StokLapisanPemakaian::query()
             ->whereNull('lapisan_id')
             ->whereNull('dipulihkan_pada')
             ->count();
@@ -85,7 +86,7 @@ class RekonsiliasiLapisanCommand extends Command
             $this->info('Semua saldo cocok dengan total lapisan.');
         }
 
-        $this->line('Pemakaian lapisan_id null belum terpulihkan: '.$belumTerpulihkan);
+        $this->line('Riwayat (kumulatif, tidak berkurang): pemakaian tanpa lapisan yang tidak dipulihkan: '.$tanpaLapisan);
 
         return $selisih === [] ? self::SUCCESS : self::FAILURE;
     }

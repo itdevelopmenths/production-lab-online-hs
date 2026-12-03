@@ -192,7 +192,8 @@ class LapisanBiayaService
             return;
         }
 
-        $qtyDikirim = (float) $konteks->qtyDikirim;
+        // 2 desimal, sama dengan qty yang dikeluarkan StokService saat kirim.
+        $qtyDikirim = round((float) $konteks->qtyDikirim, 2);
         if ($qtyDikirim <= self::EPS) {
             $qtyDikirim = (float) $pemakaian->sum('qty');
         }

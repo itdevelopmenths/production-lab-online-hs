@@ -220,13 +220,105 @@ class TransferLapisanTest extends TestCase
         $this->kirim($transfer);
         $this->terima($transfer, 3.3333, 6.6667);
 
+        // Qty baik produk jadi mengikuti ledger 2 desimal (3,33); pembagian antar lapisan tetap 4 desimal.
         $tujuan = $this->lapisanDi($this->ff);
         $this->assertCount(3, $tujuan);
-        $this->assertEqualsWithDelta(0.6667, $tujuan[0]->qty_awal, 0.00001);
-        $this->assertEqualsWithDelta(1.0, $tujuan[1]->qty_awal, 0.00001);
-        $this->assertEqualsWithDelta(1.6666, $tujuan[2]->qty_awal, 0.00001);
-        $this->assertEqualsWithDelta(3.3333, $this->totalSisa($this->ff), 0.00001);
+        $this->assertEqualsWithDelta(0.666, $tujuan[0]->qty_awal, 0.00001);
+        $this->assertEqualsWithDelta(0.999, $tujuan[1]->qty_awal, 0.00001);
+        $this->assertEqualsWithDelta(1.665, $tujuan[2]->qty_awal, 0.00001);
+        $this->assertEqualsWithDelta(3.33, $this->totalSisa($this->ff), 0.00001);
+        $this->assertEqualsWithDelta(3.33, $this->stok->saldo($this->pj->id, $this->ff->id), 0.00001);
         $this->assertSame(0, StokLapisan::where('qty_sisa', '<', 0)->count());
+    }
+
+    public function test_terima_pecahan_4_desimal_dari_banyak_lapisan_menjumlah_tepat(): void
+    {
+        $this->buatLapisan($this->ops, '2026-01-01', 1, 1000);
+        $this->buatLapisan($this->ops, '2026-02-01', 1, 1100);
+        $this->buatLapisan($this->ops, '2026-03-01', 1, 1200);
+        $this->aturSaldo($this->ops, 3);
+
+        $transfer = $this->buatTransfer(3, $this->ops);
+        $this->kirim($transfer);
+        $this->terima($transfer, 1, 2);
+
+        // 1/3 per lapisan => 0,3333 + 0,3333 + 0,3334 = 1.
+        $tujuan = $this->lapisanDi($this->ff);
+        $this->assertCount(3, $tujuan);
+        $this->assertEqualsWithDelta(0.3333, $tujuan[0]->qty_awal, 0.00001);
+        $this->assertEqualsWithDelta(0.3333, $tujuan[1]->qty_awal, 0.00001);
+        $this->assertEqualsWithDelta(0.3334, $tujuan[2]->qty_awal, 0.00001);
+        $this->assertEqualsWithDelta(1, $this->totalSisa($this->ff), 0.00001);
+    }
+
+    /** Σ qty_sisa lapisan gudang harus sama persis dengan saldo stok 2 desimal. */
+    private function assertLapisanSamaDenganStok(Gudang $gudang): void
+    {
+        $saldo = round($this->stok->saldo($this->pj->id, $gudang->id), 2);
+        $this->assertEqualsWithDelta($saldo, $this->totalSisa($gudang), 0.000001, "Gudang {$gudang->kode}");
+    }
+
+    public function test_qty_pecahan_lapisan_mengikuti_ledger_2_desimal(): void
+    {
+        // Masuk 3,333 => ledger 3,33; masuk 1,117 => 1,12.
+        $this->stok->masuk($this->pj->id, $this->ops->id, 3.333, 'mutasi_manual');
+        $this->stok->masuk($this->pj->id, $this->ops->id, 1.117, 'mutasi_manual');
+        $this->assertEqualsWithDelta(4.45, $this->stok->saldo($this->pj->id, $this->ops->id), 0.000001);
+        $this->assertEqualsWithDelta([1.12, 3.33], DB::table('kartu_stok')->where('produk_id', $this->pj->id)
+            ->pluck('qty')->map(fn ($q) => (float) $q)->sort()->values()->all(), 0.000001);
+        $this->assertLapisanSamaDenganStok($this->ops);
+
+        // Keluar 0,111 => 0,11.
+        $this->stok->keluar($this->pj->id, $this->ops->id, 0.111, 'mutasi_manual');
+        $this->assertLapisanSamaDenganStok($this->ops);
+
+        // Kirim 3,257 => 3,26 (habiskan lapisan 1 = 3,22, ambil 0,04 dari lapisan 2).
+        $transfer = $this->buatTransfer(3.257, $this->ops);
+        $this->kirim($transfer);
+        $this->assertEqualsWithDelta(3.26, (float) StokLapisanPemakaian::where('transfer_item_id', $transfer->items()->value('id'))->sum('qty'), 0.000001);
+        $this->assertLapisanSamaDenganStok($this->ops);
+
+        // Terima sebagian: baik 2,171 => 2,17 (rusak 1,089; total = qty dikirim 3,26).
+        $this->terima($transfer, 2.171, 1.089);
+        $this->assertLapisanSamaDenganStok($this->ff);
+        $this->assertEqualsWithDelta(2.17, $this->totalSisa($this->ff), 0.000001);
+        $this->assertCount(2, $this->lapisanDi($this->ff));
+
+        // Kirim 0,504 => 0,50 lalu batal: lapisan asal pulih.
+        $batal = $this->buatTransfer(0.504, $this->ops);
+        $this->kirim($batal);
+        $this->assertLapisanSamaDenganStok($this->ops);
+        $this->transfer->cancel(Transfer::findOrFail($batal->id), $this->manager, 'Salah kirim');
+        $this->assertLapisanSamaDenganStok($this->ops);
+        $this->assertEqualsWithDelta(1.08, $this->totalSisa($this->ops), 0.000001);
+
+        // Qty yang dibulatkan menjadi 0 tidak menyentuh lapisan dan tidak error.
+        $pemakaianSebelum = StokLapisanPemakaian::count();
+        $lapisanSebelum = StokLapisan::count();
+        $this->stok->keluar($this->pj->id, $this->ops->id, 0.004, 'mutasi_manual');
+        $this->stok->masuk($this->pj->id, $this->ops->id, 0.004, 'mutasi_manual');
+        $this->assertSame($pemakaianSebelum, StokLapisanPemakaian::count());
+        $this->assertSame($lapisanSebelum, StokLapisan::count());
+        $this->assertLapisanSamaDenganStok($this->ops);
+
+        // Habiskan stok: tidak tersisa lapisan "debu".
+        $this->stok->keluar($this->pj->id, $this->ops->id, 1.0849, 'mutasi_manual');
+        $this->stok->keluar($this->pj->id, $this->ff->id, 2.17, 'mutasi_manual');
+        $this->assertEqualsWithDelta(0, $this->stok->saldo($this->pj->id, $this->ops->id), 0.000001);
+        $this->assertEqualsWithDelta(0, $this->stok->saldo($this->pj->id, $this->ff->id), 0.000001);
+        $this->assertSame(0, StokLapisan::where('produk_id', $this->pj->id)->where('qty_sisa', '>', 0)->count());
+        $this->assertSame(0, StokLapisanPemakaian::whereNull('lapisan_id')->count());
+    }
+
+    public function test_qty_pecahan_bahan_baku_tidak_dibulatkan(): void
+    {
+        $bahan = Produk::create(['sku' => 'RAW-TRF-PCH', 'nama' => 'Bahan Pecahan', 'tipe' => 'bahan', 'satuan' => 'ml', 'is_active' => true]);
+
+        $kartu = $this->stok->masuk($bahan->id, $this->ops->id, 0.333, 'mutasi_manual');
+
+        $this->assertEqualsWithDelta(0.333, (float) $kartu->getAttributes()['qty'], 0.000001);
+        // Nilai mentah kolom: saldo() membaca lewat cast model decimal:2.
+        $this->assertEqualsWithDelta(0.333, (float) DB::table('stok')->where('produk_id', $bahan->id)->value('qty_saat_ini'), 0.000001);
     }
 
     public function test_batal_saat_in_transit_memulihkan_lapisan_asal(): void

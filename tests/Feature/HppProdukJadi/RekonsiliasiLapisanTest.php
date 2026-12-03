@@ -45,6 +45,14 @@ class RekonsiliasiLapisanTest extends TestCase
             ->assertExitCode(0);
     }
 
+    public function test_jumlah_pemakaian_tanpa_lapisan_diberi_label_historis(): void
+    {
+        $this->artisan('stok:rekonsiliasi-lapisan')
+            ->expectsOutputToContain('Riwayat (kumulatif, tidak berkurang): pemakaian tanpa lapisan yang tidak dipulihkan: 0')
+            ->doesntExpectOutputToContain('belum terpulihkan')
+            ->assertExitCode(0);
+    }
+
     public function test_exit_1_dan_menampilkan_selisih_saat_lapisan_tidak_cocok(): void
     {
         $this->stok->masuk($this->goh->id, $this->ops->id, 10, 'mutasi_manual');

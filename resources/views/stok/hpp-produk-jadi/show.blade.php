@@ -14,21 +14,22 @@
             <x-info-tile label="HPP Acuan">
                 <p class="text-xl font-semibold tabular-nums text-[#101828] dark:text-white">{{ $hppAcuan }}</p>
             </x-info-tile>
-            <x-info-tile label="Peringatan" :tone="$jumlahPeringatan > 0 ? 'danger' : 'default'">
+            <x-info-tile label="Peringatan" :tone="$labelPeringatan ? 'danger' : 'default'">
                 <p class="text-xl font-semibold tabular-nums text-[#101828] dark:text-white">
-                    {{ $jumlahPeringatan > 0 ? $jumlahPeringatan.' batch perlu dicek' : '—' }}
+                    {{ $labelPeringatan ?? '—' }}
                 </p>
             </x-info-tile>
         </div>
 
-        @if ($jumlahPeringatan > 0)
-            <x-callout variant="warning" title="Ada batch dengan biaya belum pasti" class="mb-4">
-                Batch bertanda "estimasi" memakai harga bahan perkiraan, sedangkan "biaya tidak lengkap" berarti
-                sebagian bahan belum memiliki harga. HPP Acuan dapat berubah setelah biaya dilengkapi.
+        @if ($labelPeringatan)
+            <x-callout variant="warning" title="Ada stok dengan biaya belum pasti" class="mb-4">
+                Tanda "estimasi" berarti harga bahan memakai perkiraan, sedangkan "biaya tidak lengkap" berarti
+                sebagian bahan atau lapisan belum memiliki HPP.
+                Karena itu HPP Acuan mungkin di bawah biaya sebenarnya.
             </x-callout>
         @endif
 
-        <x-card class="tbl-modern mb-4" title="Riwayat Produksi" subtitle="Satu baris per batch selesai, saldo awal, atau penyesuaian" :noPadding="true">
+        <x-card class="tbl-modern mb-4" title="Riwayat Produksi" subtitle="Satu baris per batch selesai, saldo awal, penyesuaian, atau pindahan tanpa batch" :noPadding="true">
             <div tabindex="0" role="region" aria-label="Tabel Riwayat Produksi" class="overflow-x-auto">
                 <table id="tbl-riwayat-produksi" class="w-full text-sm">
                     <thead class="sticky top-0 z-10 bg-[#f8fafb] dark:bg-gray-800/95">

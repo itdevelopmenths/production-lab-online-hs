@@ -3,13 +3,14 @@
         <x-page-header
             title="HPP Produk Jadi"
             subtitle="Total sisa stok dan HPP Acuan per produk jadi berdasarkan lapisan biaya FIFO."
-            :breadcrumbs="['Stok & Mutasi' => route('stok.index'), 'HPP Produk Jadi' => null]"
+            :breadcrumbs="['Stok & Mutasi' => null, 'HPP Produk Jadi' => null]"
         />
 
         <x-callout variant="info" title="Cara membaca HPP Acuan" class="mb-4">
             HPP Acuan adalah rata-rata tertimbang dari sisa stok (setiap lapisan dibobot dengan qty sisanya),
             dihitung dari gudang yang dapat Anda akses. Kolom Peringatan menunjukkan jumlah batch yang
-            biayanya belum lengkap atau masih estimasi dan masih memiliki sisa stok.
+            biayanya belum lengkap atau masih estimasi, serta lapisan tanpa batch yang belum memiliki HPP,
+            selama masih memiliki sisa stok.
         </x-callout>
 
         <x-card class="tbl-modern" title="Daftar HPP Produk Jadi" subtitle="Satu baris per produk jadi aktif" :noPadding="true">

@@ -426,9 +426,11 @@ class BatchController extends Controller
             'qty_baik' => ['nullable', 'integer', 'min:0'],
             'qty_rusak' => ['nullable', 'integer', 'min:0'],
             'outputs' => ['nullable', 'array'],
-            'outputs.*.id' => ['required_with:outputs', 'exists:batch_produksi_outputs,id'],
+            'outputs.*.id' => ['required_with:outputs', 'distinct', 'exists:batch_produksi_outputs,id'],
             'outputs.*.qty_baik' => ['required_with:outputs', 'integer', 'min:0'],
             'outputs.*.qty_rusak' => ['required_with:outputs', 'integer', 'min:0'],
+        ], [
+            'outputs.*.id.distinct' => 'Output batch tidak boleh dikirim lebih dari sekali.',
         ]);
 
         if (!empty($data['outputs'])) {

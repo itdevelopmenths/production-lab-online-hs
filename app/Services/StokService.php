@@ -86,8 +86,15 @@ class StokService
                 ->where('produk_id', $produkId)->where('gudang_id', $gudangId)->first();
             $saldo = $row ? (float) $row->qty_saat_ini : 0.0;
 
+            // Produk jadi: bulatkan 2 desimal seperti kolom stok/kartu_stok (PostgreSQL membulatkan saat tulis,
+            // SQLite tidak), agar lapisan FIFO bergerak persis sebesar yang tersimpan di ledger.
+            $isProdukJadi = DB::table('produk')->where('id', $produkId)->value('tipe') === 'produk_jadi';
+            if ($isProdukJadi) {
+                $qty = round($qty, 2);
+            }
+
             $delta = $tipe === 'in' ? $qty : -$qty;
-            $saldoBaru = $saldo + $delta;
+            $saldoBaru = $isProdukJadi ? round($saldo + $delta, 2) : $saldo + $delta;
 
             if ($tipe === 'out' && $saldoBaru < 0) {
                 $gudang = Gudang::find($gudangId);
@@ -115,7 +122,8 @@ class StokService
             ]);
 
             // Lapisan biaya FIFO hanya untuk produk jadi, di transaksi & kunci `stok` yang sama.
-            if (DB::table('produk')->where('id', $produkId)->value('tipe') === 'produk_jadi') {
+            // Qty yang dibulatkan menjadi 0 tidak menyentuh lapisan.
+            if ($isProdukJadi && $qty > 0) {
                 if ($tipe === 'in') {
                     $this->lapisanBiaya->catatMasuk($kartu, $saldo, $lapisan);
                 } else {

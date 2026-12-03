@@ -50,20 +50,12 @@ class HppProdukJadiController extends Controller
                 return NumberHelper::formatQty($qty).' '.$p->satuan;
             })
             ->addColumn('hpp_acuan', function (Produk $p) use ($agregat) {
-                $row = $agregat[$p->id] ?? null;
-                $qty = (float) ($row->qty ?? 0);
-                if ($qty <= self::EPS) {
-                    return '—';
-                }
-
-                return 'Rp '.number_format(round((float) $row->nilai / $qty, 4), 2, ',', '.');
+                return $this->formatHppAcuan($agregat[$p->id] ?? null);
             })
             ->addColumn('peringatan', function (Produk $p) use ($agregat) {
-                $jumlah = (int) ($agregat[$p->id]->peringatan ?? 0);
+                $label = $this->labelPeringatan($agregat[$p->id] ?? null);
 
-                return $jumlah > 0
-                    ? UiTableHelper::statusPill($jumlah.' batch perlu dicek', 'pending')
-                    : '—';
+                return $label !== null ? UiTableHelper::statusPill($label, 'pending') : '—';
             })
             ->addColumn('action', function (Produk $p) {
                 return UiTableHelper::actionGroup([
@@ -80,37 +72,20 @@ class HppProdukJadiController extends Controller
 
         $allowedGudangIds = $this->locationScope->getAccessibleWarehouseIds($request->user());
 
-        $query = DB::table('stok_lapisan as sl')
-            ->leftJoin('batch_produksi as bp', 'bp.id', '=', 'sl.batch_id')
-            ->where('sl.produk_id', $produk->id)
-            ->where('sl.qty_sisa', '>', 0)
-            ->selectRaw(
-                'SUM(sl.qty_sisa) as qty,
-                SUM(sl.qty_sisa * sl.hpp_satuan) as nilai,
-                COUNT(DISTINCT CASE WHEN bp.biaya_lengkap = FALSE OR bp.biaya_estimasi = TRUE THEN sl.batch_id END) as peringatan'
-            );
-        if ($allowedGudangIds !== null) {
-            $query->whereIn('sl.gudang_id', $allowedGudangIds);
-        }
-        $ringkas = $query->first();
-
-        $totalStok = (float) ($ringkas->qty ?? 0);
-        $hppAcuan = $totalStok > self::EPS
-            ? 'Rp '.number_format((float) $ringkas->nilai / $totalStok, 2, ',', '.')
-            : '—';
+        $ringkas = $this->agregatLapisan($allowedGudangIds, $produk->id)->get($produk->id);
 
         return view('stok.hpp-produk-jadi.show', [
             'produk' => $produk,
-            'totalStok' => NumberHelper::formatQty($totalStok).' '.$produk->satuan,
-            'hppAcuan' => $hppAcuan,
-            'jumlahPeringatan' => (int) ($ringkas->peringatan ?? 0),
+            'totalStok' => NumberHelper::formatQty((float) ($ringkas->qty ?? 0)).' '.$produk->satuan,
+            'hppAcuan' => $this->formatHppAcuan($ringkas),
+            'labelPeringatan' => $this->labelPeringatan($ringkas),
         ]);
     }
 
     /**
      * Riwayat Produksi: satu baris per output batch Selesai ber-hpp_snapshot untuk produk ini,
-     * ditambah satu baris per lapisan saldo awal / penyesuaian. `sisa` dan `gudang` hanya dari
-     * gudang yang boleh diakses pengguna.
+     * ditambah satu baris per lapisan saldo awal / penyesuaian, dan per lapisan pindahan tanpa batch
+     * yang masih bersisa. `sisa` dan `gudang` hanya dari gudang yang boleh diakses pengguna.
      */
     public function masukData(Request $request, Produk $produk): JsonResponse
     {
@@ -139,8 +114,7 @@ class HppProdukJadiController extends Controller
         $rows = [];
         foreach ($outputs as $o) {
             $lapisanBatch = $semuaLapisan->where('batch_id', $o->batch_id);
-            $tanggal = $lapisanBatch->min('tanggal_produksi')
-                ?? ($o->waktu_selesai ? substr((string) $o->waktu_selesai, 0, 10) : substr((string) $o->tanggal, 0, 10));
+            $tanggal = substr((string) ($lapisanBatch->min('tanggal_produksi') ?? $o->waktu_selesai ?? $o->tanggal), 0, 10);
             $sisaLapisan = $lapisanBatch->filter($dapatDiakses)->filter(fn ($l) => (float) $l->qty_sisa > self::EPS);
 
             $badges = '';
@@ -164,16 +138,29 @@ class HppProdukJadiController extends Controller
         }
 
         foreach ($semuaLapisan as $l) {
-            if (! in_array($l->sumber, ['saldo_awal', 'penyesuaian'], true) || ! $dapatDiakses($l)) {
+            // Lapisan ber-batch sudah terhitung di baris batch-nya.
+            $pindahan = $l->sumber === 'transfer' && $l->batch_id === null;
+            if ((! $pindahan && ! in_array($l->sumber, ['saldo_awal', 'penyesuaian'], true)) || ! $dapatDiakses($l)) {
                 continue;
             }
             $sisa = collect([$l])->filter(fn ($x) => (float) $x->qty_sisa > self::EPS);
+            if ($pindahan && $sisa->isEmpty()) {
+                continue;
+            }
+            $label = match ($l->sumber) {
+                'saldo_awal' => 'Saldo awal',
+                'penyesuaian' => 'Penyesuaian',
+                default => 'Pindahan (tanpa batch)',
+            };
+            $badge = $sisa->isNotEmpty() && (float) $l->hpp_satuan <= 0
+                ? ' '.UiTableHelper::statusPill('biaya tidak lengkap', 'danger')
+                : '';
             $rows[] = [
                 'sort_tanggal' => substr((string) $l->tanggal_produksi, 0, 10),
                 'sort_id' => sprintf('%012d', $l->id),
                 'tanggal_produksi' => $this->formatTanggal($l->tanggal_produksi),
-                'kode_batch' => e($l->sumber === 'saldo_awal' ? 'Saldo awal' : 'Penyesuaian'),
-                'stok_hasil' => NumberHelper::formatQty((float) $l->qty_awal),
+                'kode_batch' => e($label).$badge,
+                'stok_hasil' => $pindahan ? '—' : NumberHelper::formatQty((float) $l->qty_awal),
                 'sisa' => NumberHelper::formatQty((float) $l->qty_sisa),
                 'hpp_snapshot' => $this->formatRupiah2((float) $l->hpp_satuan),
                 'gudang' => $this->daftarGudang($sisa),
@@ -316,14 +303,37 @@ class HppProdukJadiController extends Controller
             : '<div class="text-[13px]">'.$isi.'</div>';
     }
 
+    /** Satu-satunya jalur HPP Acuan (daftar & detail): rata-rata mentah, dibulatkan sekali ke 2 desimal. */
+    private function formatHppAcuan(?object $agregat): string
+    {
+        $qty = (float) ($agregat->qty ?? 0);
+
+        return $qty > self::EPS ? $this->formatRupiah2((float) $agregat->nilai / $qty) : '—';
+    }
+
+    /** Mis. "1 batch + 2 lapisan tanpa HPP perlu dicek"; null bila tidak ada yang perlu dicek. */
+    private function labelPeringatan(?object $agregat): ?string
+    {
+        $bagian = [];
+        if (($batch = (int) ($agregat->peringatan ?? 0)) > 0) {
+            $bagian[] = $batch.' batch';
+        }
+        if (($lapisan = (int) ($agregat->lapisan_tanpa_hpp ?? 0)) > 0) {
+            $bagian[] = $lapisan.' lapisan tanpa HPP';
+        }
+
+        return $bagian === [] ? null : implode(' + ', $bagian).' perlu dicek';
+    }
+
     /**
      * Satu query agregasi untuk seluruh halaman: sisa lapisan per produk (di gudang yang boleh diakses),
-     * nilai tertimbang, dan jumlah batch ber-biaya tidak lengkap / estimasi yang masih punya sisa.
+     * nilai tertimbang, jumlah batch ber-biaya tidak lengkap / estimasi yang masih punya sisa, dan
+     * jumlah lapisan tanpa batch ber-HPP 0 yang masih punya sisa.
      *
      * @param  array<int>|null  $gudangIds  null = semua gudang
-     * @return Collection<int, object{qty: float, nilai: float, peringatan: int}>
+     * @return Collection<int, object{qty: float, nilai: float, peringatan: int, lapisan_tanpa_hpp: int}>
      */
-    private function agregatLapisan(?array $gudangIds)
+    private function agregatLapisan(?array $gudangIds, ?int $produkId = null)
     {
         $query = DB::table('stok_lapisan as sl')
             ->leftJoin('batch_produksi as bp', 'bp.id', '=', 'sl.batch_id')
@@ -333,11 +343,15 @@ class HppProdukJadiController extends Controller
                 'sl.produk_id,
                 SUM(sl.qty_sisa) as qty,
                 SUM(sl.qty_sisa * sl.hpp_satuan) as nilai,
-                COUNT(DISTINCT CASE WHEN bp.biaya_lengkap = FALSE OR bp.biaya_estimasi = TRUE THEN sl.batch_id END) as peringatan'
+                COUNT(DISTINCT CASE WHEN bp.biaya_lengkap = FALSE OR bp.biaya_estimasi = TRUE THEN sl.batch_id END) as peringatan,
+                COUNT(CASE WHEN sl.batch_id IS NULL AND sl.hpp_satuan <= 0 THEN 1 END) as lapisan_tanpa_hpp'
             );
 
         if ($gudangIds !== null) {
             $query->whereIn('sl.gudang_id', $gudangIds);
+        }
+        if ($produkId !== null) {
+            $query->where('sl.produk_id', $produkId);
         }
 
         return $query->get()->keyBy('produk_id');
