@@ -6,6 +6,8 @@ use App\Models\Gudang;
 use App\Models\KartuStok;
 use App\Models\Produk;
 use App\Models\Stok;
+use App\Services\Stok\LapisanBiayaService;
+use App\Services\Stok\LapisanKonteks;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -16,20 +18,22 @@ use RuntimeException;
  */
 class StokService
 {
+    public function __construct(private readonly LapisanBiayaService $lapisanBiaya) {}
+
     /**
      * Catat mutasi masuk (in). Menambah saldo gudang + append kartu stok.
      */
-    public function masuk(int $produkId, int $gudangId, float $qty, string $referensiTipe, string|int|null $referensiId = null, ?string $catatan = null, ?Carbon $tanggal = null): KartuStok
+    public function masuk(int $produkId, int $gudangId, float $qty, string $referensiTipe, string|int|null $referensiId = null, ?string $catatan = null, ?Carbon $tanggal = null, ?LapisanKonteks $lapisan = null): KartuStok
     {
-        return $this->post('in', $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal);
+        return $this->post('in', $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal, lapisan: $lapisan);
     }
 
     /**
      * Catat mutasi keluar (out). Mengurangi saldo gudang + append kartu stok.
      */
-    public function keluar(int $produkId, int $gudangId, float $qty, string $referensiTipe, string|int|null $referensiId = null, ?string $catatan = null, ?Carbon $tanggal = null): KartuStok
+    public function keluar(int $produkId, int $gudangId, float $qty, string $referensiTipe, string|int|null $referensiId = null, ?string $catatan = null, ?Carbon $tanggal = null, ?LapisanKonteks $lapisan = null): KartuStok
     {
-        return $this->post('out', $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal);
+        return $this->post('out', $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal, lapisan: $lapisan);
     }
 
     /**
@@ -71,13 +75,13 @@ class StokService
         return $stok ? (float) $stok->qty_saat_ini : 0.0;
     }
 
-    private function post(string $tipe, int $produkId, int $gudangId, float $qty, string $referensiTipe, string|int|null $referensiId = null, ?string $catatan = null, ?Carbon $tanggal = null): KartuStok
+    private function post(string $tipe, int $produkId, int $gudangId, float $qty, string $referensiTipe, string|int|null $referensiId = null, ?string $catatan = null, ?Carbon $tanggal = null, ?LapisanKonteks $lapisan = null): KartuStok
     {
         if ($qty <= 0) {
             throw new RuntimeException('Qty mutasi stok harus lebih dari 0.');
         }
 
-        return DB::transaction(function () use ($tipe, $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal) {
+        return DB::transaction(function () use ($tipe, $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal, $lapisan) {
             $row = DB::table('stok')->lockForUpdate()
                 ->where('produk_id', $produkId)->where('gudang_id', $gudangId)->first();
             $saldo = $row ? (float) $row->qty_saat_ini : 0.0;
@@ -97,7 +101,7 @@ class StokService
                 ['qty_saat_ini' => $saldoBaru, 'updated_at' => now()],
             );
 
-            return KartuStok::create([
+            $kartu = KartuStok::create([
                 'tanggal' => $tanggal ?? now(),
                 'produk_id' => $produkId,
                 'gudang_id' => $gudangId,
@@ -109,6 +113,17 @@ class StokService
                 'catatan' => $catatan,
                 'created_by' => auth()->id(),
             ]);
+
+            // Lapisan biaya FIFO hanya untuk produk jadi, di transaksi & kunci `stok` yang sama.
+            if (DB::table('produk')->where('id', $produkId)->value('tipe') === 'produk_jadi') {
+                if ($tipe === 'in') {
+                    $this->lapisanBiaya->catatMasuk($kartu, $saldo, $lapisan);
+                } else {
+                    $this->lapisanBiaya->catatKeluar($kartu, $lapisan);
+                }
+            }
+
+            return $kartu;
         });
     }
 
