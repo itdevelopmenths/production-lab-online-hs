@@ -9,6 +9,7 @@ use App\Models\StockRequest;
 use App\Models\Transfer;
 use App\Models\TransferItem;
 use App\Models\User;
+use App\Services\Stok\LapisanKonteks;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -205,7 +206,8 @@ class TransferService
                         (float) $item->qty_dikirim,
                         'transfer',
                         $lockedTransfer->id,
-                        "Pembatalan Transfer In Transit {$lockedTransfer->no_transaksi} (Stok Kembali)"
+                        "Pembatalan Transfer In Transit {$lockedTransfer->no_transaksi} (Stok Kembali)",
+                        lapisan: LapisanKonteks::transferBatal($item->id),
                     );
                 }
             }
@@ -267,7 +269,8 @@ class TransferService
                         (float) $item->qty_dikirim,
                         'transfer',
                         $transfer->id,
-                        "Transfer Keluar {$transfer->no_transaksi}"
+                        "Transfer Keluar {$transfer->no_transaksi}",
+                        lapisan: LapisanKonteks::transferKirim($item->id),
                     );
                 }
             }
@@ -372,7 +375,8 @@ class TransferService
                         $qtyBaik,
                         'transfer',
                         $transfer->id,
-                        "Penerimaan Transfer {$transfer->no_transaksi}"
+                        "Penerimaan Transfer {$transfer->no_transaksi}",
+                        lapisan: LapisanKonteks::transferTerima($item->id, (float) $item->qty_dikirim),
                     );
                 }
             }

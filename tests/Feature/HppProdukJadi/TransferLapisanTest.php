@@ -1,0 +1,333 @@
+<?php
+
+namespace Tests\Feature\HppProdukJadi;
+
+use App\Models\BatchProduksi;
+use App\Models\Bom;
+use App\Models\Gudang;
+use App\Models\Produk;
+use App\Models\StokLapisan;
+use App\Models\StokLapisanPemakaian;
+use App\Models\Transfer;
+use App\Models\User;
+use App\Services\Stok\LapisanKonteks;
+use App\Services\StokService;
+use App\Services\TransferService;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class TransferLapisanTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $manager;
+
+    private StokService $stok;
+
+    private TransferService $transfer;
+
+    private Produk $pj;
+
+    private Gudang $ops;
+
+    private Gudang $ff;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed();
+        Model::preventLazyLoading(true);
+
+        $this->manager = User::where('email', 'manager@heavenscent.id')->firstOrFail();
+        $this->actingAs($this->manager);
+
+        $this->stok = app(StokService::class);
+        $this->transfer = app(TransferService::class);
+        $this->ops = Gudang::where('kode', 'GD-OPS')->firstOrFail();
+        $this->ff = Gudang::where('kode', 'FF-PUSAT')->firstOrFail();
+
+        // HPP BOM pj = 40 × 10 + 10 × 50 = 900.
+        $alkohol = Produk::create(['sku' => 'RAW-TRF-ALK', 'nama' => 'Alkohol Trf', 'tipe' => 'bahan', 'satuan' => 'ml', 'is_active' => true, 'harga_hpp' => 10]);
+        $oil = Produk::create(['sku' => 'RAW-TRF-OIL', 'nama' => 'Oil Trf', 'tipe' => 'bahan', 'satuan' => 'ml', 'is_active' => true, 'harga_hpp' => 50]);
+        $this->pj = Produk::create(['sku' => 'PJ-TRF-1', 'nama' => 'Parfum Transfer', 'tipe' => 'produk_jadi', 'satuan' => 'pcs', 'is_active' => true]);
+        Bom::create(['produk_jadi_id' => $this->pj->id, 'bahan_id' => $alkohol->id, 'qty_per_unit' => 40]);
+        Bom::create(['produk_jadi_id' => $this->pj->id, 'bahan_id' => $oil->id, 'qty_per_unit' => 10]);
+    }
+
+    private function buatBatch(string $tanggal): BatchProduksi
+    {
+        return BatchProduksi::create([
+            'no_batch' => 'B-TRF-'.random_int(10000, 99999),
+            'produk_id' => $this->pj->id,
+            'qty_rencana' => 10,
+            'gudang_operasional_id' => $this->ops->id,
+            'status' => 'selesai',
+            'tanggal' => $tanggal,
+            'created_by' => $this->manager->id,
+        ]);
+    }
+
+    private function buatLapisan(Gudang $gudang, string $tanggal, float $qty, float $hpp, ?BatchProduksi $batch = null): StokLapisan
+    {
+        return StokLapisan::create([
+            'produk_id' => $this->pj->id,
+            'gudang_id' => $gudang->id,
+            'batch_id' => $batch?->id,
+            'sumber' => $batch ? 'batch' : 'saldo_awal',
+            'tanggal_produksi' => $tanggal,
+            'qty_awal' => $qty,
+            'qty_sisa' => $qty,
+            'hpp_satuan' => $hpp,
+        ]);
+    }
+
+    private function aturSaldo(Gudang $gudang, float $qty, ?Produk $produk = null): void
+    {
+        DB::table('stok')->updateOrInsert(
+            ['produk_id' => ($produk ?? $this->pj)->id, 'gudang_id' => $gudang->id],
+            ['qty_saat_ini' => $qty, 'updated_at' => now()],
+        );
+    }
+
+    private function buatTransfer(float $qty, ?Gudang $asal = null, ?Produk $produk = null, string $jenis = 'kirim_produk_jadi'): Transfer
+    {
+        return $this->transfer->create([
+            'jenis' => $jenis,
+            'gudang_asal_id' => $asal?->id,
+            'gudang_tujuan_id' => $this->ff->id,
+            'items' => [['produk_id' => ($produk ?? $this->pj)->id, 'qty_dikirim' => $qty]],
+        ], $this->manager);
+    }
+
+    private function terima(Transfer $transfer, float $baik, float $rusak): void
+    {
+        $transfer = Transfer::with('items.produk')->findOrFail($transfer->id);
+        $item = $transfer->items->first();
+
+        $this->transfer->receive($transfer, ['items' => [[
+            'id' => $item->id,
+            'qty_baik' => $baik,
+            'qty_rusak' => $rusak,
+            'keterangan_rusak' => $rusak > 0 ? 'Pecah' : null,
+        ]]], $this->manager);
+    }
+
+    private function kirim(Transfer $transfer): void
+    {
+        $this->transfer->ship(Transfer::findOrFail($transfer->id), $this->manager);
+    }
+
+    /** @return Collection<int, StokLapisan> */
+    private function lapisanDi(Gudang $gudang)
+    {
+        return StokLapisan::where('produk_id', $this->pj->id)->where('gudang_id', $gudang->id)->fifo()->get();
+    }
+
+    private function totalSisa(Gudang $gudang): float
+    {
+        return round((float) StokLapisan::where('produk_id', $this->pj->id)
+            ->where('gudang_id', $gudang->id)->sum('qty_sisa'), 4);
+    }
+
+    public function test_kirim_mengonsumsi_fifo_dan_terima_membawa_batch_hpp_dan_tanggal_asli(): void
+    {
+        $batchA = $this->buatBatch('2026-01-01');
+        $batchB = $this->buatBatch('2026-02-01');
+        $a = $this->buatLapisan($this->ops, '2026-01-01', 5, 1000, $batchA);
+        $b = $this->buatLapisan($this->ops, '2026-02-01', 5, 1200, $batchB);
+        $this->aturSaldo($this->ops, 10);
+
+        $transfer = $this->buatTransfer(7, $this->ops);
+        $this->kirim($transfer);
+
+        $this->assertEqualsWithDelta(0, $a->fresh()->qty_sisa, 0.0001);
+        $this->assertEqualsWithDelta(3, $b->fresh()->qty_sisa, 0.0001);
+        $itemId = $transfer->items()->value('id');
+        $this->assertSame(2, StokLapisanPemakaian::where('transfer_item_id', $itemId)->count());
+        // Barang In Transit tidak berada di lapisan gudang mana pun.
+        $this->assertCount(0, $this->lapisanDi($this->ff));
+
+        $this->terima($transfer, 7, 0);
+
+        $tujuan = $this->lapisanDi($this->ff);
+        $this->assertCount(2, $tujuan);
+        $this->assertSame(['transfer', 'transfer'], $tujuan->pluck('sumber')->all());
+        $this->assertEqualsWithDelta(5, $tujuan[0]->qty_awal, 0.0001);
+        $this->assertEqualsWithDelta(5, $tujuan[0]->qty_sisa, 0.0001);
+        $this->assertEqualsWithDelta(1000, $tujuan[0]->hpp_satuan, 0.0001);
+        $this->assertSame('2026-01-01', $tujuan[0]->tanggal_produksi->toDateString());
+        $this->assertSame($batchA->id, $tujuan[0]->batch_id);
+        $this->assertEqualsWithDelta(2, $tujuan[1]->qty_awal, 0.0001);
+        $this->assertEqualsWithDelta(1200, $tujuan[1]->hpp_satuan, 0.0001);
+        $this->assertSame('2026-02-01', $tujuan[1]->tanggal_produksi->toDateString());
+        $this->assertSame($batchB->id, $tujuan[1]->batch_id);
+
+        $this->assertEqualsWithDelta(3, $b->fresh()->qty_sisa, 0.0001);
+        $this->assertEqualsWithDelta($this->stok->saldo($this->pj->id, $this->ops->id), $this->totalSisa($this->ops), 0.0001);
+        $this->assertEqualsWithDelta($this->stok->saldo($this->pj->id, $this->ff->id), $this->totalSisa($this->ff), 0.0001);
+    }
+
+    public function test_terima_sebagian_rusak_menskalakan_lapisan(): void
+    {
+        $this->buatLapisan($this->ops, '2026-01-01', 6, 1000);
+        $this->buatLapisan($this->ops, '2026-02-01', 4, 1200);
+        $this->aturSaldo($this->ops, 10);
+
+        $transfer = $this->buatTransfer(10, $this->ops);
+        $this->kirim($transfer);
+        $this->terima($transfer, 5, 5);
+
+        $tujuan = $this->lapisanDi($this->ff);
+        $this->assertCount(2, $tujuan);
+        $this->assertEqualsWithDelta(3, $tujuan[0]->qty_awal, 0.0001);
+        $this->assertEqualsWithDelta(1000, $tujuan[0]->hpp_satuan, 0.0001);
+        $this->assertEqualsWithDelta(2, $tujuan[1]->qty_awal, 0.0001);
+        $this->assertEqualsWithDelta(1200, $tujuan[1]->hpp_satuan, 0.0001);
+
+        $this->assertEqualsWithDelta(5, $this->totalSisa($this->ff), 0.0001);
+        $nilai = $tujuan->sum(fn (StokLapisan $l) => $l->qty_sisa * $l->hpp_satuan);
+        $this->assertEqualsWithDelta(3 * 1000 + 2 * 1200, $nilai, 0.01);
+        $this->assertEqualsWithDelta($this->stok->saldo($this->pj->id, $this->ff->id), $this->totalSisa($this->ff), 0.0001);
+        $this->assertEqualsWithDelta(0, $this->totalSisa($this->ops), 0.0001);
+    }
+
+    public function test_terima_semua_rusak_tidak_membuat_lapisan(): void
+    {
+        $this->buatLapisan($this->ops, '2026-01-01', 6, 1000);
+        $this->aturSaldo($this->ops, 6);
+
+        $transfer = $this->buatTransfer(6, $this->ops);
+        $this->kirim($transfer);
+        $this->terima($transfer, 0, 6);
+
+        $this->assertCount(0, $this->lapisanDi($this->ff));
+        $this->assertEqualsWithDelta(0, $this->stok->saldo($this->pj->id, $this->ff->id), 0.0001);
+        $this->assertEqualsWithDelta(0, $this->totalSisa($this->ops), 0.0001);
+    }
+
+    public function test_terima_pecahan_menjumlah_tepat_qty_baik(): void
+    {
+        $this->buatLapisan($this->ops, '2026-01-01', 2, 1000);
+        $this->buatLapisan($this->ops, '2026-02-01', 3, 1100);
+        $this->buatLapisan($this->ops, '2026-03-01', 5, 1200);
+        $this->aturSaldo($this->ops, 10);
+
+        $transfer = $this->buatTransfer(10, $this->ops);
+        $this->kirim($transfer);
+        $this->terima($transfer, 3.3333, 6.6667);
+
+        $tujuan = $this->lapisanDi($this->ff);
+        $this->assertCount(3, $tujuan);
+        $this->assertEqualsWithDelta(0.6667, $tujuan[0]->qty_awal, 0.00001);
+        $this->assertEqualsWithDelta(1.0, $tujuan[1]->qty_awal, 0.00001);
+        $this->assertEqualsWithDelta(1.6666, $tujuan[2]->qty_awal, 0.00001);
+        $this->assertEqualsWithDelta(3.3333, $this->totalSisa($this->ff), 0.00001);
+        $this->assertSame(0, StokLapisan::where('qty_sisa', '<', 0)->count());
+    }
+
+    public function test_batal_saat_in_transit_memulihkan_lapisan_asal(): void
+    {
+        $a = $this->buatLapisan($this->ops, '2026-01-01', 5, 1000);
+        $b = $this->buatLapisan($this->ops, '2026-02-01', 5, 1200);
+        $this->aturSaldo($this->ops, 10);
+
+        $transfer = $this->buatTransfer(7, $this->ops);
+        $this->kirim($transfer);
+        $itemId = $transfer->items()->value('id');
+
+        $this->transfer->cancel(Transfer::findOrFail($transfer->id), $this->manager, 'Salah kirim');
+
+        $this->assertEqualsWithDelta(5, $a->fresh()->qty_sisa, 0.0001);
+        $this->assertEqualsWithDelta(5, $b->fresh()->qty_sisa, 0.0001);
+        $this->assertCount(2, $this->lapisanDi($this->ops));
+        $this->assertEqualsWithDelta($this->stok->saldo($this->pj->id, $this->ops->id), $this->totalSisa($this->ops), 0.0001);
+
+        // Pemakaian tetap tersimpan, ditandai dipulihkan (tidak muncul di riwayat keluar).
+        $this->assertSame(2, StokLapisanPemakaian::where('transfer_item_id', $itemId)->count());
+        $this->assertSame(0, StokLapisanPemakaian::where('transfer_item_id', $itemId)->whereNull('dipulihkan_pada')->count());
+
+        // Pemakaian yang sudah dipulihkan tidak boleh dipakai ulang oleh penerimaan berikutnya.
+        $this->stok->masuk($this->pj->id, $this->ff->id, 7, 'transfer',
+            lapisan: LapisanKonteks::transferTerima($itemId, 7));
+        $this->assertSame(['saldo_awal'], $this->lapisanDi($this->ff)->pluck('sumber')->all());
+        $this->assertEqualsWithDelta(5, $a->fresh()->qty_sisa, 0.0001);
+    }
+
+    public function test_transfer_in_transit_sebelum_rilis_membuat_lapisan_saldo_awal_saat_terima(): void
+    {
+        $hppBom = $this->stok->resolveHppMap([$this->pj->id])[$this->pj->id];
+        $this->assertEqualsWithDelta(900, $hppBom, 0.0001);
+
+        // Kirim sebelum rilis: stok asal sudah dipotong langsung, tanpa pemakaian lapisan.
+        $transfer = $this->buatTransfer(7, $this->ops);
+        $this->aturSaldo($this->ops, 3);
+        $this->buatLapisan($this->ops, '2026-01-01', 3, 1000);
+        Transfer::whereKey($transfer->id)->update(['status' => 'dikirim', 'waktu_dikirim' => now()]);
+
+        $this->terima($transfer, 7, 0);
+
+        $tujuan = $this->lapisanDi($this->ff);
+        $this->assertCount(1, $tujuan);
+        $this->assertSame('saldo_awal', $tujuan[0]->sumber);
+        $this->assertEqualsWithDelta(7, $tujuan[0]->qty_sisa, 0.0001);
+        $this->assertEqualsWithDelta($hppBom, $tujuan[0]->hpp_satuan, 0.0001);
+        $this->assertNull($tujuan[0]->batch_id);
+        $this->assertEqualsWithDelta(3, $this->totalSisa($this->ops), 0.0001);
+    }
+
+    public function test_transfer_in_transit_sebelum_rilis_dibatalkan_membuat_saldo_awal_di_asal(): void
+    {
+        $transfer = $this->buatTransfer(7, $this->ops);
+        $this->aturSaldo($this->ops, 3);
+        $lama = $this->buatLapisan($this->ops, '2026-01-01', 3, 1000);
+        Transfer::whereKey($transfer->id)->update(['status' => 'dikirim', 'waktu_dikirim' => now()]);
+
+        $this->transfer->cancel(Transfer::findOrFail($transfer->id), $this->manager, 'Batal');
+
+        $this->assertEqualsWithDelta(10, $this->stok->saldo($this->pj->id, $this->ops->id), 0.0001);
+        $this->assertEqualsWithDelta(3, $lama->fresh()->qty_sisa, 0.0001);
+        $baru = StokLapisan::where('gudang_id', $this->ops->id)->where('produk_id', $this->pj->id)
+            ->whereKeyNot($lama->id)->sole();
+        $this->assertSame('saldo_awal', $baru->sumber);
+        $this->assertEqualsWithDelta(7, $baru->qty_sisa, 0.0001);
+        $this->assertEqualsWithDelta(900, $baru->hpp_satuan, 0.0001);
+        $this->assertEqualsWithDelta(10, $this->totalSisa($this->ops), 0.0001);
+    }
+
+    public function test_transfer_tanpa_gudang_asal_terima_membuat_saldo_awal(): void
+    {
+        $transfer = $this->buatTransfer(4);
+        $this->kirim($transfer);
+
+        $this->assertSame(0, StokLapisanPemakaian::count());
+
+        $this->terima($transfer, 4, 0);
+
+        $tujuan = $this->lapisanDi($this->ff)->sole();
+        $this->assertSame('saldo_awal', $tujuan->sumber);
+        $this->assertEqualsWithDelta(4, $tujuan->qty_sisa, 0.0001);
+        $this->assertEqualsWithDelta(900, $tujuan->hpp_satuan, 0.0001);
+    }
+
+    public function test_transfer_bahan_baku_tidak_menyentuh_lapisan(): void
+    {
+        $bahan = Produk::where('sku', 'RAW-TRF-ALK')->firstOrFail();
+        $this->aturSaldo($this->ops, 100, $bahan);
+
+        $kirimTerima = $this->buatTransfer(30, $this->ops, $bahan, 'retur_bahan');
+        $this->kirim($kirimTerima);
+        $this->terima($kirimTerima, 30, 0);
+
+        $batal = $this->buatTransfer(20, $this->ops, $bahan, 'retur_bahan');
+        $this->kirim($batal);
+        $this->transfer->cancel(Transfer::findOrFail($batal->id), $this->manager, 'Batal');
+
+        $this->assertEqualsWithDelta(70, $this->stok->saldo($bahan->id, $this->ops->id), 0.0001);
+        $this->assertEqualsWithDelta(30, $this->stok->saldo($bahan->id, $this->ff->id), 0.0001);
+        $this->assertSame(0, StokLapisan::count());
+        $this->assertSame(0, StokLapisanPemakaian::count());
+    }
+}

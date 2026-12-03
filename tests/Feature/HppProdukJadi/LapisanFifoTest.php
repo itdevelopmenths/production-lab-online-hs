@@ -227,17 +227,20 @@ class LapisanFifoTest extends TestCase
     {
         $kasus = [
             fn () => $this->stok->masuk($this->goh->id, $this->ops->id, 5, 'transfer',
+                lapisan: LapisanKonteks::transferKirim('00000000-0000-0000-0000-000000000001')),
+            fn () => $this->stok->keluar($this->goh->id, $this->ops->id, 5, 'transfer',
                 lapisan: LapisanKonteks::transferTerima('00000000-0000-0000-0000-000000000002', 5)),
-            fn () => $this->stok->masuk($this->goh->id, $this->ops->id, 5, 'transfer',
+            fn () => $this->stok->keluar($this->goh->id, $this->ops->id, 5, 'transfer',
                 lapisan: LapisanKonteks::transferBatal('00000000-0000-0000-0000-000000000003')),
         ];
 
+        $this->ops->update(['allow_negative_stock' => true]);
         foreach ($kasus as $jalankan) {
             try {
                 $jalankan();
                 $this->fail('LogicException diharapkan.');
             } catch (LogicException $e) {
-                $this->assertStringContainsString('belum didukung', $e->getMessage());
+                $this->assertStringContainsString('tidak didukung', $e->getMessage());
             }
         }
 

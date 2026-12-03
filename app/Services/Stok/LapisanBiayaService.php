@@ -27,8 +27,9 @@ class LapisanBiayaService
      */
     public function catatMasuk(KartuStok $kartu, float $saldoSebelum, ?LapisanKonteks $konteks = null): void
     {
-        if ($konteks !== null && $konteks->jenis !== LapisanKonteks::BATCH) {
-            throw new LogicException("Konteks lapisan '{$konteks->jenis}' untuk mutasi masuk belum didukung.");
+        $didukung = [LapisanKonteks::BATCH, LapisanKonteks::TRANSFER_TERIMA, LapisanKonteks::TRANSFER_BATAL];
+        if ($konteks !== null && ! in_array($konteks->jenis, $didukung, true)) {
+            throw new LogicException("Konteks lapisan '{$konteks->jenis}' tidak didukung untuk mutasi masuk.");
         }
 
         $produkId = (int) $kartu->produk_id;
@@ -36,7 +37,21 @@ class LapisanBiayaService
 
         $defisit = max(0.0, -$saldoSebelum);
         $qtyLapisan = round($this->qtyKartu($kartu) - $defisit, 4);
+
+        if ($konteks?->jenis === LapisanKonteks::TRANSFER_BATAL) {
+            // Pemakaian ditandai dipulihkan walaupun seluruh qty hanya menutup defisit.
+            $this->pulihkanTransfer($kartu, $konteks, $qtyLapisan);
+
+            return;
+        }
+
         if ($qtyLapisan <= self::EPS) {
+            return;
+        }
+
+        if ($konteks?->jenis === LapisanKonteks::TRANSFER_TERIMA) {
+            $this->terimaTransfer($kartu, $konteks, $qtyLapisan);
+
             return;
         }
 
@@ -66,7 +81,7 @@ class LapisanBiayaService
     public function catatKeluar(KartuStok $kartu, ?LapisanKonteks $konteks = null): void
     {
         if ($konteks !== null && $konteks->jenis !== LapisanKonteks::TRANSFER_KIRIM) {
-            throw new LogicException("Konteks lapisan '{$konteks->jenis}' untuk mutasi keluar belum didukung.");
+            throw new LogicException("Konteks lapisan '{$konteks->jenis}' tidak didukung untuk mutasi keluar.");
         }
 
         $transferItemId = $konteks?->transferItemId;
@@ -152,6 +167,124 @@ class LapisanBiayaService
         }
 
         return $query;
+    }
+
+    /**
+     * Terima transfer: lapisan baru di gudang tujuan dari pemakaian item itu saat kirim, membawa
+     * batch, HPP, dan tanggal produksi asal. Qty diskalakan (qty masuk ÷ qty dikirim) sehingga biaya
+     * unit rusak hilang bersama unitnya; lapisan terakhir mengambil sisa pembulatan agar Σ persis
+     * $qtyLapisan. Pemakaian tanpa lapisan diabaikan. Tanpa pemakaian berlapis sama sekali (transfer
+     * In Transit sebelum rilis, atau kirim tanpa gudang asal): satu lapisan saldo_awal HPP BOM.
+     */
+    private function terimaTransfer(KartuStok $kartu, LapisanKonteks $konteks, float $qtyLapisan): void
+    {
+        $pemakaian = StokLapisanPemakaian::query()
+            ->with('lapisan')
+            ->where('transfer_item_id', $konteks->transferItemId)
+            ->whereNull('dipulihkan_pada')
+            ->orderBy('id')
+            ->get();
+
+        $berlapis = $pemakaian->filter(fn (StokLapisanPemakaian $p) => $p->lapisan !== null)->values();
+        if ($berlapis->isEmpty()) {
+            $this->buatSaldoAwal($kartu, $qtyLapisan);
+
+            return;
+        }
+
+        $qtyDikirim = (float) $konteks->qtyDikirim;
+        if ($qtyDikirim <= self::EPS) {
+            $qtyDikirim = (float) $pemakaian->sum('qty');
+        }
+        $faktor = $qtyLapisan / $qtyDikirim;
+
+        $porsi = $berlapis->map(fn (StokLapisanPemakaian $p) => round((float) $p->qty * $faktor, 4))->all();
+
+        // Lapisan terakhir mengambil sisa pembulatan; bila sisa negatif melebihi porsinya, mundur ke sebelumnya.
+        $selisih = round($qtyLapisan - array_sum($porsi), 4);
+        for ($i = count($porsi) - 1; $i >= 0 && abs($selisih) > self::EPS; $i--) {
+            $baru = max(0.0, round($porsi[$i] + $selisih, 4));
+            $selisih = round($selisih - ($baru - $porsi[$i]), 4);
+            $porsi[$i] = $baru;
+        }
+
+        foreach ($berlapis as $i => $p) {
+            if ($porsi[$i] <= self::EPS) {
+                continue;
+            }
+
+            StokLapisan::create([
+                'produk_id' => (int) $kartu->produk_id,
+                'gudang_id' => (int) $kartu->gudang_id,
+                'batch_id' => $p->lapisan->batch_id,
+                'sumber' => 'transfer',
+                'tanggal_produksi' => $p->lapisan->tanggal_produksi->toDateString(),
+                'qty_awal' => $porsi[$i],
+                'qty_sisa' => $porsi[$i],
+                'hpp_satuan' => round((float) $p->lapisan->hpp_satuan, 4),
+            ]);
+        }
+    }
+
+    /**
+     * Batal transfer saat In Transit: kembalikan qty tiap pemakaian ke qty_sisa lapisan asalnya
+     * (dikunci), dibatasi $qtyLapisan agar invarian lapisan = saldo terjaga. Pemakaian ditandai
+     * `dipulihkan_pada` sehingga tidak dihitung ulang (terima berikutnya, riwayat keluar).
+     * Qty yang tidak tertutup pemakaian berlapis menjadi lapisan saldo_awal HPP BOM.
+     */
+    private function pulihkanTransfer(KartuStok $kartu, LapisanKonteks $konteks, float $qtyLapisan): void
+    {
+        $pemakaian = StokLapisanPemakaian::query()
+            ->where('transfer_item_id', $konteks->transferItemId)
+            ->whereNull('dipulihkan_pada')
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        $lapisanIds = $pemakaian->pluck('lapisan_id')->filter()->unique()->values()->all();
+        $lapisanMap = $lapisanIds === []
+            ? collect()
+            : StokLapisan::query()->whereIn('id', $lapisanIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+
+        $sisa = max(0.0, $qtyLapisan);
+        foreach ($pemakaian as $p) {
+            $lapisan = $p->lapisan_id !== null ? $lapisanMap->get($p->lapisan_id) : null;
+            if ($lapisan === null || $sisa <= self::EPS) {
+                continue;
+            }
+
+            $kembali = round(min((float) $p->qty, $sisa), 4);
+            $lapisan->qty_sisa = round((float) $lapisan->qty_sisa + $kembali, 4);
+            $lapisan->save();
+            $sisa = round($sisa - $kembali, 4);
+        }
+
+        if ($pemakaian->isNotEmpty()) {
+            StokLapisanPemakaian::query()->whereKey($pemakaian->modelKeys())->update(['dipulihkan_pada' => now()]);
+        }
+
+        if ($sisa > self::EPS) {
+            $this->buatSaldoAwal($kartu, $sisa);
+        }
+    }
+
+    /** Lapisan saldo_awal di gudang kartu dengan HPP BOM saat ini (resolveHppMap). */
+    private function buatSaldoAwal(KartuStok $kartu, float $qty): void
+    {
+        $produkId = (int) $kartu->produk_id;
+        $hpp = (float) (app(StokService::class)->resolveHppMap([$produkId])[$produkId] ?? 0.0);
+        $qty = round($qty, 4);
+
+        StokLapisan::create([
+            'produk_id' => $produkId,
+            'gudang_id' => (int) $kartu->gudang_id,
+            'batch_id' => null,
+            'sumber' => 'saldo_awal',
+            'tanggal_produksi' => now()->toDateString(),
+            'qty_awal' => $qty,
+            'qty_sisa' => $qty,
+            'hpp_satuan' => round($hpp, 4),
+        ]);
     }
 
     private function tulisPemakaian(KartuStok $kartu, ?int $lapisanId, float $qty, ?float $hpp, ?string $transferItemId): void
