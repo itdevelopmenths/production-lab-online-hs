@@ -171,11 +171,4 @@ class HppProdukJadiMenuTest extends TestCase
         $this->actingAs($gudang)->get(route('dashboard'))
             ->assertOk()->assertSee(route('stok.hpp-produk-jadi.index'), false);
     }
-
-    public function test_halaman_detail_belum_tersedia(): void
-    {
-        $this->actingAs($this->user('manager'))
-            ->getJson(route('stok.hpp-produk-jadi.show', $this->goh->id))
-            ->assertNotFound();
-    }
 }
