@@ -260,16 +260,24 @@ class TransferService
         }
 
         DB::transaction(function () use ($transfer) {
+            // Kunci baris transfer & cek ulang status agar kirim ganda (double-submit) tidak memotong stok dua kali
+            $locked = Transfer::with('items')->lockForUpdate()->findOrFail($transfer->id);
+            if ($locked->status !== 'draft') {
+                throw ValidationException::withMessages([
+                    'status' => 'Hanya transfer dengan status draft yang dapat dikirim.',
+                ]);
+            }
+
             // Potong stok asal
-            if ($transfer->gudang_asal_id) {
-                foreach ($transfer->items as $item) {
+            if ($locked->gudang_asal_id) {
+                foreach ($locked->items as $item) {
                     $this->stokService->keluar(
                         $item->produk_id,
-                        $transfer->gudang_asal_id,
+                        $locked->gudang_asal_id,
                         (float) $item->qty_dikirim,
                         'transfer',
-                        $transfer->id,
-                        "Transfer Keluar {$transfer->no_transaksi}",
+                        $locked->id,
+                        "Transfer Keluar {$locked->no_transaksi}",
                         lapisan: LapisanKonteks::transferKirim($item->id),
                     );
                 }
@@ -351,7 +359,15 @@ class TransferService
         DB::transaction(function () use ($transfer, $itemsPayload, $actor) {
             $waktuSelesai = now();
 
-            foreach ($transfer->items as $item) {
+            // Kunci baris transfer & cek ulang status agar terima ganda / terima setelah batal tidak memproses ulang
+            $locked = Transfer::with('items')->lockForUpdate()->findOrFail($transfer->id);
+            if ($locked->status !== 'dikirim') {
+                throw ValidationException::withMessages([
+                    'status' => 'Hanya transfer yang sedang dalam status dikirim yang dapat diterima.',
+                ]);
+            }
+
+            foreach ($locked->items as $item) {
                 $input = collect($itemsPayload)->firstWhere('id', $item->id)
                     ?? collect($itemsPayload)->firstWhere('item_id', $item->id)
                     ?? [];
@@ -371,11 +387,11 @@ class TransferService
                 if ($qtyBaik > 0) {
                     $this->stokService->masuk(
                         $item->produk_id,
-                        $transfer->gudang_tujuan_id,
+                        $locked->gudang_tujuan_id,
                         $qtyBaik,
                         'transfer',
-                        $transfer->id,
-                        "Penerimaan Transfer {$transfer->no_transaksi}",
+                        $locked->id,
+                        "Penerimaan Transfer {$locked->no_transaksi}",
                         lapisan: LapisanKonteks::transferTerima($item->id, (float) $item->qty_dikirim),
                     );
                 }

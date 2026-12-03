@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class TransferLapisanTest extends TestCase
@@ -310,6 +311,63 @@ class TransferLapisanTest extends TestCase
         $this->assertSame('saldo_awal', $tujuan->sumber);
         $this->assertEqualsWithDelta(4, $tujuan->qty_sisa, 0.0001);
         $this->assertEqualsWithDelta(900, $tujuan->hpp_satuan, 0.0001);
+    }
+
+    /** @return array{0: Transfer, 1: array<string, mixed>} */
+    private function salinanBasiDanPayload(Transfer $transfer, float $baik): array
+    {
+        // Salinan model yang dimuat sebelum aksi lain (meniru double-submit / balapan request).
+        $basi = Transfer::with('items.produk')->findOrFail($transfer->id);
+
+        return [$basi, ['items' => [['id' => $basi->items->first()->id, 'qty_baik' => $baik, 'qty_rusak' => 0]]]];
+    }
+
+    public function test_terima_dua_kali_ditolak_dan_tidak_menggandakan_lapisan(): void
+    {
+        $this->buatLapisan($this->ops, '2026-01-01', 5, 1000);
+        $this->aturSaldo($this->ops, 5);
+        $transfer = $this->buatTransfer(5, $this->ops);
+        $this->kirim($transfer);
+
+        [$basi, $payload] = $this->salinanBasiDanPayload($transfer, 5);
+        [$basiKedua] = $this->salinanBasiDanPayload($transfer, 5);
+
+        $this->transfer->receive($basi, $payload, $this->manager);
+
+        try {
+            $this->transfer->receive($basiKedua, $payload, $this->manager);
+            $this->fail('ValidationException diharapkan pada penerimaan kedua.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('status', $e->errors());
+        }
+
+        $this->assertCount(1, $this->lapisanDi($this->ff));
+        $this->assertEqualsWithDelta(5, $this->totalSisa($this->ff), 0.0001);
+        $this->assertEqualsWithDelta(5, $this->stok->saldo($this->pj->id, $this->ff->id), 0.0001);
+    }
+
+    public function test_terima_setelah_batal_ditolak(): void
+    {
+        $a = $this->buatLapisan($this->ops, '2026-01-01', 5, 1000);
+        $this->aturSaldo($this->ops, 5);
+        $transfer = $this->buatTransfer(5, $this->ops);
+        $this->kirim($transfer);
+
+        [$basi, $payload] = $this->salinanBasiDanPayload($transfer, 5);
+
+        $this->transfer->cancel(Transfer::findOrFail($transfer->id), $this->manager, 'Batal');
+
+        try {
+            $this->transfer->receive($basi, $payload, $this->manager);
+            $this->fail('ValidationException diharapkan saat menerima transfer yang sudah dibatalkan.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('status', $e->errors());
+        }
+
+        $this->assertCount(0, $this->lapisanDi($this->ff));
+        $this->assertEqualsWithDelta(0, $this->stok->saldo($this->pj->id, $this->ff->id), 0.0001);
+        $this->assertEqualsWithDelta(5, $a->fresh()->qty_sisa, 0.0001);
+        $this->assertSame('dibatalkan', Transfer::findOrFail($transfer->id)->status);
     }
 
     public function test_transfer_bahan_baku_tidak_menyentuh_lapisan(): void
