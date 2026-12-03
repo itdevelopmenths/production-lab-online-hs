@@ -135,6 +135,9 @@
                 <div>
                     <h2 class="text-lg font-semibold text-foreground tracking-tight">Rincian Barang yang Diminta</h2>
                     <p class="text-xs text-muted-foreground mt-0.5">Daftar item produk dan volume kebutuhan</p>
+                    @if($stockRequest->evidence_path)
+                    <a href="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($stockRequest->evidence_path) }}" target="_blank" rel="noopener" class="inline-block mt-1 text-xs text-primary font-medium hover:underline">Lihat evidence &rarr;</a>
+                    @endif
                 </div>
             </x-slot:header>
 

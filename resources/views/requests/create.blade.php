@@ -35,7 +35,7 @@
                 jenis: @js(old('jenis', $allowedJenis[0] ?? 'request_bahan')),
                 batchId: @js((string) old('batch_id', $batch?->id ?? '')),
                 batchPrefills: @js($batchPrefills ?? []),
-                batchNotice: @js($batch ? ('Menampilkan alokasi bahan dari batch ' . $batch->no_batch . '.') : ''),
+                batchNotice: @js($batch ? (empty($prefilledItems) ? 'Tidak ada bahan yang perlu diminta untuk batch ' . $batch->no_batch . '.' : 'Menampilkan alokasi bahan dari batch ' . $batch->no_batch . '.') : ''),
                 gudangPemohonId: @js((string) old('gudang_pemohon_id', $defaultGudangPemohonId ?? '')),
                 gudangTujuanId: @js((string) old('gudang_tujuan_id', $defaultGudangTujuanId ?? '')),
                 nextUid: initialRows.length + 1,
@@ -118,7 +118,7 @@
                         if (allFromBatch || this.items.length === 0) {
                             this.items = [this.makeEmptyRow()];
                         }
-                        this.batchNotice = `Batch ${batchData.no_batch} belum memiliki daftar alokasi bahan BOM.`;
+                        this.batchNotice = `Tidak ada bahan yang perlu diminta untuk batch ${batchData.no_batch}.`;
                     }
                 },
                 addItem() {

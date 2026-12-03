@@ -59,8 +59,9 @@ class BatchAdjustBahanTest extends TestCase
         $response = $this->actingAs($this->operasional)->post(route('batches.adjust-bahan', $this->batch), [
             'alasan' => 'penguapan',
             'catatan' => 'Suhu tinggi',
+            'evidence' => UploadedFile::fake()->image('bukti.jpg'),
             'items' => [
-                ['bahan_id' => $this->alkohol->id, 'qty' => '25.5', 'evidence' => UploadedFile::fake()->image('bukti.jpg')],
+                ['bahan_id' => $this->alkohol->id, 'qty' => '25.5'],
                 ['bahan_id' => $this->oil->id, 'qty' => '0'],
             ],
         ]);
@@ -79,9 +80,9 @@ class BatchAdjustBahanTest extends TestCase
         $this->assertEqualsWithDelta(25.5, (float) $request->items->first()->qty_diminta, 0.0001);
         $this->assertSame(0, Stok::where('gudang_id', $this->gudangOp->id)->count());
 
-        $path = $request->items->first()->evidence_path;
-        $this->assertNotNull($path);
-        Storage::disk('public')->assertExists($path);
+        $this->assertNotNull($request->evidence_path);
+        Storage::disk('public')->assertExists($request->evidence_path);
+        $this->assertNull($request->items->first()->evidence_path);
     }
 
     public function test_adjustment_requires_catatan(): void
@@ -100,8 +101,9 @@ class BatchAdjustBahanTest extends TestCase
         $this->actingAs($this->operasional)->post(route('batches.adjust-bahan', $this->batch), [
             'alasan' => 'penguapan',
             'catatan' => 'Uji file',
-            'items' => [['bahan_id' => $this->alkohol->id, 'qty' => '5', 'evidence' => UploadedFile::fake()->create('x.exe', 10)]],
-        ])->assertSessionHasErrors('items.0.evidence');
+            'evidence' => UploadedFile::fake()->create('x.exe', 10),
+            'items' => [['bahan_id' => $this->alkohol->id, 'qty' => '5']],
+        ])->assertSessionHasErrors('evidence');
 
         $this->assertSame(0, StockRequest::count());
     }
@@ -178,5 +180,43 @@ class BatchAdjustBahanTest extends TestCase
             ->get(route('batches.show', $this->batch))
             ->assertOk()
             ->assertDontSee('Riwayat Penyesuaian Bahan');
+    }
+
+    public function test_one_evidence_is_linked_from_batch_history_and_request_detail(): void
+    {
+        $this->actingAs($this->operasional)->post(route('batches.adjust-bahan', $this->batch), [
+            'alasan' => 'tumpah',
+            'catatan' => 'Dua bahan satu foto',
+            'evidence' => UploadedFile::fake()->image('bukti.jpg'),
+            'items' => [
+                ['bahan_id' => $this->alkohol->id, 'qty' => '5'],
+                ['bahan_id' => $this->oil->id, 'qty' => '2'],
+            ],
+        ]);
+
+        $request = StockRequest::firstOrFail();
+        $url = Storage::disk('public')->url($request->evidence_path);
+
+        foreach ([route('batches.show', $this->batch), route('requests.show', $request)] as $halaman) {
+            $html = $this->actingAs($this->operasional)->get($halaman)->assertOk()->getContent();
+            $this->assertSame(1, substr_count($html, 'href="'.e($url).'"'), $halaman);
+        }
+    }
+
+    public function test_old_per_item_evidence_is_still_linked(): void
+    {
+        $this->actingAs($this->operasional)->post(route('batches.adjust-bahan', $this->batch), [
+            'alasan' => 'penguapan',
+            'catatan' => 'Data lama',
+            'items' => [['bahan_id' => $this->alkohol->id, 'qty' => '5']],
+        ]);
+
+        $request = StockRequest::firstOrFail();
+        $request->items()->update(['evidence_path' => 'request-evidence/lama.jpg']);
+        $url = Storage::disk('public')->url('request-evidence/lama.jpg');
+
+        foreach ([route('batches.show', $this->batch), route('requests.show', $request)] as $halaman) {
+            $this->actingAs($this->operasional)->get($halaman)->assertOk()->assertSee($url, false);
+        }
     }
 }

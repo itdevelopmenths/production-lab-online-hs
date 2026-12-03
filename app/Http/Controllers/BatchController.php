@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\BahanTambahanBelumTerpenuhiException;
+use App\Exceptions\InsufficientStockException;
 use App\Models\BatchProduksi;
 use App\Models\Gudang;
 use App\Models\KartuStok;
@@ -10,6 +12,7 @@ use App\Models\StockRequest;
 use App\Models\Stok;
 use App\Models\Transfer;
 use App\Services\Authorization\InventoryTransferAuthorizationService;
+use App\Services\BahanTambahanService;
 use App\Services\RequestService;
 use App\Services\Stok\BatchBiayaService;
 use App\Services\Stok\LapisanKonteks;
@@ -20,13 +23,14 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Yajra\DataTables\Facades\DataTables;
 
 class BatchController extends Controller
 {
-    public function __construct(private readonly StokService $stok, private readonly BatchBiayaService $biayaBatch)
+    public function __construct(private readonly StokService $stok, private readonly BatchBiayaService $biayaBatch, private readonly BahanTambahanService $bahanTambahan)
     {
     }
 
@@ -326,13 +330,26 @@ class BatchController extends Controller
             ];
         }
 
+        $releaseTerkunci = $batch->kekuranganBahan() !== [];
+        $tambahanBelum = $batch->status === 'release' ? $this->bahanTambahan->belumTerpenuhi($batch) : [];
+        $sudahDiissue = in_array($batch->status, ['release', 'selesai'], true);
+        $tambahanDiterima = $sudahDiissue ? $this->bahanTambahan->diterima($batch) : [];
+        $tambahanMenunggu = $batch->status === 'release' ? $this->bahanTambahan->menunggu($batch) : [];
+        $tambahanTerakhirDiterima = $sudahDiissue ? $this->bahanTambahan->terakhirDiterima($batch) : [];
+
         $readinessSummary = $this->buildReadinessSummary($batch, $hasDeficitFisik, $hasDeficitRencana);
         $selesaiAudits = $batch->status === 'selesai'
             ? $this->buildSelesaiAudits($batch, $bahanIds)
             : [];
 
-        $rekapBahan = $batch->rekapBahan();
-        $showProgresPemenuhan = $this->shouldShowProgresPemenuhan($batch, $rekapBahan, $hasDeficitFisik);
+        // Setelah Release resep sudah di-issue: progres hanya soal bahan tambahan.
+        if ($batch->resepSudahDiissue()) {
+            $rekapBahan = $this->bahanTambahan->rekap($batch);
+            $showProgresPemenuhan = collect($rekapBahan)->contains(fn ($rb) => $rb['kebutuhan'] - $rb['diterima'] > 0.0001);
+        } else {
+            $rekapBahan = $batch->rekapBahan();
+            $showProgresPemenuhan = $this->shouldShowProgresPemenuhan($batch, $rekapBahan, $hasDeficitFisik);
+        }
 
         // Alasan pembatalan tersimpan di log audit (event 'cancelled'); batch lama tidak punya alasan.
         $pembatalan = null;
@@ -368,6 +385,11 @@ class BatchController extends Controller
             'batch',
             'pembatalan',
             'riwayatPenyesuaian',
+            'releaseTerkunci',
+            'tambahanBelum',
+            'tambahanDiterima',
+            'tambahanMenunggu',
+            'tambahanTerakhirDiterima',
             'earlyWarnings',
             'hasDeficitFisik',
             'hasDeficitRencana',
@@ -386,13 +408,26 @@ class BatchController extends Controller
         abort_unless($batch->status === 'rencana', 422, 'Hanya batch berstatus Rencana yang dapat di-release.');
         abort_unless($batch->gudang_operasional_id, 422, 'Gudang operasional batch belum ditentukan.');
 
+        // Release dikunci sampai semua bahan terpenuhi; pesan menyebut seluruh bahan yang kurang.
+        $kurang = $batch->kekuranganBahan();
+        if ($kurang !== []) {
+            throw new InsufficientStockException(array_values($kurang));
+        }
+
         try {
             DB::transaction(function () use ($batch) {
                 $this->biayaBatch->simpanHppBahanSaatRelease($batch);
 
                 $totalAlokasi = 0;
-                foreach ($batch->alokasi()->where('status', 'aktif')->get() as $alok) {
-                    $this->stok->keluar($alok->bahan_id, $batch->gudang_operasional_id, (float) $alok->qty_dialokasikan, 'batch_produksi', $batch->id, "Issue {$batch->no_batch}");
+                $perubahan = ['status' => ['rencana', 'release']];
+                foreach ($batch->alokasi()->with('bahan:id,sku,nama,satuan')->where('status', 'aktif')->get() as $alok) {
+                    $qty = (float) $alok->qty_dialokasikan;
+                    $kartu = $this->stok->keluar($alok->bahan_id, $batch->gudang_operasional_id, $qty, 'batch_produksi', $batch->id, "Issue {$batch->no_batch}");
+                    $sisa = (float) $kartu->saldo_setelah;
+                    $perubahan[$this->labelAudit('Stok', $alok->bahan)] = [
+                        $this->qtyAudit($sisa + $qty, $alok->bahan),
+                        $this->qtyAudit($sisa, $alok->bahan),
+                    ];
                     $alok->update(['status' => 'dilepas']);
                     $totalAlokasi++;
                 }
@@ -402,7 +437,7 @@ class BatchController extends Controller
                 $batch->recordAudit(
                     event: 'release',
                     actionTitle: "Pelepasan & Issue bahan baku Batch {$batch->no_batch} dari " . ($batch->gudangOperasional?->nama ?? 'Gudang Operasional'),
-                    customChanges: ['status' => ['rencana', 'release']],
+                    customChanges: $perubahan,
                     metadata: [
                         'total_bahan_diissue' => $totalAlokasi,
                         'gudang_operasional' => $batch->gudangOperasional?->nama,
@@ -460,7 +495,13 @@ class BatchController extends Controller
             }
         }
 
-        DB::transaction(function () use ($batch, $data) {
+        $belum = $this->bahanTambahan->belumTerpenuhi($batch);
+        if ($belum !== []) {
+            throw new BahanTambahanBelumTerpenuhiException($belum);
+        }
+        $tambahanDiterima = $this->bahanTambahan->diterima($batch);
+
+        DB::transaction(function () use ($batch, $data, $tambahanDiterima) {
             $gudang = $batch->gudang_operasional_id ?? $batch->gudang_tujuan_rencana_id;
             $waktuSelesai = now();
             $tanggalProduksi = $waktuSelesai->toDateString();
@@ -555,17 +596,22 @@ class BatchController extends Controller
                 }
             }
 
+            [$stokTerpotong, $tidakTerpotong] = $this->potongBahanTambahan($batch, $tambahanDiterima);
+            $perubahan = ['status' => ['release', 'selesai']] + $stokTerpotong;
+
             $finalBaik = $batch->qty_baik;
             $finalRusak = $batch->qty_rusak;
             $batch->recordAudit(
                 event: 'complete',
                 actionTitle: "Penyelesaian Batch {$batch->no_batch} (Qty Baik: {$finalBaik}, Qty Rusak: {$finalRusak})",
-                customChanges: ['status' => ['release', 'selesai']],
-                metadata: [
+                customChanges: $perubahan,
+                metadata: array_filter([
                     'qty_baik' => (float) $finalBaik,
                     'qty_rusak' => (float) $finalRusak,
                     'yield' => $batch->yield(),
-                ]
+                    'bahan_tambahan' => $tambahanDiterima === [] ? null : $this->bahanTambahan->rincianAlasan($batch),
+                    'tidak_terpotong' => $tidakTerpotong === [] ? null : implode(', ', $tidakTerpotong),
+                ], fn ($v) => $v !== null)
             );
         });
 
@@ -601,25 +647,67 @@ class BatchController extends Controller
         return back()->with('success', 'Batch dibatalkan, alokasi dilepas.');
     }
 
-    /** Stock opname: bandingkan pemakaian teoritis (BOM) vs aktual. */
-    public function opname(Request $request, BatchProduksi $batch)
-    {
+    /**
+     * Stock opname: bandingkan pemakaian teoritis (BOM) vs aktual. Saat batch Release, pemakaian di atas
+     * resep wajib beralasan dan langsung dibuatkan Request Bahan; batch terkunci sampai diterima.
+     */
+    public function opname(
+        Request $request,
+        BatchProduksi $batch,
+        RequestService $requestService,
+        InventoryTransferAuthorizationService $authz
+    ) {
         $this->authorize('batch.opname');
 
         $data = $request->validate([
+            'alasan' => ['nullable', Rule::in(array_keys(BahanTambahanService::ALASAN))],
             'items' => ['required', 'array', 'min:1'],
             'items.*.bahan_id' => ['required', 'exists:produk,id'],
             'items.*.pemakaian_aktual' => ['required', 'numeric', 'min:0'],
             'items.*.keterangan' => ['nullable', 'string', 'max:255'],
         ]);
 
-        DB::transaction(function () use ($batch, $data) {
+        $teoritis = $batch->alokasi()->pluck('qty_dialokasikan', 'bahan_id')->map(fn ($v) => (float) $v);
+        $bahanById = Produk::whereIn('id', collect($data['items'])->pluck('bahan_id'))
+            ->get(['id', 'sku', 'nama', 'satuan'])->keyBy('id');
+
+        // Kelebihan yang sudah tercakup tambahan diterima/diminta tidak perlu dijelaskan lagi.
+        $diterima = $this->bahanTambahan->diterima($batch);
+        $menunggu = $this->bahanTambahan->menunggu($batch);
+        $lebih = collect($data['items'])->filter(
+            fn ($row) => (float) $row['pemakaian_aktual'] - (float) ($teoritis[$row['bahan_id']] ?? 0)
+                - ($diterima[$row['bahan_id']] ?? 0) - ($menunggu[$row['bahan_id']] ?? 0) > 0.0001
+        );
+
+        if ($batch->status === 'release' && $lebih->isNotEmpty()) {
+            if ($lebih->contains(fn ($row) => ! $teoritis->has((int) $row['bahan_id']))) {
+                throw ValidationException::withMessages(['items' => 'Bahan yang dipilih bukan bagian dari resep batch ini.']);
+            }
+            if (empty($data['alasan'])) {
+                throw ValidationException::withMessages(['alasan' => 'Pemakaian melebihi resep: pilih alasan penambahan bahan.']);
+            }
+            if ($lebih->contains(fn ($row) => blank($row['keterangan'] ?? null))) {
+                throw ValidationException::withMessages(['items' => 'Isi keterangan untuk setiap bahan yang pemakaiannya melebihi resep.']);
+            }
+        }
+
+        $stockRequest = DB::transaction(function () use ($batch, $data, $teoritis, $bahanById, $requestService, $authz) {
+            $lama = $batch->opname()->get()->keyBy('bahan_id');
+            $perubahan = [];
+
             $batch->opname()->delete();
             foreach ($data['items'] as $row) {
-                $teoritis = (float) ($batch->alokasi()->where('bahan_id', $row['bahan_id'])->value('qty_dialokasikan') ?? 0);
+                $bahan = $bahanById->get((int) $row['bahan_id']);
+                $sebelum = $lama->get((int) $row['bahan_id']);
+                $nilaiLama = $sebelum ? $this->nilaiPemakaian($sebelum->pemakaian_aktual, $sebelum->keterangan, $bahan) : null;
+                $nilaiBaru = $this->nilaiPemakaian($row['pemakaian_aktual'], $row['keterangan'] ?? null, $bahan);
+                if ($nilaiLama !== $nilaiBaru) {
+                    $perubahan[$this->labelAudit('Pemakaian Aktual', $bahan)] = [$nilaiLama, $nilaiBaru];
+                }
+
                 $batch->opname()->create([
                     'bahan_id' => $row['bahan_id'],
-                    'pemakaian_teoritis' => $teoritis,
+                    'pemakaian_teoritis' => (float) ($teoritis[$row['bahan_id']] ?? 0),
                     'pemakaian_aktual' => $row['pemakaian_aktual'],
                     'keterangan' => $row['keterangan'] ?? null,
                 ]);
@@ -628,11 +716,40 @@ class BatchController extends Controller
             $batch->recordAudit(
                 event: 'opname',
                 actionTitle: "Pencatatan Stock Opname aktual Batch {$batch->no_batch}",
-                metadata: ['total_bahan_diopname' => count($data['items'])]
+                customChanges: $perubahan,
+                metadata: array_filter([
+                    'total_bahan_diopname' => count($data['items']),
+                    'alasan' => $data['alasan'] ?? null,
+                ])
+            );
+
+            if ($batch->status !== 'release') {
+                return null;
+            }
+
+            $perlu = $this->bahanTambahan->perluDiminta($batch);
+            if ($perlu === []) {
+                return null;
+            }
+
+            $this->authorize('request.bahan.create');
+            $keterangan = collect($data['items'])->keyBy('bahan_id');
+            $items = [];
+            foreach ($perlu as $bahanId => $qty) {
+                $items[] = ['produk_id' => $bahanId, 'qty_diminta' => $qty, 'keterangan' => $keterangan[$bahanId]['keterangan'] ?? null];
+            }
+
+            $catatan = collect($keterangan->only(array_keys($perlu)))->pluck('keterangan')->filter()->unique()->implode(', ');
+
+            return $this->buatRequestTambahan(
+                $batch, $items, $data['alasan'] ?? 'lainnya', Str::limit($catatan, 300), 'Opname pemakaian',
+                $requestService, $authz
             );
         });
 
-        return back()->with('success', 'Stock opname batch dicatat.');
+        return back()->with('success', $stockRequest
+            ? "Stock opname dicatat. Request {$stockRequest->no_request} dibuat untuk bahan tambahan; batch terkunci sampai bahan diterima."
+            : 'Stock opname batch dicatat.');
     }
 
     /**
@@ -649,23 +766,21 @@ class BatchController extends Controller
         abort_unless($batch->status === 'release', 422, 'Penyesuaian bahan hanya untuk batch berstatus Release.');
         abort_unless($batch->gudang_operasional_id, 422, 'Gudang operasional batch belum ditentukan.');
 
-        $alasanOptions = ['penguapan', 'tumpah', 'susut', 'rusak', 'lainnya'];
-
         $data = $request->validate([
-            'alasan' => ['required', Rule::in($alasanOptions)],
+            'alasan' => ['required', Rule::in(array_keys(BahanTambahanService::ALASAN))],
             'catatan' => ['required', 'string', 'max:300'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.bahan_id' => ['required', 'integer'],
             'items.*.qty' => ['nullable', 'numeric', 'min:0'],
-            'items.*.evidence' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
+            'evidence' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
         ], [
             'alasan.required' => 'Alasan penyesuaian wajib dipilih.',
             'alasan.in' => 'Alasan penyesuaian tidak valid.',
             'catatan.required' => 'Catatan penyesuaian wajib diisi.',
             'catatan.max' => 'Catatan maksimal 300 karakter.',
             'items.*.qty.min' => 'Qty tambahan tidak boleh negatif.',
-            'items.*.evidence.mimes' => 'Evidence harus berupa foto (JPG, PNG, WEBP) atau PDF.',
-            'items.*.evidence.max' => 'Ukuran evidence maksimal 5 MB.',
+            'evidence.mimes' => 'Evidence harus berupa foto (JPG, PNG, WEBP) atau PDF.',
+            'evidence.max' => 'Ukuran evidence maksimal 5 MB.',
         ]);
 
         $batch->loadMissing('alokasi.bahan');
@@ -684,14 +799,12 @@ class BatchController extends Controller
                 return [
                     'produk_id' => $bahanId,
                     'qty_diminta' => (float) $row['qty'],
-                    'evidence' => $row['evidence'] ?? null,
                 ];
             })
             ->groupBy('produk_id')
             ->map(fn ($rows, $bahanId) => [
                 'produk_id' => (int) $bahanId,
                 'qty_diminta' => $rows->sum('qty_diminta'),
-                'evidence' => $rows->pluck('evidence')->filter()->first(),
             ])
             ->values()
             ->all();
@@ -702,14 +815,48 @@ class BatchController extends Controller
             ]);
         }
 
+        $evidencePath = $request->file('evidence')?->store("request-evidence/{$batch->id}", 'public') ?: null;
+
+        try {
+            $stockRequest = DB::transaction(fn () => $this->buatRequestTambahan(
+                $batch, $items, $data['alasan'], trim($data['catatan']), 'Penyesuaian bahan',
+                $requestService, $authz, $evidencePath
+            ));
+        } catch (\Throwable $e) {
+            if ($evidencePath) {
+                Storage::disk('public')->delete($evidencePath);
+            }
+            throw $e;
+        }
+
+        return redirect()->route('requests.show', $stockRequest)
+            ->with('success', "Request {$stockRequest->no_request} dibuat dari penyesuaian bahan batch {$batch->no_batch} dan sudah diajukan ke Manajer.");
+    }
+
+    /**
+     * Buat & ajukan Request Bahan tambahan, lalu catat di audit batch kenapa bahan ditambah.
+     * Panggil di dalam transaksi.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     */
+    private function buatRequestTambahan(
+        BatchProduksi $batch,
+        array $items,
+        string $alasan,
+        string $catatan,
+        string $sumber,
+        RequestService $requestService,
+        InventoryTransferAuthorizationService $authz,
+        ?string $evidencePath = null
+    ): StockRequest {
         $user = auth()->user();
         $authz->authorizeOrAbort(
             $authz->canCreateRequestForType($user, 'request_bahan'),
             'Anda tidak memiliki izin untuk membuat Request Bahan Baku.'
         );
-        $categories = $authz->resolveProductCategories(collect($items)->pluck('produk_id')->all());
+        $produkIds = collect($items)->pluck('produk_id')->all();
         $authz->authorizeOrAbort(
-            $authz->canCreateRequestWithCategories($user, $categories),
+            $authz->canCreateRequestWithCategories($user, $authz->resolveProductCategories($produkIds)),
             'Anda tidak memiliki izin Request untuk kategori bahan yang dipilih.'
         );
 
@@ -718,59 +865,60 @@ class BatchController extends Controller
             ?? Gudang::where('kode', 'GD-PUSAT')->first();
         abort_unless($gudangPusat, 422, 'Gudang Bahan Baku Pusat belum tersedia.');
 
-        $alasanLabel = ucfirst($data['alasan']);
-        $catatan = "Penyesuaian bahan batch {$batch->no_batch} ({$alasanLabel})"
-            . (filled($data['catatan'] ?? null) ? ': ' . trim($data['catatan']) : '');
+        $alasanLabel = BahanTambahanService::ALASAN[$alasan] ?? ucfirst($alasan);
+        $stockRequest = $requestService->create([
+            'jenis' => 'request_bahan',
+            'referensi_batch_id' => $batch->id,
+            'gudang_asal_id' => $batch->gudang_operasional_id,
+            'gudang_tujuan_id' => $gudangPusat->id,
+            'catatan' => "Penyesuaian bahan batch {$batch->no_batch} ({$alasanLabel})" . ($catatan !== '' ? ": {$catatan}" : ''),
+            'evidence_path' => $evidencePath,
+            'items' => $items,
+        ], $user);
 
-        $storedPaths = [];
-        foreach ($items as &$item) {
-            $file = $item['evidence'] ?? null;
-            unset($item['evidence']);
-            $item['evidence_path'] = $file ? $file->store("request-evidence/{$batch->id}", 'public') : null;
-            if ($item['evidence_path']) {
-                $storedPaths[] = $item['evidence_path'];
+        $catatanPerBahan = collect($items)->pluck('keterangan', 'produk_id')->filter()->all();
+        $this->bahanTambahan->tandaiDanCatat($batch, $stockRequest, $alasan, $catatan, $sumber, $catatanPerBahan);
+        $requestService->submit($stockRequest, $user);
+
+        return $stockRequest;
+    }
+
+    /**
+     * Bahan tambahan yang sudah diterima dikeluarkan dari Gudang Operasional saat batch selesai.
+     * Bila stoknya sudah berkurang lewat jalur lain, dipotong sebanyak yang ada dan sisanya dicatat,
+     * supaya batch tidak terjebak.
+     *
+     * @param  array<int,float>  $tambahan
+     * @return array{0: array<string, array{0:string,1:string}>, 1: array<int,string>} perubahan stok & yang tidak terpotong
+     */
+    private function potongBahanTambahan(BatchProduksi $batch, array $tambahan): array
+    {
+        $batch->loadMissing('gudangOperasional');
+        $bolehMinus = (bool) $batch->gudangOperasional?->allow_negative_stock;
+        $gudangId = (int) $batch->gudang_operasional_id;
+        $bahanById = Produk::whereIn('id', array_keys($tambahan))->get(['id', 'sku', 'nama', 'satuan'])->keyBy('id');
+        $perubahan = [];
+        $tidakTerpotong = [];
+
+        foreach ($tambahan as $bahanId => $qty) {
+            $bahan = $bahanById->get($bahanId);
+            $potong = $bolehMinus ? $qty : min($qty, max(0.0, $this->stok->saldo($bahanId, $gudangId)));
+            if ($qty - $potong > 0.0001) {
+                $tidakTerpotong[] = ($bahan?->nama ?? '-') . ' ' . $this->qtyAudit($qty - $potong, $bahan);
             }
-        }
-        unset($item);
+            if ($potong <= 0) {
+                continue;
+            }
 
-        try {
-            $stockRequest = DB::transaction(function () use ($batch, $gudangPusat, $items, $catatan, $data, $requestService, $user) {
-            $stockRequest = $requestService->create([
-                'jenis' => 'request_bahan',
-                'referensi_batch_id' => $batch->id,
-                'gudang_asal_id' => $batch->gudang_operasional_id,
-                'gudang_tujuan_id' => $gudangPusat->id,
-                'catatan' => $catatan,
-                'items' => $items,
-            ], $user);
-
-            // Penanda bahan tambahan untuk biaya batch; lewat query builder agar tidak menambah audit 'updated'.
-            StockRequest::whereKey($stockRequest->id)->update(['is_bahan_tambahan' => true]);
-            $stockRequest->forceFill(['is_bahan_tambahan' => true])->syncOriginalAttribute('is_bahan_tambahan');
-
-            $requestService->submit($stockRequest, $user);
-
-            $batch->recordAudit(
-                event: 'adjust_bahan',
-                actionTitle: "Penyesuaian bahan Batch {$batch->no_batch} ({$data['alasan']}) membuat Request {$stockRequest->no_request}",
-                metadata: [
-                    'request_id' => $stockRequest->id,
-                    'no_request' => $stockRequest->no_request,
-                    'alasan' => $data['alasan'],
-                    'catatan' => trim($data['catatan']),
-                    'total_bahan' => count($items),
-                ]
-            );
-
-            return $stockRequest;
-            });
-        } catch (\Throwable $e) {
-            Storage::disk('public')->delete($storedPaths);
-            throw $e;
+            $kartu = $this->stok->keluar($bahanId, $gudangId, $potong, 'batch_produksi', $batch->id, "Bahan tambahan {$batch->no_batch}");
+            $sisa = (float) $kartu->saldo_setelah;
+            $perubahan[$this->labelAudit('Stok', $bahan)] = [
+                $this->qtyAudit($sisa + $potong, $bahan),
+                $this->qtyAudit($sisa, $bahan),
+            ];
         }
 
-        return redirect()->route('requests.show', $stockRequest)
-            ->with('success', "Request {$stockRequest->no_request} dibuat dari penyesuaian bahan batch {$batch->no_batch} dan sudah diajukan ke Manajer.");
+        return [$perubahan, $tidakTerpotong];
     }
 
     /** Ajukan Kirim Produk Jadi ke Fulfillment (buat dokumen Transfer modern). */
@@ -933,6 +1081,7 @@ class BatchController extends Controller
             : KartuStok::where('referensi_tipe', 'batch_produksi')
                 ->where('referensi_id', $batch->id)
                 ->where('tipe', 'out')
+                ->where(fn ($q) => $q->whereNull('catatan')->orWhere('catatan', 'not like', 'Bahan tambahan %'))
                 ->whereIn('produk_id', $bahanIds)
                 ->orderByDesc('created_at')
                 ->get()
@@ -956,6 +1105,21 @@ class BatchController extends Controller
         }
 
         return $audits;
+    }
+
+    private function labelAudit(string $prefix, ?Produk $bahan): string
+    {
+        return "{$prefix} " . ($bahan?->nama ?? '-') . ' (' . ($bahan?->sku ?? '-') . ')';
+    }
+
+    private function qtyAudit(float|string $qty, ?Produk $bahan): string
+    {
+        return trim(\App\Helpers\NumberHelper::formatQty((float) $qty) . ' ' . ($bahan?->satuan ?? ''));
+    }
+
+    private function nilaiPemakaian(float|string $qty, ?string $keterangan, ?Produk $bahan): string
+    {
+        return $this->qtyAudit($qty, $bahan) . (filled($keterangan) ? " ({$keterangan})" : '');
     }
 
     private function nextNo(): string

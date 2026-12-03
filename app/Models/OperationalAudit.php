@@ -72,6 +72,8 @@ class OperationalAudit extends Model
             'submitted' => '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">DIAJUKAN</span>',
             'approved' => '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-teal-100 text-teal-800 border border-teal-300">DISETUJUI</span>',
             'release' => '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-300">RELEASE</span>',
+            'adjust_bahan' => '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">TAMBAH BAHAN</span>',
+            'opname' => '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-300">OPNAME PAKAI</span>',
             'received' => '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-100 text-cyan-800 border border-cyan-300">DITERIMA</span>',
             'completed' => '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-green-100 text-green-800 border border-green-300">SELESAI</span>',
             'paid' => '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">DIBAYAR</span>',
@@ -108,7 +110,7 @@ class OperationalAudit extends Model
                 $to = isset($new[$field]) ? (is_array($new[$field]) ? json_encode($new[$field]) : (string) $new[$field]) : '—';
                 $fieldLabel = ucwords(str_replace('_', ' ', $field));
 
-                $diffLines[] = "<span class=\"font-medium text-gray-700 dark:text-gray-300\">{$fieldLabel}:</span> <span class=\"text-rose-600 dark:text-rose-400 line-through\">" . e($from) . "</span> &rarr; <span class=\"text-gray-900 dark:text-white font-semibold\">" . e($to) . "</span>";
+                $diffLines[] = "<span class=\"font-medium text-gray-700 dark:text-gray-300\">" . e($fieldLabel) . ":</span> <span class=\"text-rose-600 dark:text-rose-400 line-through\">" . e($from) . "</span> &rarr; <span class=\"text-gray-900 dark:text-white font-semibold\">" . e($to) . "</span>";
             }
             if (! empty($diffLines)) {
                 $html[] = '<div class="text-xs text-gray-600 dark:text-gray-400 space-y-0.5 pl-2 border-l-2 border-gray-200 dark:border-gray-700">' . implode('<br>', $diffLines) . '</div>';

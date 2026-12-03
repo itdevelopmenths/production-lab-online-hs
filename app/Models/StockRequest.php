@@ -24,6 +24,7 @@ class StockRequest extends Model
         'gudang_tujuan_id',
         'status',
         'catatan',
+        'evidence_path',
         'alasan_tolak',
         'alasan_batal',
         'disetujui_oleh',

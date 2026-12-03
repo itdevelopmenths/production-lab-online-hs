@@ -5,10 +5,9 @@ namespace App\Services\Stok;
 use App\Models\AlokasiBahan;
 use App\Models\BatchProduksi;
 use App\Models\Bom;
-use App\Models\StockRequest;
+use App\Services\BahanTambahanService;
 use App\Services\StokService;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /**
  * Biaya batch produksi: HPP bahan dibekukan saat Release (alokasi_bahan.hpp_satuan),
@@ -18,7 +17,10 @@ class BatchBiayaService
 {
     private const EPS = 0.00005;
 
-    public function __construct(private readonly StokService $stok) {}
+    public function __construct(
+        private readonly StokService $stok,
+        private readonly BahanTambahanService $bahanTambahan,
+    ) {}
 
     /** Bekukan HPP bahan tiap alokasi aktif (satu panggilan resolveHppMap). */
     public function simpanHppBahanSaatRelease(BatchProduksi $batch): void
@@ -44,7 +46,7 @@ class BatchBiayaService
     public function hitung(BatchProduksi $batch, array $qtyBaikPerOutput): HasilBiayaBatch
     {
         $alokasi = $batch->alokasi()->where('status', '!=', 'dibatalkan')->get();
-        $tambahan = $this->qtyBahanTambahan($batch);
+        $tambahan = $this->bahanTambahan->diterima($batch);
         $outputs = $batch->outputs()->get()->keyBy('id');
 
         // Deskripsi tiap output yang dihitung: key => [produk_id, qty_rencana, qty_baik].
@@ -169,49 +171,5 @@ class BatchBiayaService
 
             return $batches->count();
         });
-    }
-
-    /**
-     * Qty baik bahan tambahan yang sudah diterima (transfer pemenuhan `selesai`) per bahan.
-     * Request bahan tambahan = flag `is_bahan_tambahan` atau tercatat di audit `adjust_bahan` batch (data lama).
-     *
-     * @return array<int,float>
-     */
-    private function qtyBahanTambahan(BatchProduksi $batch): array
-    {
-        $requestIds = StockRequest::query()
-            ->where('referensi_batch_id', $batch->id)
-            ->where('jenis', 'request_bahan')
-            ->where('is_bahan_tambahan', true)
-            ->pluck('id')
-            ->all();
-
-        foreach ($batch->operationalAudits()->where('event', 'adjust_bahan')->get() as $audit) {
-            $id = $audit->metadata['request_id'] ?? null;
-            if (is_string($id) && Str::isUuid($id)) {
-                $requestIds[] = $id;
-            }
-        }
-
-        $requestIds = array_values(array_unique($requestIds));
-        if ($requestIds === []) {
-            return [];
-        }
-
-        $rows = DB::table('transfers as t')
-            ->join('transfer_items as ti', 'ti.transfer_id', '=', 't.id')
-            ->whereIn('t.request_id', $requestIds)
-            ->where('t.jenis', 'pemenuhan_request_bahan')
-            ->where('t.status', 'selesai')
-            ->groupBy('ti.produk_id')
-            ->select('ti.produk_id', DB::raw('SUM(COALESCE(ti.qty_baik, ti.qty_diterima, 0)) as total'))
-            ->get();
-
-        $hasil = [];
-        foreach ($rows as $row) {
-            $hasil[(int) $row->produk_id] = (float) $row->total;
-        }
-
-        return $hasil;
     }
 }

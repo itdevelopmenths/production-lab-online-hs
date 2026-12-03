@@ -133,6 +133,51 @@ class BatchProduksi extends Model
     }
 
     /**
+     * Bahan yang stok fisiknya di Gudang Operasional belum cukup untuk Release batch Rencana.
+     * Kosong bila batch bukan Rencana, gudang belum ditentukan, atau gudang mengizinkan stok minus.
+     *
+     * @return array<int, array{material: string, need: float, have: float, short: float}> keyed by bahan_id
+     */
+    public function kekuranganBahan(): array
+    {
+        if ($this->status !== 'rencana' || ! $this->gudang_operasional_id) {
+            return [];
+        }
+
+        $this->loadMissing(['alokasi.bahan', 'gudangOperasional']);
+        if ($this->gudangOperasional?->allow_negative_stock) {
+            return [];
+        }
+
+        $aktif = $this->alokasi->where('status', 'aktif');
+        $stok = Stok::where('gudang_id', $this->gudang_operasional_id)
+            ->whereIn('produk_id', $aktif->pluck('bahan_id'))
+            ->pluck('qty_saat_ini', 'produk_id');
+
+        $kurang = [];
+        foreach ($aktif as $alok) {
+            $butuh = (float) $alok->qty_dialokasikan;
+            $ada = (float) ($stok[$alok->bahan_id] ?? 0);
+            if ($butuh - $ada > 0.0001) {
+                $kurang[(int) $alok->bahan_id] = [
+                    'material' => $alok->bahan?->nama ?? '-',
+                    'need' => $butuh,
+                    'have' => $ada,
+                    'short' => round($butuh - $ada, 4),
+                ];
+            }
+        }
+
+        return $kurang;
+    }
+
+    /** Resep sudah benar-benar di-issue: batch Release tanpa alokasi yang masih aktif. */
+    public function resepSudahDiissue(): bool
+    {
+        return $this->status === 'release' && ! $this->alokasi()->where('status', 'aktif')->exists();
+    }
+
+    /**
      * Rekap Kebutuhan vs Diminta vs Diterima per bahan baku untuk batch ini (FR-PRD-05, TC-41).
      */
     public function rekapBahan(): array

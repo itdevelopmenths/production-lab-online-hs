@@ -100,6 +100,7 @@ class RequestService
                 'gudang_tujuan_id' => $data['gudang_tujuan_id'],
                 'status' => $data['status'] ?? 'draft',
                 'catatan' => $data['catatan'] ?? null,
+                'evidence_path' => $data['evidence_path'] ?? null,
                 'created_by' => $actor->id,
             ]);
 

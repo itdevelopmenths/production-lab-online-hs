@@ -315,6 +315,11 @@ flowchart LR
    - Saat bahan di Gudang Operasional sudah lengkap dan proses peracikan siap dimulai, klik **"Release & Issue"**.
    - Sistem memotong saldo stok bahan baku di Gudang Operasional secara otomatis dan mencatatnya di Kartu Stok.
    - *Catatan:* Jika ada satu saja bahan yang saldonya kurang di Gudang Operasional, sistem akan menolak memulai produksi.
+   - **Release terkunci** selama ada bahan kurang di Gudang Operasional (kecuali gudang mengizinkan stok minus). Request Bahan terisi otomatis sebesar kekurangannya.
+   - **Bahan tambahan setelah Release** (penguapan, tumpah, susut, rusak): isi pemakaian aktual di opname batch beserta alasan dan keterangan. Kelebihan dari resep otomatis dibuatkan Request Bahan dan diajukan ke Manajer. Tombol **Penyesuaian Bahan** juga tetap bisa dipakai.
+   - **Penyelesaian batch terkunci** sampai bahan tambahan diterima di Gudang Operasional. Request yang ditolak/dibatalkan tidak mengunci, kecuali opname masih mencatat pemakaian di atas resep. Saat batch selesai, bahan tambahan yang diterima dipotong dari stok; bila stoknya sudah berkurang lewat jalur lain, dipotong sebanyak yang ada dan sisanya dicatat di audit.
+   - **Setelah Release**, kartu Progres Pemenuhan dan isian otomatis Request Bahan hanya menghitung bahan tambahan (resep sudah di-issue). Request Bahan dari form untuk batch Release juga dianggap bahan tambahan. Tabel opname pemakaian menampilkan Teoritis, Tambahan, dan Total Bahan.
+   - **Jejak audit** mencatat per bahan: stok sebelum/sesudah saat Release dan Selesai, pemakaian aktual lama/baru, serta alasan, catatan, sumber, dan nomor Request setiap penambahan bahan.
 3. **Selesaikan Batch & Pemeriksaan Hasil (`Status: Selesai`):**
    - Setelah proses pengisian botol dan pengemasan selesai, masukkan hasil akhir untuk setiap produk jadi:
      - **Hasil Baik:** Jumlah parfum lulus QC.

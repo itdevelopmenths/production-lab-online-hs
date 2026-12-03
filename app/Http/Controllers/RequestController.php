@@ -9,6 +9,7 @@ use App\Models\StockRequest;
 use App\Models\User;
 use App\Services\Authorization\InventoryTransferAuthorizationService;
 use App\Services\Authorization\LocationScopeService;
+use App\Services\BahanTambahanService;
 use App\Services\RequestService;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
@@ -231,6 +232,26 @@ class RequestController extends Controller
      */
     private function buildBatchPrefillItems(BatchProduksi $batch): array
     {
+        // Batch Release: resep sudah di-issue, hanya tambahan yang belum diminta yang diisikan.
+        if ($batch->resepSudahDiissue()) {
+            return collect(app(BahanTambahanService::class)->perluDiminta($batch))
+                ->map(fn ($qty, $bahanId) => [
+                    'produk_id' => (int) $bahanId,
+                    'qty_diminta' => $qty,
+                    'keterangan' => 'Tambahan batch ' . $batch->no_batch,
+                ])->values()->all();
+        }
+
+        // Batch Rencana yang stoknya kurang (mis. setelah opname fisik): minta sebesar kekurangannya saja.
+        $kurang = $batch->kekuranganBahan();
+        if ($kurang !== []) {
+            return collect($kurang)->map(fn ($k, $bahanId) => [
+                'produk_id' => (int) $bahanId,
+                'qty_diminta' => $k['short'],
+                'keterangan' => 'Kekurangan batch ' . $batch->no_batch,
+            ])->values()->all();
+        }
+
         $items = [];
         $rekap = $batch->rekapBahan();
 
@@ -325,6 +346,7 @@ class RequestController extends Controller
             ];
 
             $stockRequest = $this->requestService->create($data, $user);
+            $this->tandaiBahanTambahan($stockRequest);
 
             if ($request->input('action') === 'submit') {
                 $this->requestService->submit($stockRequest, $user);
@@ -342,6 +364,22 @@ class RequestController extends Controller
             DB::rollBack();
             return back()->withInput()->with('error', $e->getMessage());
         }
+    }
+
+    /** Request bahan untuk batch yang sudah Release selalu bahan tambahan: ikut mengunci, dipotong, dan diaudit. */
+    private function tandaiBahanTambahan(StockRequest $stockRequest): void
+    {
+        if ($stockRequest->jenis !== 'request_bahan' || ! $stockRequest->referensi_batch_id || $stockRequest->is_bahan_tambahan) {
+            return;
+        }
+
+        $batch = BatchProduksi::find($stockRequest->referensi_batch_id);
+        if (! $batch?->resepSudahDiissue()) {
+            return;
+        }
+
+        $service = app(BahanTambahanService::class);
+        $service->tandaiDanCatat($batch, $stockRequest, $service->alasanTerakhir($batch), (string) $stockRequest->catatan, 'Form Request Bahan');
     }
 
     public function show(StockRequest $stockRequest)
@@ -449,6 +487,7 @@ class RequestController extends Controller
                 'items' => $validated['items'],
             ];
             $stockRequest = $this->requestService->update($stockRequest, $data, $user);
+            $this->tandaiBahanTambahan($stockRequest);
 
             $msg = "Request {$stockRequest->no_request} berhasil diperbarui.";
             if ($wasApproved) {
