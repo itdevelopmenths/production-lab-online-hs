@@ -204,6 +204,7 @@ class PermissionCatalogService
                         'stok.opname' => 'Stock Opname Fisik Aktual',
                         'stok.ledger.view' => 'Lihat Kartu Stok (Audit Trail)',
                         'stok.log.view' => 'Lihat Log Pergerakan Stok',
+                        'stok.hpp_produk_jadi.view' => 'Lihat HPP Produk Jadi (Snapshot Batch & FIFO)',
                     ],
                 ],
                 'analisa' => [

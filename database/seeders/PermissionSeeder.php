@@ -22,6 +22,7 @@ class PermissionSeeder extends Seeder
 
             // Stok & Mutasi
             'stok.view', 'stok.view.all', 'stok.mutasi', 'stok.opname', 'stok.ledger.view',
+            'stok.hpp_produk_jadi.view',
 
             // Purchasing
             'purchasing.view', 'purchasing.price.view', 'purchasing.create', 'purchasing.edit',
