@@ -17,10 +17,12 @@ class AlokasiBahan extends Model
         'bahan_id',
         'qty_dialokasikan',
         'status',
+        'hpp_satuan',
     ];
 
     protected $casts = [
         'qty_dialokasikan' => 'decimal:2',
+        'hpp_satuan' => 'decimal:4',
     ];
 
     public const STATUS = ['aktif', 'dilepas', 'dibatalkan'];

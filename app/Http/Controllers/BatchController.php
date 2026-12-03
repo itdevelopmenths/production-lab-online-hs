@@ -11,6 +11,8 @@ use App\Models\Stok;
 use App\Models\Transfer;
 use App\Services\Authorization\InventoryTransferAuthorizationService;
 use App\Services\RequestService;
+use App\Services\Stok\BatchBiayaService;
+use App\Services\Stok\LapisanKonteks;
 use App\Services\StokService;
 use App\Services\TransferService;
 use App\Support\UiTableHelper;
@@ -24,7 +26,7 @@ use Yajra\DataTables\Facades\DataTables;
 
 class BatchController extends Controller
 {
-    public function __construct(private readonly StokService $stok)
+    public function __construct(private readonly StokService $stok, private readonly BatchBiayaService $biayaBatch)
     {
     }
 
@@ -386,6 +388,8 @@ class BatchController extends Controller
 
         try {
             DB::transaction(function () use ($batch) {
+                $this->biayaBatch->simpanHppBahanSaatRelease($batch);
+
                 $totalAlokasi = 0;
                 foreach ($batch->alokasi()->where('status', 'aktif')->get() as $alok) {
                     $this->stok->keluar($alok->bahan_id, $batch->gudang_operasional_id, (float) $alok->qty_dialokasikan, 'batch_produksi', $batch->id, "Issue {$batch->no_batch}");
@@ -456,49 +460,72 @@ class BatchController extends Controller
 
         DB::transaction(function () use ($batch, $data) {
             $gudang = $batch->gudang_operasional_id ?? $batch->gudang_tujuan_rencana_id;
+            $waktuSelesai = now();
+            $tanggalProduksi = $waktuSelesai->toDateString();
 
             if (!empty($data['outputs'])) {
                 $totalBaik = 0;
                 $totalRusak = 0;
+
+                $outputs = [];
+                $qtyBaikPerOutput = [];
                 foreach ($data['outputs'] as $row) {
                     $output = $batch->outputs()->where('id', $row['id'])->first();
                     if ($output) {
-                        $baik = (float) ($row['qty_baik'] ?? 0);
-                        $rusak = (float) ($row['qty_rusak'] ?? 0);
-                        $output->update([
-                            'qty_baik' => $baik,
-                            'qty_rusak' => $rusak,
-                        ]);
-                        $totalBaik += $baik;
-                        $totalRusak += $rusak;
+                        $outputs[] = [$output, $row];
+                        $qtyBaikPerOutput[$output->id] = (float) ($row['qty_baik'] ?? 0);
+                    }
+                }
+                $biaya = $this->biayaBatch->hitung($batch, $qtyBaikPerOutput);
 
-                        if ($gudang && $baik > 0) {
-                            $this->stok->masuk(
-                                $output->produk_id,
-                                $gudang,
-                                $baik,
-                                'batch_produksi',
-                                $batch->id,
-                                "Hasil {$batch->no_batch} - {$output->produk?->nama}"
-                            );
-                        }
+                foreach ($outputs as [$output, $row]) {
+                    $baik = (float) ($row['qty_baik'] ?? 0);
+                    $rusak = (float) ($row['qty_rusak'] ?? 0);
+                    $hppSnapshot = $biaya->hppSnapshotPerOutput[$output->id] ?? null;
+                    $output->update([
+                        'qty_baik' => $baik,
+                        'qty_rusak' => $rusak,
+                        'hpp_snapshot' => $hppSnapshot,
+                    ]);
+                    $totalBaik += $baik;
+                    $totalRusak += $rusak;
+
+                    if ($gudang && $baik > 0) {
+                        $this->stok->masuk(
+                            $output->produk_id,
+                            $gudang,
+                            $baik,
+                            'batch_produksi',
+                            $batch->id,
+                            "Hasil {$batch->no_batch} - {$output->produk?->nama}",
+                            lapisan: LapisanKonteks::batch($batch->id, (float) $hppSnapshot, $tanggalProduksi)
+                        );
                     }
                 }
                 $batch->update([
                     'qty_baik' => $totalBaik,
                     'qty_rusak' => $totalRusak,
                     'status' => 'selesai',
-                    'waktu_selesai' => now(),
+                    'waktu_selesai' => $waktuSelesai,
+                    'biaya_bahan_resep' => $biaya->biayaBahanResep,
+                    'biaya_bahan_tambahan' => $biaya->biayaBahanTambahan,
+                    'biaya_lengkap' => $biaya->lengkap,
+                    'biaya_estimasi' => $biaya->estimasi || (bool) $batch->biaya_estimasi,
                 ]);
             } else {
                 $qtyBaik = (float) ($data['qty_baik'] ?? 0);
                 $qtyRusak = (float) ($data['qty_rusak'] ?? 0);
+
+                // Jalur lama tanpa rincian output: batch sendiri menjadi satu-satunya output.
+                $biaya = $this->biayaBatch->hitung($batch, [$batch->id => $qtyBaik]);
+                $hppSnapshot = $biaya->hppSnapshotPerOutput[$batch->id] ?? null;
 
                 $firstOutput = $batch->outputs()->first();
                 if ($firstOutput) {
                     $firstOutput->update([
                         'qty_baik' => $qtyBaik,
                         'qty_rusak' => $qtyRusak,
+                        'hpp_snapshot' => $hppSnapshot,
                     ]);
                 }
 
@@ -506,7 +533,11 @@ class BatchController extends Controller
                     'qty_baik' => $qtyBaik,
                     'qty_rusak' => $qtyRusak,
                     'status' => 'selesai',
-                    'waktu_selesai' => now(),
+                    'waktu_selesai' => $waktuSelesai,
+                    'biaya_bahan_resep' => $biaya->biayaBahanResep,
+                    'biaya_bahan_tambahan' => $biaya->biayaBahanTambahan,
+                    'biaya_lengkap' => $biaya->lengkap,
+                    'biaya_estimasi' => $biaya->estimasi || (bool) $batch->biaya_estimasi,
                 ]);
 
                 if ($gudang && $qtyBaik > 0) {
@@ -516,7 +547,8 @@ class BatchController extends Controller
                         $qtyBaik,
                         'batch_produksi',
                         $batch->id,
-                        "Hasil {$batch->no_batch}"
+                        "Hasil {$batch->no_batch}",
+                        lapisan: LapisanKonteks::batch($batch->id, (float) $hppSnapshot, $tanggalProduksi)
                     );
                 }
             }
@@ -709,6 +741,10 @@ class BatchController extends Controller
                 'catatan' => $catatan,
                 'items' => $items,
             ], $user);
+
+            // Penanda bahan tambahan untuk biaya batch; lewat query builder agar tidak menambah audit 'updated'.
+            StockRequest::whereKey($stockRequest->id)->update(['is_bahan_tambahan' => true]);
+            $stockRequest->forceFill(['is_bahan_tambahan' => true])->syncOriginalAttribute('is_bahan_tambahan');
 
             $requestService->submit($stockRequest, $user);
 

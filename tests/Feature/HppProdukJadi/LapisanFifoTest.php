@@ -226,8 +226,6 @@ class LapisanFifoTest extends TestCase
     public function test_konteks_yang_belum_didukung_melempar_dan_membatalkan_mutasi(): void
     {
         $kasus = [
-            fn () => $this->stok->masuk($this->goh->id, $this->ops->id, 5, 'batch_produksi',
-                lapisan: LapisanKonteks::batch('00000000-0000-0000-0000-000000000001', 1000, '2026-01-01')),
             fn () => $this->stok->masuk($this->goh->id, $this->ops->id, 5, 'transfer',
                 lapisan: LapisanKonteks::transferTerima('00000000-0000-0000-0000-000000000002', 5)),
             fn () => $this->stok->masuk($this->goh->id, $this->ops->id, 5, 'transfer',

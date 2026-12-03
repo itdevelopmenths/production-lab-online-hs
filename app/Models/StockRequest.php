@@ -29,10 +29,12 @@ class StockRequest extends Model
         'disetujui_oleh',
         'disetujui_pada',
         'created_by',
+        'is_bahan_tambahan',
     ];
 
     protected $casts = [
         'disetujui_pada' => 'datetime',
+        'is_bahan_tambahan' => 'boolean',
     ];
 
     public const JENIS = ['request_bahan', 'request_produk_jadi'];

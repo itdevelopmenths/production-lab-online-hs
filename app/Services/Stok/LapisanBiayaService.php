@@ -27,7 +27,7 @@ class LapisanBiayaService
      */
     public function catatMasuk(KartuStok $kartu, float $saldoSebelum, ?LapisanKonteks $konteks = null): void
     {
-        if ($konteks !== null) {
+        if ($konteks !== null && $konteks->jenis !== LapisanKonteks::BATCH) {
             throw new LogicException("Konteks lapisan '{$konteks->jenis}' untuk mutasi masuk belum didukung.");
         }
 
@@ -40,15 +40,19 @@ class LapisanBiayaService
             return;
         }
 
-        $hpp = $this->rataTertimbangGudang($produkId, $gudangId)
-            ?? (float) (app(StokService::class)->resolveHppMap([$produkId])[$produkId] ?? 0.0);
+        if ($konteks !== null) {
+            $hpp = (float) $konteks->hppSnapshot;
+        } else {
+            $hpp = $this->rataTertimbangGudang($produkId, $gudangId)
+                ?? (float) (app(StokService::class)->resolveHppMap([$produkId])[$produkId] ?? 0.0);
+        }
 
         StokLapisan::create([
             'produk_id' => $produkId,
             'gudang_id' => $gudangId,
-            'batch_id' => null,
-            'sumber' => 'penyesuaian',
-            'tanggal_produksi' => now()->toDateString(),
+            'batch_id' => $konteks?->batchId,
+            'sumber' => $konteks !== null ? 'batch' : 'penyesuaian',
+            'tanggal_produksi' => $konteks?->tanggalProduksi ?? now()->toDateString(),
             'qty_awal' => $qtyLapisan,
             'qty_sisa' => $qtyLapisan,
             'hpp_satuan' => round($hpp, 4),

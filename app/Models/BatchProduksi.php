@@ -27,6 +27,10 @@ class BatchProduksi extends Model
         'tanggal',
         'waktu_selesai',
         'created_by',
+        'biaya_bahan_resep',
+        'biaya_bahan_tambahan',
+        'biaya_lengkap',
+        'biaya_estimasi',
     ];
 
     protected $casts = [
@@ -35,6 +39,10 @@ class BatchProduksi extends Model
         'qty_rusak' => 'decimal:2',
         'tanggal' => 'date',
         'waktu_selesai' => 'datetime',
+        'biaya_bahan_resep' => 'decimal:4',
+        'biaya_bahan_tambahan' => 'decimal:4',
+        'biaya_lengkap' => 'boolean',
+        'biaya_estimasi' => 'boolean',
     ];
 
     public const STATUS = ['rencana', 'release', 'selesai', 'dibatalkan'];

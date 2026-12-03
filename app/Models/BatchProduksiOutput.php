@@ -20,6 +20,7 @@ class BatchProduksiOutput extends Model
         'qty_rusak',
         'catatan',
         'gudang_tujuan_rencana_id',
+        'hpp_snapshot',
     ];
 
     public function gudangTujuan(): BelongsTo
@@ -31,6 +32,7 @@ class BatchProduksiOutput extends Model
         'qty_rencana' => 'decimal:2',
         'qty_baik' => 'decimal:2',
         'qty_rusak' => 'decimal:2',
+        'hpp_snapshot' => 'decimal:4',
     ];
 
     public function batch(): BelongsTo
