@@ -54,15 +54,17 @@ class TransferService
 
         // 1. Validasi jenis & referensi request
         if ($jenis === 'pemenuhan_request_bahan') {
-            if (! $requestId) {
+            // Request bersifat opsional: tanpa Request, bahan hanya boleh dikirim ke gudang operasional.
+            if ($requestId) {
+                $request = StockRequest::findOrFail($requestId);
+                if ($request->jenis !== 'request_bahan' || $request->status !== 'disetujui') {
+                    throw ValidationException::withMessages([
+                        'request_id' => 'Request yang dipilih harus berupa Request Bahan Baku yang telah disetujui Manager.',
+                    ]);
+                }
+            } elseif (Gudang::find($data['gudang_tujuan_id'] ?? null)?->tipe !== 'operasional') {
                 throw ValidationException::withMessages([
-                    'request_id' => 'Transfer jenis Pemenuhan Request Bahan Baku wajib merujuk ke dokumen Request.',
-                ]);
-            }
-            $request = StockRequest::findOrFail($requestId);
-            if ($request->jenis !== 'request_bahan' || $request->status !== 'disetujui') {
-                throw ValidationException::withMessages([
-                    'request_id' => 'Request yang dipilih harus berupa Request Bahan Baku yang telah disetujui Manager.',
+                    'gudang_tujuan_id' => 'Transfer Bahan Baku tanpa Request hanya dapat ditujukan ke gudang operasional.',
                 ]);
             }
         } elseif ($jenis === 'kirim_produk_jadi') {
@@ -130,7 +132,7 @@ class TransferService
 
                 $transfer->items()->create([
                     'produk_id' => $item['produk_id'],
-                    'request_item_id' => $item['request_item_id'] ?? null,
+                    'request_item_id' => $requestId ? ($item['request_item_id'] ?? null) : null,
                     'qty_dikirim' => $qty,
                     'qty_rusak' => 0,
                 ]);

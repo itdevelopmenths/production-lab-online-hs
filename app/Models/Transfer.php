@@ -46,7 +46,7 @@ class Transfer extends Model
     public const STATUS = ['draft', 'dikirim', 'selesai', 'dibatalkan'];
 
     public const JENIS_LABELS = [
-        'pemenuhan_request_bahan' => 'Pemenuhan Request Bahan Baku',
+        'pemenuhan_request_bahan' => 'Transfer / Pemenuhan Bahan Baku',
         'retur_bahan' => 'Retur Bahan Baku',
         'kirim_produk_jadi' => 'Kirim Produk Jadi',
         'antar_fulfillment' => 'Transfer Antar Fulfillment',

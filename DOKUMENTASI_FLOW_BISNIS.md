@@ -271,7 +271,7 @@ Sistem memisahkan secara tegas antara **Dokumen Permintaan (`Permintaan Barang`)
 
 #### Alur 2: Siklus Pengiriman Fisik (Transfer Barang)
 Terdapat 5 jenis Transfer yang didukung sistem:
-1. **Pemenuhan Request Bahan:** Pengiriman bahan baku dari Gudang Pusat ke Lab (merujuk pada Permintaan Bahan yang sudah Disetujui).
+1. **Transfer / Pemenuhan Bahan Baku:** Pengiriman bahan baku dari Gudang Pusat ke Lab. Referensi Request bersifat **opsional**: dengan Request, harus Permintaan Bahan yang sudah Disetujui; tanpa Request, gudang tujuan wajib bertipe operasional. Biaya bahan tambahan batch (HPP Produk Jadi) hanya menghitung transfer yang merujuk Request.
 2. **Kirim Produk Jadi:** Pengiriman parfum hasil produksi dari Lab ke Fulfillment (merujuk pada Batch Produksi yang sudah Selesai atau Permintaan Produk Jadi yang Disetujui).
 3. **Transfer Antar-Fulfillment:** Distribusi produk jadi antar gudang Fulfillment (misal `FF-PUSAT` $\rightarrow$ `FF-SBY`), dapat dibuat langsung tanpa dokumen Permintaan.
 4. **Retur Bahan Baku:** Pengembalian bahan baku dari Lab ke Gudang Pusat.

@@ -103,6 +103,7 @@
                 jenis: @js(old('jenis', $defaultJenis ?? 'antar_fulfillment')),
                 canTransferBahan: @js($canTransferBahan ?? true),
                 canTransferProdukJadi: @js($canTransferProdukJadi ?? true),
+                operasionalIds: @js($warehouses->where('tipe', 'operasional')->pluck('id')->map(fn ($id) => (string) $id)->values()),
                 nextUid: {{ count($initialItems) + 1 }},
                 items: @js($initialItems),
                 products: @js($products),
@@ -111,7 +112,20 @@
                 submittedAttempt: false,
                 submitting: false,
                 validationMessage: '',
+                butuhTujuanOperasional() {
+                    return this.jenis === 'pemenuhan_request_bahan' && !this.requestId;
+                },
+                sesuaikanTujuan() {
+                    if (!this.butuhTujuanOperasional()) return;
+                    if (this.gudangTujuanId && !this.operasionalIds.includes(String(this.gudangTujuanId))) {
+                        this.gudangTujuanId = '';
+                    }
+                    if (!this.gudangTujuanId && this.operasionalIds.length === 1) {
+                        this.gudangTujuanId = this.operasionalIds[0];
+                    }
+                },
                 init() {
+                    this.$nextTick(() => this.sesuaikanTujuan());
                     this.$watch('gudangAsalId', () => {
                         this.validationMessage = '';
                         this.refreshAllStock();
@@ -149,6 +163,7 @@
                 },
                 onJenisChange() {
                     this.validationMessage = '';
+                    this.sesuaikanTujuan();
                     const allowedTipes = this.getFilterTipe();
                     this.items.forEach(item => {
                         const hasSelectedMismatch = item.selectedItem && item.selectedItem.tipe && Array.isArray(allowedTipes) && !allowedTipes.includes(item.selectedItem.tipe);
@@ -466,12 +481,28 @@
                         <select id="transfer-gudang-tujuan" name="gudang_tujuan_id" x-model="gudangTujuanId" :aria-invalid="isSameWarehouse() ? 'true' : 'false'" class="w-full bg-transparent border-0 p-0 shadow-none outline-none text-[14px] font-medium text-text-active cursor-pointer" required>
                             <option value="" class="bg-white dark:bg-gray-900 text-[#101828] dark:text-white">-- Pilih Gudang Tujuan --</option>
                             @foreach($warehouses as $w)
-                                <option value="{{ $w->id }}" class="bg-white dark:bg-gray-900 text-[#101828] dark:text-white">{{ $w->nama }} ({{ $w->kode }})</option>
+                                <option value="{{ $w->id }}" @if($w->tipe !== 'operasional') :disabled="butuhTujuanOperasional()" @endif class="bg-white dark:bg-gray-900 text-[#101828] dark:text-white">{{ $w->nama }} ({{ $w->kode }})</option>
                             @endforeach
                         </select>
                     </x-form-field>
                 </x-form-section>
                 <p x-show="isSameWarehouse()" x-cloak class="text-[11px] font-medium text-red-600 dark:text-red-400 px-1">Gudang tujuan tidak boleh sama dengan gudang asal.</p>
+
+                @if($canTransferBahan)
+                <div x-show="jenis === 'pemenuhan_request_bahan'" x-cloak>
+                    <x-form-section card title="Referensi Request" :cols="1">
+                        <x-form-field label="Referensi Request (Opsional)" name="request_id">
+                            <select id="transfer-referensi-request" class="w-full bg-transparent border-0 p-0 shadow-none outline-none text-[14px] font-medium text-text-active cursor-pointer"
+                                onchange="window.location = @js(route('transfers.create', [], false)) + (this.value ? '?request_id=' + encodeURIComponent(this.value) : '?jenis=pemenuhan_request_bahan')">
+                                <option value="" class="bg-white dark:bg-gray-900 text-[#101828] dark:text-white">Tanpa Request (kirim langsung ke gudang operasional)</option>
+                                @foreach($requestOptions as $opt)
+                                    <option value="{{ $opt->id }}" @selected($stockRequest?->id === $opt->id) class="bg-white dark:bg-gray-900 text-[#101828] dark:text-white">{{ $opt->no_request }} - {{ $opt->gudangPemohon?->nama }}</option>
+                                @endforeach
+                            </select>
+                        </x-form-field>
+                    </x-form-section>
+                </div>
+                @endif
 
                 <x-form-section card title="Catatan Pengiriman" :cols="1">
                     <x-form-field label="Catatan" name="catatan" align="top">

@@ -270,7 +270,18 @@ class TransferController extends Controller
             }
         }
 
+        // Referensi Request opsional untuk Transfer Bahan Baku: hanya Request disetujui dari gudang asal milik user.
+        $requestOptions = $canTransferBahan
+            ? StockRequest::with(['gudangPemohon:id,nama'])
+                ->where('jenis', 'request_bahan')
+                ->where('status', 'disetujui')
+                ->when($originIds !== null, fn ($q) => $q->whereIn('gudang_tujuan_id', $originIds))
+                ->latest()
+                ->get()
+            : collect();
+
         return view('transfers.create', compact(
+            'requestOptions',
             'stockRequest',
             'batch',
             'referensiBatchId',
