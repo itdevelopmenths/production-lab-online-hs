@@ -152,6 +152,39 @@ class AuditPermissionVisibilityTest extends TestCase
             ->assertSeeText('Jejak Riwayat Audit Transfer');
     }
 
+    public function test_audit_card_is_a_closed_dropdown_and_header_toggle_is_gone(): void
+    {
+        $po = $this->poWithEditLog();
+
+        $halaman = [
+            route('requests.show', $this->stockRequest),
+            route('transfers.show', $this->transfer),
+            route('purchasing.show', $po),
+        ];
+
+        foreach ($halaman as $url) {
+            $this->actingAs($this->manager)->get($url)
+                ->assertOk()
+                ->assertDontSee('auditLog', false)
+                ->assertDontSeeText('Sembunyikan Audit')
+                ->assertDontSeeText('Tampilkan Audit')
+                ->assertSee('x-data="{ open: false }"', false)
+                ->assertSee('aria-expanded="false"', false)
+                ->assertSee('aria-controls="audit-panel-', false)
+                ->assertSeeText('Lihat Riwayat');
+        }
+    }
+
+    public function test_po_direct_edit_log_and_document_audit_each_have_own_dropdown(): void
+    {
+        $html = $this->actingAs($this->manager)
+            ->get(route('purchasing.show', $this->poWithEditLog()))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertSame(2, substr_count($html, 'aria-controls="audit-panel-'));
+    }
+
     public function test_laporan_menu_hidden_for_legacy_reports_view_only(): void
     {
         $user = $this->userWithPermissions(['request.view', 'reports.view']);

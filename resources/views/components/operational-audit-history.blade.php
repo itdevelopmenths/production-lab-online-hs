@@ -9,8 +9,7 @@
     $audits = $auditable->operationalAudits()->with('user')->get();
 @endphp
 
-<div x-data x-show="$store.auditLog.visible">
-<x-card class="tbl-modern" :title="$title" subtitle="Catatan kronologis perubahan status, persetujuan, dan mutasi dokumen" :noPadding="true">
+<x-audit-dropdown-card :title="$title" subtitle="Catatan kronologis perubahan status, persetujuan, dan mutasi dokumen" :count="$audits->count()">
     <x-slot:icon>
         <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
     </x-slot:icon>
@@ -58,6 +57,5 @@
             </table>
         </div>
     @endif
-</x-card>
-</div>
+</x-audit-dropdown-card>
 @endif

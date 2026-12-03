@@ -44,9 +44,6 @@
             :breadcrumbs="['Transfer' => route('transfers.index'), $transfer->no_transfer => null]"
             :backUrl="route('transfers.index')"
         >
-            <x-slot:actions>
-                <x-audit-toggle :abilities="['rt.audit', 'audit.view']" />
-            </x-slot:actions>
         </x-page-header>
 
         @php
