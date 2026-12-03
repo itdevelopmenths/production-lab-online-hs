@@ -80,6 +80,22 @@ docker compose ps
 docker compose logs -f app
 ```
 
+### HPP Produk Jadi (lapisan FIFO)
+
+Setelah deploy, cocokkan saldo stok produk jadi dengan lapisan (hanya melaporkan):
+```bash
+docker compose exec app php artisan stok:rekonsiliasi-lapisan
+```
+
+Bila pernah rollback ke image lama lalu deploy ulang, lapisan **tidak**
+disinkronkan otomatis. Tambal dulu, lalu jalankan rekonsiliasi lagi:
+```bash
+docker compose exec app php artisan tinker --execute="echo app(App\\Services\\Stok\\SaldoAwalLapisanService::class)->jalankan();"
+docker compose exec app php artisan stok:rekonsiliasi-lapisan
+```
+Perintah tambal hanya mengisi selisih positif (stok lebih besar dari lapisan);
+selisih negatif harus diperiksa manual.
+
 ---
 
 ## Catatan
