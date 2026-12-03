@@ -10,6 +10,7 @@ use App\Services\StokService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 class SaldoAwalLapisanTest extends TestCase
@@ -114,5 +115,86 @@ class SaldoAwalLapisanTest extends TestCase
     public function test_aman_tanpa_stok(): void
     {
         $this->assertSame(0, app(SaldoAwalLapisanService::class)->jalankan());
+    }
+
+    public function test_layer_hpp_nol_dicatat_di_log(): void
+    {
+        $tanpaHpp = Produk::create([
+            'sku' => 'TST-NOL-1',
+            'nama' => 'Produk Tanpa HPP',
+            'tipe' => 'produk_jadi',
+            'satuan' => 'pcs',
+            'harga_hpp' => 0,
+        ]);
+        $this->assertEquals(0, app(StokService::class)->resolveHppMap([$tanpaHpp->id])[$tanpaHpp->id]);
+        $this->isiStok($tanpaHpp->id, $this->ops->id, 12);
+
+        Log::spy();
+
+        $this->assertSame(1, app(SaldoAwalLapisanService::class)->jalankan());
+
+        $l = StokLapisan::where('produk_id', $tanpaHpp->id)->sole();
+        $this->assertSame('saldo_awal', $l->sumber);
+        $this->assertEquals(12, $l->qty_sisa);
+        $this->assertEquals(0, $l->hpp_satuan);
+
+        Log::shouldHaveReceived('warning')->once()->withArgs(
+            fn ($pesan) => str_contains($pesan, "produk_id={$tanpaHpp->id}")
+                && str_contains($pesan, "gudang_id={$this->ops->id}")
+                && str_contains($pesan, 'qty=12')
+        );
+    }
+
+    public function test_hpp_valid_tidak_memicu_log_warning(): void
+    {
+        $this->isiStok($this->goh->id, $this->ops->id, 5);
+        Log::spy();
+
+        app(SaldoAwalLapisanService::class)->jalankan();
+
+        Log::shouldNotHaveReceived('warning');
+    }
+
+    public function test_lapisan_lebih_besar_dari_stok_tidak_dibuat_dan_tidak_dihapus(): void
+    {
+        $this->isiStok($this->goh->id, $this->ops->id, 5);
+        $lapisan = StokLapisan::create([
+            'produk_id' => $this->goh->id,
+            'gudang_id' => $this->ops->id,
+            'sumber' => 'batch',
+            'tanggal_produksi' => now()->subDay()->toDateString(),
+            'qty_awal' => 8,
+            'qty_sisa' => 8,
+            'hpp_satuan' => 1000,
+        ]);
+
+        $this->assertSame(0, app(SaldoAwalLapisanService::class)->jalankan());
+
+        $this->assertSame(1, StokLapisan::count());
+        $lapisan->refresh();
+        $this->assertEquals(8, $lapisan->qty_sisa);
+        $this->assertEquals(8, $lapisan->qty_awal);
+    }
+
+    public function test_gudang_campuran_hanya_gudang_kurang_yang_dapat_lapisan(): void
+    {
+        $this->isiStok($this->goh->id, $this->ops->id, 7);
+        $this->isiStok($this->goh->id, $this->lain->id, 9);
+        StokLapisan::create([
+            'produk_id' => $this->goh->id,
+            'gudang_id' => $this->ops->id,
+            'sumber' => 'batch',
+            'tanggal_produksi' => now()->subDay()->toDateString(),
+            'qty_awal' => 7,
+            'qty_sisa' => 7,
+            'hpp_satuan' => 1000,
+        ]);
+
+        $this->assertSame(1, app(SaldoAwalLapisanService::class)->jalankan());
+
+        $this->assertSame(0, StokLapisan::where('gudang_id', $this->ops->id)->where('sumber', 'saldo_awal')->count());
+        $baru = StokLapisan::where('gudang_id', $this->lain->id)->sole();
+        $this->assertSame('saldo_awal', $baru->sumber);
+        $this->assertEquals(9, $baru->qty_sisa);
     }
 }

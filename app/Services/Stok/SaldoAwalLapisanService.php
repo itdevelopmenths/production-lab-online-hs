@@ -5,6 +5,7 @@ namespace App\Services\Stok;
 use App\Models\StokLapisan;
 use App\Services\StokService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Backfill data: tambal selisih antara stok produk jadi dan total sisa lapisan FIFO
@@ -57,7 +58,13 @@ class SaldoAwalLapisanService
             $hppMap = $this->stok->resolveHppMap(array_values(array_unique(array_column($tambal, 0))));
             $hariIni = now()->toDateString();
 
+            $hppNol = [];
             foreach ($tambal as [$produkId, $gudangId, $selisih]) {
+                $hpp = round((float) ($hppMap[$produkId] ?? 0), 4);
+                if ($hpp <= 0) {
+                    $hppNol[] = "produk_id={$produkId} gudang_id={$gudangId} qty={$selisih}";
+                }
+
                 StokLapisan::create([
                     'produk_id' => $produkId,
                     'gudang_id' => $gudangId,
@@ -66,8 +73,15 @@ class SaldoAwalLapisanService
                     'tanggal_produksi' => $hariIni,
                     'qty_awal' => $selisih,
                     'qty_sisa' => $selisih,
-                    'hpp_satuan' => round((float) ($hppMap[$produkId] ?? 0), 4),
+                    'hpp_satuan' => $hpp,
                 ]);
+            }
+
+            // Lapisan tetap dibuat (Σ lapisan harus sama dengan stok); HPP nol perlu dikoreksi manual.
+            if ($hppNol !== []) {
+                Log::warning(
+                    'Saldo awal lapisan: '.count($hppNol).' lapisan dibuat dengan HPP 0 karena HPP produk tidak dapat ditentukan. Periksa dan koreksi: '.implode('; ', $hppNol)
+                );
             }
 
             return count($tambal);
