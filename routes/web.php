@@ -7,6 +7,7 @@ use App\Http\Controllers\BomController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DivisiController;
 use App\Http\Controllers\GudangController;
+use App\Http\Controllers\HppProdukJadiController;
 use App\Http\Controllers\AnalisaController;
 use App\Http\Controllers\KategoriController;
 use App\Http\Controllers\KlasifikasiAbcController;
@@ -126,6 +127,14 @@ Route::middleware('auth')->group(function () {
     Route::middleware('can:stok.log.view')->prefix('stok')->name('stok.')->group(function () {
         Route::get('log-pergerakan', [StokController::class, 'pergerakanLog'])->name('log-pergerakan');
         Route::get('log-pergerakan/data', [StokController::class, 'pergerakanLogData'])->name('log-pergerakan.data');
+    });
+
+    Route::middleware('can:stok.hpp_produk_jadi.view')->prefix('stok/hpp-produk-jadi')->name('stok.hpp-produk-jadi.')->group(function () {
+        Route::get('/', [HppProdukJadiController::class, 'index'])->name('index');
+        Route::get('data', [HppProdukJadiController::class, 'data'])->name('data');
+        Route::get('{produk}', [HppProdukJadiController::class, 'show'])->name('show');
+        Route::get('{produk}/masuk', [HppProdukJadiController::class, 'masukData'])->name('masuk-data');
+        Route::get('{produk}/keluar', [HppProdukJadiController::class, 'keluarData'])->name('keluar-data');
     });
 
     Route::middleware('can:stok.view')->prefix('stok')->name('stok.')->group(function () {

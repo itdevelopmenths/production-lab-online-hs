@@ -292,11 +292,11 @@
                             Inventori & Sistem
                         </p>
 
-                        @canany(['stok.view', 'stok.log.view'])
+                        @canany(['stok.view', 'stok.log.view', 'stok.hpp_produk_jadi.view'])
                         <x-nav-group
                             title="Stok & Mutasi"
                             :active="request()->routeIs('stok.*')"
-                            keywords="stok mutasi opname ledger log pergerakan riwayat kartu stok">
+                            keywords="stok mutasi opname ledger log pergerakan riwayat kartu stok hpp produk jadi fifo">
                             <x-slot:icon>
                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
                             </x-slot:icon>
@@ -311,6 +311,13 @@
                             <div x-show="!menuQuery || 'log pergerakan riwayat kartu stok'.includes(menuQuery.toLowerCase())">
                                 <x-nav-item href="{{ route('stok.log-pergerakan') }}" :active="request()->routeIs('stok.log-pergerakan*')" :isChild="true">
                                     Log Pergerakan
+                                </x-nav-item>
+                            </div>
+                            @endcan
+                            @can('stok.hpp_produk_jadi.view')
+                            <div x-show="!menuQuery || 'hpp produk jadi fifo lapisan biaya'.includes(menuQuery.toLowerCase())">
+                                <x-nav-item href="{{ route('stok.hpp-produk-jadi.index') }}" :active="request()->routeIs('stok.hpp-produk-jadi.*')" :isChild="true">
+                                    HPP Produk Jadi
                                 </x-nav-item>
                             </div>
                             @endcan
