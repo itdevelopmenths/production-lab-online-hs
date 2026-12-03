@@ -28,6 +28,7 @@
    - [5.6 Rumus Durasi 8-Tahap Purchasing & Rekam Jejak Lead Time Supplier](#56-rumus-durasi-8-tahap-purchasing--rekam-jejak-lead-time-supplier)
    - [5.7 Rumus Batch Produksi (Perhitungan Resep BOM, Kesiapan Bahan, Yield, Defect & Opname)](#57-rumus-batch-produksi-perhitungan-resep-bom-kesiapan-bahan-yield-defect--opname)
    - [5.8 Rumus Validasi QC Transfer & Tingkat Kerusakan (Defect Rate) Gabungan](#58-rumus-validasi-qc-transfer--tingkat-kerusakan-defect-rate-gabungan)
+   - [5.9 HPP Produk Jadi: Snapshot per Batch & Lapisan FIFO](#59-hpp-produk-jadi-snapshot-per-batch--lapisan-fifo)
 6. [Aturan Keamanan, Anti-Selisih & Pengendalian Operasional](#6-aturan-keamanan-anti-selisih--pengendalian-operasional)
 7. [Matriks Hak Akses & Kewenangan per Peran](#7-matriks-hak-akses--kewenangan-per-peran)
 
@@ -339,6 +340,8 @@ Menu **Stok & Mutasi** adalah pusat pemantauan fisik dan nilai persediaan di sel
 3. **Mutasi Manual & Opname Fisik:**
    - **Mutasi Manual:** Mencatat penyesuaian masuk/keluar langsung dengan alasan wajib.
    - **Opname Fisik:** Pengguna cukup memasukkan **Jumlah Fisik Aktual** hasil perhitungan di rak. Sistem otomatis menghitung selisihnya ($\Delta = \text{Jumlah Fisik Baru} - \text{Saldo Sistem Saat Ini}$) dan mencatat penyesuaian `MASUK` (jika $\Delta > 0$) atau `KELUAR` (jika $\Delta < 0$) di Kartu Stok.
+4. **HPP Produk Jadi (Menu Terpisah):**
+   - Menu **HPP Produk Jadi** (grup Stok) menampilkan biaya produksi per batch dan sisa stok per lapisan FIFO. Kolom HPP dan Nilai Stok di layar Stok & Mutasi **tidak berubah** (tetap HPP BOM saat ini). Rumus dan aturannya ada di [5.9](#59-hpp-produk-jadi-snapshot-per-batch--lapisan-fifo).
 
 ---
 
@@ -619,6 +622,40 @@ Saat membuat atau merevisi PO, sistem menghitung biaya bersih dan HPP per barang
 2. **Rumus Tingkat Kerusakan (Defect Rate) Gabungan:**
    Sistem menggabungkan 3 sumber kerusakan fisik (barang rusak saat Transfer antar-gudang, barang kurang/rusak saat bongkar muat PO, dan barang gagal saat Batch Produksi):
    $$\text{Defect Rate Gabungan (\%)} = \text{pembulatan 2 desimal}\left(\frac{\sum \text{Jumlah Rusak}}{\sum \text{Jumlah Total Diperiksa}} \times 100\%\right)$$
+
+---
+
+### 5.9 HPP Produk Jadi: Snapshot per Batch & Lapisan FIFO
+
+Berlaku hanya untuk barang bertipe **Produk Jadi**. Bahan baku dan kemasan tidak memakai FIFO. Angka ini hanya untuk dilihat di menu **HPP Produk Jadi** sebagai acuan harga jual; penjualan dan penetapan harga ada di sistem lain.
+
+1. **Pembekuan HPP Bahan Saat Release:** Saat batch di-*Release*, HPP tiap bahan alokasi dari `resolveHppMap` disimpan ke `alokasi_bahan.hpp_satuan`. Nilai ini tidak ikut berubah bila harga bahan naik kemudian.
+2. **Biaya Batch Saat Selesai:**
+   $$\text{Biaya Bahan Resep} = \sum_{m} \text{Qty Dialokasikan}_m \times \text{HPP Satuan Snapshot}_m$$
+   $$\text{Biaya Bahan Tambahan} = \sum_{m} \text{Qty Diterima}_m \times \text{HPP Terkini}_m$$
+   - **Bahan tambahan** = Request Bahan hasil **Penyesuaian Bahan** (`adjustBahan`, ditandai `requests.is_bahan_tambahan`; data lama dikenali dari audit `adjust_bahan`) yang transfer pemenuhannya (`pemenuhan_request_bahan`) berstatus **Selesai**. Qty = `qty_baik` yang diterima, dinilai dengan HPP terkini saat batch Selesai. Seluruhnya dianggap terpakai oleh batch tersebut. Request Bahan biasa tidak dihitung dua kali.
+   - Alokasi berstatus `dibatalkan` tidak dihitung. Bila `hpp_satuan` alokasi masih kosong (data lama), dipakai HPP terkini dan batch ditandai **estimasi**; penyelesaian batch tidak gagal karenanya.
+3. **HPP Snapshot per Output:** $\text{Biaya Total} = \text{Biaya Bahan Resep} + \text{Biaya Bahan Tambahan}$, dibagi antar output dengan bobot:
+   $$\text{Bobot}_p = \text{Qty Rencana}_p \times \sum_{m \in \text{BOM}_p} \big(\text{Qty per Unit}_{p,m} \times \text{HPP}_m\big)$$
+   $$\text{HPP Snapshot}_p = \dfrac{\text{Biaya Total} \times \text{Bobot}_p / \sum \text{Bobot}}{\text{Qty Baik}_p}$$
+   - HPP bahan pada bobot memakai HPP snapshot alokasi (bila ada), selain itu HPP terkini. Bila seluruh bobot 0, bobot jatuh ke qty rencana.
+   - Output dengan **Qty Baik = 0 tidak mendapat lapisan** dan tidak ikut pembagi; biayanya tertanggung output lain. Biaya barang rusak otomatis ditanggung unit baik.
+   - HPP snapshot disimpan 4 desimal dan **tidak diubah** setelah batch Selesai. Pembulatan 2 desimal hanya pada nilai rupiah akhir.
+4. **Lapisan FIFO per Gudang:** Setiap penambahan stok produk jadi membentuk satu **lapisan** (`stok_lapisan`: batch asal, tanggal produksi, qty awal, qty sisa, HPP satuan). Perubahan lapisan hanya terjadi bersama mutasi stok (`StokService`) dalam transaksi yang sama.
+   - **Urutan FIFO:** `tanggal_produksi` terlama dulu, lalu `id` terkecil. Konsumsi hanya dari lapisan di gudang yang bersangkutan.
+   - **Hasil batch Selesai:** lapisan baru di gudang operasional tujuan, tanggal produksi = tanggal batch Selesai, HPP = HPP snapshot output.
+   - **Keluar (mutasi manual, opname selisih negatif, Transfer kirim):** mengonsumsi lapisan tertua dan mencatat pemakaian (`stok_lapisan_pemakaian`: qty dan HPP lapisan yang terpakai) sebagai riwayat keluar. Barang In Transit tidak berada di lapisan gudang mana pun.
+   - **Transfer terima:** membuat lapisan baru di gudang tujuan dari pemakaian item transfer itu, **membawa batch, HPP, dan tanggal produksi asli**. Qty diskalakan $\text{Qty Baik} \div \text{Qty Dikirim}$ per lapisan sumber, sehingga biaya unit rusak hilang bersama unitnya.
+   - **Transfer dibatalkan saat In Transit:** qty pemakaian dikembalikan ke lapisan asal di gudang asal (pemakaian ditandai `dipulihkan_pada`, tidak muncul lagi di riwayat keluar).
+   - **Masuk manual / opname surplus:** lapisan `penyesuaian` dengan HPP = rata-rata tertimbang sisa lapisan gudang itu; bila gudang kosong, HPP BOM saat ini.
+   - **Saldo awal:** stok produk jadi yang sudah ada saat fitur dirilis (dan transfer In Transit lama yang tidak punya pemakaian lapisan, saat diterima atau dibatalkan) menjadi lapisan `saldo_awal` bertanggal hari itu dengan HPP BOM saat itu. Bila HPP tidak dapat ditentukan, lapisan tetap dibuat dengan HPP 0 dan dicatat di log untuk dikoreksi manual.
+   - **Gudang yang boleh negatif / defisit:** sisa lapisan tidak pernah negatif. Qty keluar yang melebihi total lapisan dicatat sebagai pemakaian tanpa lapisan. Saat stok kembali masuk, qty lebih dulu menutup defisit dan hanya kelebihannya menjadi lapisan. Jadi untuk saldo $\ge 0$ berlaku $\sum \text{Qty Sisa} = \text{Saldo Stok}$, dan untuk saldo negatif $\sum \text{Qty Sisa} = 0$.
+5. **HPP Acuan:**
+   $$\text{HPP Acuan} = \dfrac{\sum (\text{Qty Sisa} \times \text{HPP Satuan})}{\sum \text{Qty Sisa}}$$
+   Rata-rata tertimbang seluruh sisa lapisan satu produk di semua gudang yang **boleh diakses pengguna** (scope gudang sama dengan Stok). Tampil 2 desimal, dihitung dari 4 desimal; kosong bila tidak ada sisa stok.
+6. **Penanda Kualitas Biaya:** Batch bertanda **estimasi** (`biaya_estimasi`) bila HPP bahan bukan HPP saat Release sebenarnya (batch Release lama saat fitur dirilis, atau `hpp_satuan` alokasi kosong). Batch bertanda **biaya tidak lengkap** (`biaya_lengkap = false`) bila ada bahan ber-qty > 0 dengan HPP 0. Kedua penanda tampil di detail produk, dan kolom Peringatan pada daftar menghitung batch bermasalah yang masih punya sisa stok. Angka HPP Acuan dapat berubah setelah biaya dilengkapi.
+7. **Hak Akses:** Menu dan datanya memerlukan permission `stok.hpp_produk_jadi.view`. Default hanya **Manager** (bypass); role lain diberi lewat matriks peran. Data dibatasi gudang yang boleh diakses pengguna.
+8. **Rekonsiliasi:** Perintah `php artisan stok:rekonsiliasi-lapisan` membandingkan, per (produk jadi, gudang), saldo `stok` (saldo negatif dihitung 0) dengan $\sum \text{Qty Sisa}$ lapisan. Sifatnya **hanya melaporkan** (tidak memperbaiki apa pun), toleransi selisih **0,01**, dan menampilkan jumlah pemakaian tanpa lapisan yang belum terpulihkan. **Exit code 0** bila semua cocok, **1** bila ada selisih. Jalankan setelah deploy dan secara berkala.
 
 ---
 
