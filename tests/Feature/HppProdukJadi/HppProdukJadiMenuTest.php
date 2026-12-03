@@ -7,6 +7,9 @@ use App\Models\Produk;
 use App\Models\StokLapisan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 class HppProdukJadiMenuTest extends TestCase
@@ -24,7 +27,7 @@ class HppProdukJadiMenuTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
         $this->seed();
 
         $this->goh = Produk::where('sku', 'GOH-P50')->firstOrFail();
@@ -125,10 +128,10 @@ class HppProdukJadiMenuTest extends TestCase
     {
         $managerId = $this->user('manager')->id;
         $mk = function (array $biaya) use ($managerId): object {
-            $id = (string) \Illuminate\Support\Str::uuid();
-            \Illuminate\Support\Facades\DB::table('batch_produksi')->insert(array_merge([
+            $id = (string) Str::uuid();
+            DB::table('batch_produksi')->insert(array_merge([
                 'id' => $id,
-                'no_batch' => 'B-'.\Illuminate\Support\Str::random(8),
+                'no_batch' => 'B-'.Str::random(8),
                 'produk_id' => $this->goh->id,
                 'qty_rencana' => 10,
                 'status' => 'selesai',
