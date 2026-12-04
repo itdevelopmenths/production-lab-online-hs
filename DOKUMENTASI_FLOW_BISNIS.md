@@ -633,6 +633,9 @@ Saat membuat atau merevisi PO, sistem menghitung biaya bersih dan HPP per barang
 
 ---
 
+### Sumber Data Menu Barang Rusak
+Menu **Barang Rusak** mengakumulasi per barang per gudang: Qty Rusak QC penerimaan Transfer (gudang tujuan), selisih kurang penerimaan PO (gudang tujuan PO), dan **penguapan bahan** dari Penyesuaian Bahan batch beralasan *Penguapan* (gudang operasional batch, tanggal penyesuaian, qty = tambahan bahan yang diisi, pembagi Loss Rate = qty bahan di-issue ke batch). Penyesuaian dengan Request ditolak/dibatalkan tidak dihitung. Pada batch Release, kelebihan pemakaian opname beralasan *Penguapan* otomatis menjadi Request Bahan dan masuk lewat jalur itu. **Opname Batch** beralasan *Penguapan* yang tidak punya Request (batch Selesai, atau Request-nya ditolak/dibatalkan) masuk sebagai baris opname: qty = pemakaian aktual − teoritis − seluruh bahan tambahan yang sudah diminta batch itu (hanya bila > 0), tanggal = pertama kali angka tersebut disimpan. Alasan lain (tumpah, susut, rusak, lainnya) tidak masuk. Menu ini hanya laporan dan tidak mengubah stok.
+
 ### 5.9 HPP Produk Jadi: Snapshot per Batch & Lapisan FIFO
 
 Berlaku hanya untuk barang bertipe **Produk Jadi**. Bahan baku dan kemasan tidak memakai FIFO. Angka ini hanya untuk dilihat di menu **HPP Produk Jadi** sebagai acuan harga jual; penjualan dan penetapan harga ada di sistem lain.
@@ -723,7 +726,7 @@ Untuk menjaga ketertiban stok dan keuangan, sistem menerapkan 7 aturan pengendal
 | Varian | `varian.view/create/edit/delete` | `produk.*` |
 | Klasifikasi ABC | `klasifikasi_abc.view/manage` | `analisa.view/manage` |
 | Log Pergerakan Stok | `stok.log.view` | `stok.view` |
-| Barang Rusak | `defect.view` (link ke transfer butuh `transfer.view`) | — |
+| Barang Rusak | `defect.view` (link ke transfer butuh `transfer.view`, ke batch butuh `batch.view`) | — |
 
 Izin lama (`produk.*`, dsb.) tetap berlaku sebagai akses global ke semua menu turunannya, sehingga role kustom yang sudah ada tidak kehilangan akses.
 

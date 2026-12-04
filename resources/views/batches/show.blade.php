@@ -741,7 +741,6 @@
                         {{ $errors->first('alasan') ?: $errors->first('items') ?: collect($errors->get('items.*'))->flatten()->first() }}
                     </div>
                     @endif
-                    @if($batch->status === 'release')
                     <div class="mb-3 flex flex-col sm:flex-row sm:items-center gap-2">
                         <label for="opname-alasan" class="text-xs font-medium text-text-active">Alasan bila pemakaian melebihi resep</label>
                         <select id="opname-alasan" name="alasan" class="h-8 border border-[#e8e8e8] dark:border-border bg-white dark:bg-gray-900 px-2.5 text-xs text-text-active rounded-[6px] focus:outline-none focus:border-[#111111] dark:focus:border-white">
@@ -751,7 +750,10 @@
                             @endforeach
                         </select>
                     </div>
-                    <p class="mb-3 text-[11px] text-text-muted">Kelebihan pemakaian otomatis dibuatkan Request Bahan. Alasan dan keterangan wajib diisi, dan batch baru bisa diselesaikan setelah bahan diterima.</p>
+                    @if($batch->status === 'release')
+                    <p class="mb-3 text-[11px] text-text-muted">Kelebihan pemakaian otomatis dibuatkan Request Bahan. Alasan dan keterangan wajib diisi, dan batch baru bisa diselesaikan setelah bahan diterima. Alasan Penguapan tercatat di menu Barang Rusak.</p>
+                    @else
+                    <p class="mb-3 text-[11px] text-text-muted">Pilih alasan Penguapan bila pemakaian aktual melebihi resep karena menguap; selisihnya tercatat di menu Barang Rusak.</p>
                     @endif
                     <table class="w-full text-left text-xs mb-3">
                         <thead class="bg-[#f8fafb] dark:bg-gray-800/95 border-y border-[#e8e8e8] dark:border-border text-text-muted font-normal">
@@ -796,6 +798,9 @@
                                     @endif
                                 </td>
                                 <td class="py-2.5 px-3">
+                                    @if($op?->alasan)
+                                        <p class="mb-1 text-[10px] text-text-muted">Alasan tercatat: {{ \App\Services\BahanTambahanService::ALASAN[$op->alasan] ?? $op->alasan }}</p>
+                                    @endif
                                     <input type="text" name="items[{{ $index }}][keterangan]" value="{{ old("items.{$index}.keterangan", $op?->keterangan) }}" placeholder="Catatan opname" class="w-full border border-[#e8e8e8] dark:border-border bg-white dark:bg-gray-900 text-[#101828] dark:text-white text-xs py-1.5 px-2 focus:border-[#111111] dark:focus:border-white outline-none rounded-[6px]">
                                 </td>
                             </tr>
@@ -818,6 +823,7 @@
                                 <th class="py-2.5 px-3 text-right font-normal">Tambahan</th>
                                 <th class="py-2.5 px-3 text-right font-normal">Total Bahan</th>
                                 <th class="py-2.5 px-3 text-right font-normal">Aktual</th>
+                                <th class="py-2.5 px-3 font-normal">Alasan Selisih</th>
                                 <th class="py-2.5 px-3 font-normal">Keterangan</th>
                             </tr>
                         </thead>
@@ -829,10 +835,11 @@
                                 <td class="py-2.5 px-3 text-right tabular-nums text-text-muted">{{ ($tambahanDiterima[$op->bahan_id] ?? 0) > 0 ? '+' . \App\Helpers\NumberHelper::formatQty($tambahanDiterima[$op->bahan_id]) : '-' }}</td>
                                 <td class="py-2.5 px-3 text-right tabular-nums font-medium text-[#101828] dark:text-white">{{ \App\Helpers\NumberHelper::formatQty((float) $op->pemakaian_teoritis + ($tambahanDiterima[$op->bahan_id] ?? 0)) }}</td>
                                 <td class="py-2.5 px-3 text-right tabular-nums font-medium text-[#101828] dark:text-white">{{ rtrim(rtrim(number_format($op->pemakaian_aktual, 2, ',', '.'), '0'), ',') }}</td>
+                                <td class="py-2.5 px-3 text-text-muted">{{ \App\Services\BahanTambahanService::ALASAN[$op->alasan] ?? '-' }}</td>
                                 <td class="py-2.5 px-3 text-text-muted">{{ $op->keterangan ?? '-' }}</td>
                             </tr>
                             @empty
-                            <tr><td colspan="6" class="py-3 text-center text-text-muted">Belum ada data opname tercatat.</td></tr>
+                            <tr><td colspan="7" class="py-3 text-center text-text-muted">Belum ada data opname tercatat.</td></tr>
                             @endforelse
                         </tbody>
                     </table>

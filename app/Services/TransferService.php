@@ -4,7 +4,9 @@ namespace App\Services;
 
 use App\Models\BatchProduksi;
 use App\Models\Gudang;
+use App\Models\OperationalAudit;
 use App\Models\Produk;
+use App\Models\StockOpname;
 use App\Models\StockRequest;
 use App\Models\Transfer;
 use App\Models\TransferItem;
@@ -14,6 +16,7 @@ use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class TransferService
@@ -412,6 +415,9 @@ class TransferService
         });
     }
 
+    /** Alasan Penyesuaian Bahan / Opname Batch yang dihitung sebagai barang rusak. */
+    private const ALASAN_BAHAN_HILANG = ['penguapan'];
+
     /**
      * Daftar Barang Rusak dari QC penerimaan Transfer, diakumulasi per barang per lokasi (gudang tujuan
      * tempat kerusakan dicatat), lengkap dengan rincian transfer pembentuknya.
@@ -479,13 +485,22 @@ class TransferService
 
         return $transferDetails
             ->concat($this->barangRusakPurchasingRows($gudangIds, $start, $end))
+            ->concat($this->barangRusakPenguapanRows($gudangIds, $start, $end))
+            ->concat($this->barangRusakOpnameRows($gudangIds, $start, $end))
             ->sortByDesc(fn ($d) => Carbon::parse($d->tanggal)->getTimestamp())
             ->groupBy(fn ($r) => $r->produk_id . '_' . $r->gudang_id)
             ->map(function (Collection $group, string $key) use ($denominators) {
                 $first = $group->first();
                 $totalRusak = (float) $group->sum('qty_rusak');
-                // Pembagi dari semua dokumen periode (termasuk yang tanpa rusak); fallback ke dokumen rusak saja
-                $totalDikirim = max((float) ($denominators[$key] ?? 0), (float) $group->sum('qty_dikirim'));
+                // Pembagi dari semua dokumen periode (termasuk yang tanpa rusak); fallback ke dokumen rusak saja.
+                // Bahan di-issue ke batch adalah barang yang sama dengan yang diterima, jadi tidak dijumlahkan
+                // ke pembagi dokumen, dan satu batch hanya dihitung sekali walau disesuaikan berkali-kali.
+                [$batchRows, $dokumenRows] = $group->partition(fn ($r) => $r->sumber === 'batch');
+                $totalDikirim = max(
+                    (float) ($denominators[$key] ?? 0),
+                    (float) $dokumenRows->sum('qty_dikirim'),
+                    (float) $batchRows->unique('doc_key')->sum('qty_dikirim'),
+                );
 
                 return (object) [
                     'total_dikirim' => $totalDikirim,
@@ -622,6 +637,166 @@ class TransferService
                 'keterangan' => $r->keterangan_selisih,
                 'tanggal' => (string) $r->tanggal,
             ]);
+    }
+
+    /**
+     * Penyesuaian Bahan batch beralasan penguapan beserta Request-nya. Penyesuaian yang Request-nya
+     * ditolak atau dibatalkan tidak ikut.
+     *
+     * @param  array{0: CarbonInterface, 1: CarbonInterface}|null  $periode  null = semua waktu
+     * @param  Collection<int, string>|null  $batchIds  null = semua batch
+     * @return Collection<int, object{audit: OperationalAudit, request: StockRequest}>
+     */
+    private function penyesuaianPenguapan(?array $periode, ?Collection $batchIds = null): Collection
+    {
+        $audits = OperationalAudit::query()
+            ->where('event', 'adjust_bahan')
+            ->where('auditable_type', BatchProduksi::class)
+            ->when($periode !== null, fn ($q) => $q->whereBetween('created_at', [
+                $periode[0]->copy()->startOfDay()->toDateTimeString(),
+                $periode[1]->copy()->endOfDay()->toDateTimeString(),
+            ]))
+            ->when($batchIds !== null, fn ($q) => $q->whereIn('auditable_id', $batchIds->all()))
+            ->get()
+            // Alasan tersimpan di metadata JSON; disaring di PHP agar portabel PostgreSQL/SQLite.
+            ->filter(fn ($a) => in_array($a->metadata['alasan'] ?? null, self::ALASAN_BAHAN_HILANG, true)
+                && Str::isUuid($a->metadata['request_id'] ?? ''));
+
+        if ($audits->isEmpty()) {
+            return collect();
+        }
+
+        $requests = StockRequest::with('items.produk:id,sku,nama,satuan')
+            ->whereIn('id', $audits->map(fn ($a) => $a->metadata['request_id'])->unique()->values())
+            ->whereNotIn('status', ['ditolak', 'dibatalkan'])
+            ->get()
+            ->keyBy('id');
+
+        return $audits
+            ->map(fn ($a) => (object) ['audit' => $a, 'request' => $requests->get($a->metadata['request_id'])])
+            ->filter(fn ($p) => $p->request !== null)
+            ->values();
+    }
+
+    /**
+     * Bahan hilang karena penguapan yang dicatat lewat Penyesuaian Bahan pada batch Release.
+     * Qty = tambahan bahan yang diisi; pembagi = qty bahan yang di-issue ke batch.
+     *
+     * @param  array<int>|null  $gudangIds
+     * @return Collection<int, object>
+     */
+    private function barangRusakPenguapanRows(?array $gudangIds, CarbonInterface $start, CarbonInterface $end): Collection
+    {
+        $penyesuaian = $this->penyesuaianPenguapan([$start, $end]);
+        if ($penyesuaian->isEmpty()) {
+            return collect();
+        }
+
+        $batches = BatchProduksi::with(['gudangOperasional:id,nama', 'alokasi'])
+            ->whereIn('id', $penyesuaian->map(fn ($p) => $p->audit->auditable_id)->unique()->values())
+            ->whereNotNull('gudang_operasional_id')
+            ->when($gudangIds !== null, fn ($q) => $q->whereIn('gudang_operasional_id', $gudangIds))
+            ->get()
+            ->keyBy('id');
+
+        return $penyesuaian->flatMap(function ($p) use ($batches) {
+            $batch = $batches->get($p->audit->auditable_id);
+            if (! $batch) {
+                return [];
+            }
+
+            return $p->request->items->map(fn ($item) => $this->barisPenguapan(
+                $batch,
+                $item->produk,
+                'Penguapan Bahan (Batch)',
+                (float) $batch->alokasi
+                    ->where('bahan_id', $item->produk_id)
+                    ->where('status', '!=', 'dibatalkan')
+                    ->sum('qty_dialokasikan'),
+                (float) $item->qty_diminta,
+                trim(($p->audit->metadata['catatan'] ?? '').' · '.$p->request->no_request, ' ·'),
+                $p->audit->created_at->toDateTimeString(),
+            ));
+        });
+    }
+
+    /**
+     * Bahan hilang karena penguapan yang ditemukan saat Opname Batch dan belum punya Request: pemakaian aktual
+     * dikurangi teoritis, dikurangi seluruh bahan tambahan yang sudah diminta batch itu. Bagian yang sudah
+     * diminta dengan alasan penguapan tampil lewat baris Penyesuaian, alasan lain bukan penguapan.
+     *
+     * @param  array<int>|null  $gudangIds
+     * @return Collection<int, object>
+     */
+    private function barangRusakOpnameRows(?array $gudangIds, CarbonInterface $start, CarbonInterface $end): Collection
+    {
+        $opnames = StockOpname::with(['bahan:id,sku,nama,satuan', 'batch.gudangOperasional:id,nama'])
+            ->whereIn('alasan', self::ALASAN_BAHAN_HILANG)
+            ->whereBetween('ditemukan_pada', [
+                $start->copy()->startOfDay()->toDateTimeString(),
+                $end->copy()->endOfDay()->toDateTimeString(),
+            ])
+            ->whereHas('batch', fn ($q) => $q->whereNotNull('gudang_operasional_id')
+                ->when($gudangIds !== null, fn ($w) => $w->whereIn('gudang_operasional_id', $gudangIds)))
+            ->get();
+
+        if ($opnames->isEmpty()) {
+            return collect();
+        }
+
+        $bahanTambahan = app(BahanTambahanService::class);
+        $sudahDiminta = [];
+        foreach ($opnames->pluck('batch')->unique('id') as $batch) {
+            $requests = StockRequest::with('items')
+                ->whereIn('id', $bahanTambahan->requestIds($batch))
+                ->whereNotIn('status', ['ditolak', 'dibatalkan'])
+                ->get();
+            foreach ($requests->flatMap->items as $item) {
+                $key = $batch->id.'_'.$item->produk_id;
+                $sudahDiminta[$key] = ($sudahDiminta[$key] ?? 0.0) + (float) $item->qty_diminta;
+            }
+        }
+
+        return $opnames->map(function (StockOpname $o) use ($sudahDiminta) {
+            $hilang = round($o->variance() - ($sudahDiminta[$o->batch_id.'_'.$o->bahan_id] ?? 0.0), 2);
+            if ($hilang <= 0) {
+                return null;
+            }
+
+            return $this->barisPenguapan(
+                $o->batch,
+                $o->bahan,
+                'Penguapan Bahan (Opname Batch)',
+                (float) $o->pemakaian_teoritis,
+                $hilang,
+                $o->keterangan,
+                $o->ditemukan_pada->toDateTimeString(),
+            );
+        })->filter()->values();
+    }
+
+    private function barisPenguapan(BatchProduksi $batch, ?Produk $bahan, string $label, float $diIssue, float $hilang, ?string $keterangan, string $tanggal): object
+    {
+        return (object) [
+            'sumber' => 'batch',
+            'doc_key' => 'batch:'.$batch->id,
+            'doc_id' => $batch->id,
+            'transfer_id' => null,
+            'no_dokumen' => $batch->no_batch,
+            'jenis' => 'penguapan',
+            'jenis_label' => $label,
+            'produk_id' => (int) $bahan?->id,
+            'sku' => $bahan?->sku,
+            'produk_nama' => $bahan?->nama,
+            'satuan' => $bahan?->satuan,
+            'gudang_id' => (int) $batch->gudang_operasional_id,
+            'gudang_nama' => $batch->gudangOperasional?->nama,
+            'asal_nama' => 'Proses produksi',
+            'qty_dikirim' => $diIssue,
+            'qty_rusak' => $hilang,
+            'keterangan' => $keterangan,
+            'tanggal' => $tanggal,
+        ];
     }
 
     /**

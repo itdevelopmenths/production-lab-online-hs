@@ -705,11 +705,22 @@ class BatchController extends Controller
                     $perubahan[$this->labelAudit('Pemakaian Aktual', $bahan)] = [$nilaiLama, $nilaiBaru];
                 }
 
+                // Alasan hanya melekat pada baris yang melebihi resep. Baris yang angkanya tidak berubah
+                // mempertahankan alasan dan tanggal temuannya (dipakai menu Barang Rusak).
+                $aktual = (float) $row['pemakaian_aktual'];
+                $tetap = $sebelum && $sebelum->alasan && (float) $sebelum->pemakaian_aktual === $aktual;
+                $alasan = null;
+                if ($aktual - (float) ($teoritis[$row['bahan_id']] ?? 0) > 0.0001) {
+                    $alasan = $tetap ? $sebelum->alasan : ($data['alasan'] ?? null);
+                }
+
                 $batch->opname()->create([
                     'bahan_id' => $row['bahan_id'],
                     'pemakaian_teoritis' => (float) ($teoritis[$row['bahan_id']] ?? 0),
                     'pemakaian_aktual' => $row['pemakaian_aktual'],
                     'keterangan' => $row['keterangan'] ?? null,
+                    'alasan' => $alasan,
+                    'ditemukan_pada' => $alasan ? ($tetap ? $sebelum->ditemukan_pada : now()) : null,
                 ]);
             }
 

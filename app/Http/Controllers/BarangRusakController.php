@@ -9,8 +9,8 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 
 /**
- * Menu Barang Rusak: akumulasi barang rusak hasil QC penerimaan Transfer dan selisih kurang penerimaan PO
- * per barang per lokasi (gudang tujuan), dengan filter gudang dan rentang tanggal.
+ * Menu Barang Rusak: akumulasi barang rusak hasil QC penerimaan Transfer, selisih kurang penerimaan PO,
+ * dan penguapan bahan saat produksi, per barang per lokasi gudang, dengan filter gudang dan rentang tanggal.
  */
 class BarangRusakController extends Controller
 {

@@ -1,0 +1,247 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\BatchProduksi;
+use App\Models\Gudang;
+use App\Models\Produk;
+use App\Models\StockRequest;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/** Penyesuaian bahan beralasan Penguapan pada batch masuk ke menu Barang Rusak. */
+class BarangRusakPenguapanTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $manager;
+
+    private User $operasional;
+
+    private Gudang $gudangOp;
+
+    private Produk $alkohol;
+
+    private BatchProduksi $batch;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed();
+
+        $this->manager = User::where('email', 'manager@heavenscent.id')->firstOrFail();
+        $this->operasional = User::where('email', 'operasional@heavenscent.id')->firstOrFail();
+        $this->gudangOp = Gudang::where('kode', 'GD-OPS')->firstOrFail();
+        $this->alkohol = Produk::create(['sku' => 'RAW-UAP', 'nama' => 'Alkohol Uap', 'tipe' => 'bahan', 'satuan' => 'ml', 'is_active' => true]);
+        $pj = Produk::create(['sku' => 'PJ-UAP', 'nama' => 'Parfum Uap', 'tipe' => 'produk_jadi', 'satuan' => 'pcs', 'is_active' => true]);
+
+        $this->batch = BatchProduksi::create([
+            'no_batch' => 'B-UAP-0001',
+            'produk_id' => $pj->id,
+            'qty_rencana' => 10,
+            'gudang_operasional_id' => $this->gudangOp->id,
+            'status' => 'release',
+            'tanggal' => now()->toDateString(),
+            'created_by' => $this->operasional->id,
+        ]);
+        $this->batch->alokasi()->create(['bahan_id' => $this->alkohol->id, 'qty_dialokasikan' => 400, 'status' => 'dilepas']);
+    }
+
+    private function sesuaikan(string $alasan, float $qty, string $catatan): StockRequest
+    {
+        $this->actingAs($this->operasional)->post(route('batches.adjust-bahan', $this->batch), [
+            'alasan' => $alasan,
+            'catatan' => $catatan,
+            'items' => [['bahan_id' => $this->alkohol->id, 'qty' => $qty]],
+        ])->assertSessionHasNoErrors();
+
+        return StockRequest::latest('no_request')->firstOrFail();
+    }
+
+    private function halaman(array $query = [])
+    {
+        return $this->actingAs($this->manager)->get(route('barang-rusak.index', $query))->assertOk();
+    }
+
+    private function baris($response): ?object
+    {
+        return $response->viewData('items')->first(fn ($i) => $i->produk_id === $this->alkohol->id);
+    }
+
+    public function test_penguapan_tampil_sebagai_barang_rusak_di_gudang_operasional(): void
+    {
+        $request = $this->sesuaikan('penguapan', 20, 'Suhu ruang tinggi');
+
+        $response = $this->halaman();
+        $baris = $this->baris($response);
+
+        $this->assertNotNull($baris);
+        $this->assertSame($this->gudangOp->id, $baris->gudang_id);
+        $this->assertEqualsWithDelta(20, $baris->total_rusak, 0.001);
+        $this->assertEqualsWithDelta(400, $baris->total_dikirim, 0.001);
+        $this->assertEqualsWithDelta(5, $baris->loss_rate, 0.001);
+        $response->assertSee('B-UAP-0001')
+            ->assertSee('Penguapan Bahan (Batch)')
+            ->assertSee('Suhu ruang tinggi')
+            ->assertSee($request->no_request)
+            ->assertSee(route('batches.show', $this->batch), false);
+    }
+
+    public function test_dua_penguapan_satu_batch_tidak_menggandakan_pembagi(): void
+    {
+        $this->sesuaikan('penguapan', 20, 'Pertama');
+        $this->sesuaikan('penguapan', 12, 'Kedua');
+
+        $baris = $this->baris($this->halaman());
+
+        $this->assertEqualsWithDelta(32, $baris->total_rusak, 0.001);
+        $this->assertEqualsWithDelta(400, $baris->total_dikirim, 0.001);
+        $this->assertEqualsWithDelta(8, $baris->loss_rate, 0.001);
+        $this->assertSame(1, $baris->jumlah_dokumen);
+        $this->assertCount(2, $baris->details);
+    }
+
+    public function test_alasan_selain_penguapan_tidak_masuk(): void
+    {
+        $this->sesuaikan('tumpah', 15, 'Tumpah di meja');
+
+        $this->assertNull($this->baris($this->halaman()));
+    }
+
+    public function test_request_ditolak_atau_dibatalkan_tidak_dihitung(): void
+    {
+        $request = $this->sesuaikan('penguapan', 20, 'Salah input');
+
+        foreach (['ditolak', 'dibatalkan'] as $status) {
+            StockRequest::whereKey($request->id)->update(['status' => $status]);
+            $this->assertNull($this->baris($this->halaman()), $status);
+        }
+    }
+
+    public function test_filter_gudang_dan_tanggal_berlaku(): void
+    {
+        $this->sesuaikan('penguapan', 20, 'Uji filter');
+        $lain = Gudang::where('kode', 'GD-PUSAT')->firstOrFail();
+
+        $this->assertNull($this->baris($this->halaman(['gudang_id' => $lain->id])));
+        $this->assertNotNull($this->baris($this->halaman(['gudang_id' => $this->gudangOp->id])));
+        $this->assertNull($this->baris($this->halaman([
+            'tanggal_mulai' => now()->subMonths(2)->toDateString(),
+            'tanggal_selesai' => now()->subMonth()->toDateString(),
+        ])));
+    }
+
+    private function opname(float $aktual, ?string $alasan, ?string $keterangan = 'Suhu ruang tinggi')
+    {
+        return $this->actingAs($this->operasional)->post(route('batches.opname', $this->batch), [
+            'alasan' => $alasan,
+            'items' => [['bahan_id' => $this->alkohol->id, 'pemakaian_aktual' => $aktual, 'keterangan' => $keterangan]],
+        ]);
+    }
+
+    private function jadikanSelesai(): void
+    {
+        $this->batch->update(['status' => 'selesai']);
+    }
+
+    public function test_opname_release_beralasan_penguapan_masuk_lewat_request_otomatis_tanpa_dobel(): void
+    {
+        $this->opname(420, 'penguapan', 'Ruang panas')->assertSessionHasNoErrors();
+
+        $response = $this->halaman();
+        $baris = $this->baris($response);
+
+        $this->assertEqualsWithDelta(20, $baris->total_rusak, 0.001);
+        $this->assertEqualsWithDelta(400, $baris->total_dikirim, 0.001);
+        $this->assertCount(1, $baris->details);
+        $response->assertSee('Ruang panas')->assertSee(StockRequest::firstOrFail()->no_request);
+    }
+
+    public function test_opname_batch_selesai_beralasan_penguapan_mencatat_selisih(): void
+    {
+        $this->jadikanSelesai();
+        $this->opname(420, 'penguapan', 'Ruang panas')->assertSessionHasNoErrors();
+
+        $response = $this->halaman();
+        $baris = $this->baris($response);
+
+        $this->assertNotNull($baris);
+        $this->assertSame($this->gudangOp->id, $baris->gudang_id);
+        $this->assertEqualsWithDelta(20, $baris->total_rusak, 0.001);
+        $this->assertEqualsWithDelta(5, $baris->loss_rate, 0.001);
+        $this->assertSame(0, StockRequest::count());
+        $response->assertSee('Penguapan Bahan (Opname Batch)')->assertSee('Ruang panas')->assertSee('B-UAP-0001');
+    }
+
+    public function test_opname_tanpa_alasan_penguapan_atau_tanpa_kelebihan_tidak_masuk(): void
+    {
+        $this->jadikanSelesai();
+        foreach ([[421, null], [422, 'tumpah'], [400, 'penguapan'], [380, 'penguapan']] as [$aktual, $alasan]) {
+            $this->opname($aktual, $alasan)->assertSessionHasNoErrors();
+            $this->assertNull($this->baris($this->halaman()), "$aktual $alasan");
+        }
+    }
+
+    public function test_penyesuaian_dan_opname_penguapan_tidak_dihitung_dua_kali(): void
+    {
+        $this->sesuaikan('penguapan', 20, 'Tambah bahan');
+        $this->opname(430, 'penguapan')->assertSessionHasNoErrors();
+
+        $baris = $this->baris($this->halaman());
+
+        $this->assertEqualsWithDelta(30, $baris->total_rusak, 0.001);
+        $this->assertEqualsWithDelta(400, $baris->total_dikirim, 0.001);
+        $this->assertSame(1, $baris->jumlah_dokumen);
+        $this->assertEqualsCanonicalizing([20.0, 10.0], $baris->details->pluck('qty_rusak')->all());
+    }
+
+    public function test_request_opname_yang_ditolak_tetap_tercatat_sebagai_selisih_opname(): void
+    {
+        $this->opname(420, 'penguapan');
+        StockRequest::query()->update(['status' => 'ditolak']);
+
+        $baris = $this->baris($this->halaman());
+
+        $this->assertEqualsWithDelta(20, $baris->total_rusak, 0.001);
+        $this->assertSame('Penguapan Bahan (Opname Batch)', $baris->details->first()->jenis_label);
+    }
+
+    public function test_bahan_tambahan_beralasan_lain_tidak_ikut_dihitung_sebagai_penguapan(): void
+    {
+        $this->sesuaikan('tumpah', 10, 'Tumpah');
+        $this->jadikanSelesai();
+        $this->opname(430, 'penguapan');
+
+        $this->assertEqualsWithDelta(20, $this->baris($this->halaman())->total_rusak, 0.001);
+    }
+
+    public function test_simpan_ulang_opname_yang_sama_tidak_memindahkan_tanggal_temuan(): void
+    {
+        $this->jadikanSelesai();
+        $this->opname(420, 'penguapan');
+        $lama = now()->subDays(40)->startOfSecond();
+        DB::table('stock_opname')->update(['ditemukan_pada' => $lama]);
+
+        // Tanpa memilih alasan lagi: alasan dan tanggal temuan dipertahankan.
+        $this->opname(420, null, 'Catatan diperbarui');
+        $opname = $this->batch->opname()->firstOrFail();
+        $this->assertSame('penguapan', $opname->alasan);
+        $this->assertSame($lama->toDateTimeString(), $opname->ditemukan_pada->toDateTimeString());
+
+        $this->opname(425, 'penguapan');
+        $this->assertTrue($this->batch->opname()->firstOrFail()->ditemukan_pada->isToday());
+    }
+
+    public function test_form_opname_batch_selesai_menyediakan_pilihan_alasan(): void
+    {
+        $this->jadikanSelesai();
+        $this->opname(420, 'penguapan');
+
+        $this->actingAs($this->operasional)->get(route('batches.show', $this->batch))
+            ->assertOk()
+            ->assertSee('id="opname-alasan"', false)
+            ->assertSee('Alasan tercatat: Penguapan');
+    }
+}

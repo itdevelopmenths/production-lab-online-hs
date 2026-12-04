@@ -2,7 +2,11 @@
     use App\Helpers\NumberHelper;
     $canTransfer = auth()->user()->can('transfer.view');
     $canPurchasing = auth()->user()->can('purchasing.view');
-    $docUrl = function ($d) use ($canTransfer, $canPurchasing) {
+    $canBatch = auth()->user()->can('batch.view');
+    $docUrl = function ($d) use ($canTransfer, $canPurchasing, $canBatch) {
+        if ($d->sumber === 'batch') {
+            return $canBatch ? route('batches.show', $d->doc_id) : null;
+        }
         if ($d->sumber === 'purchasing') {
             return $canPurchasing ? route('purchasing.show', $d->doc_id) : null;
         }
@@ -15,7 +19,7 @@
     <div class="space-y-4">
         <x-page-header
             title="Barang Rusak"
-            subtitle="Akumulasi barang rusak hasil QC penerimaan Transfer dan selisih kurang penerimaan PO, per barang dan lokasi gudang"
+            subtitle="Akumulasi barang rusak dari QC penerimaan Transfer, selisih kurang penerimaan PO, dan penguapan bahan saat produksi, per barang dan lokasi gudang"
             :breadcrumbs="['Transfer Barang' => $canTransfer ? route('transfers.index') : null, 'Barang Rusak' => null]"
         />
 
@@ -50,7 +54,7 @@
         </form>
 
         <x-card class="tbl-modern" title="Daftar Barang Rusak"
-                subtitle="Klik baris untuk melihat rincian dokumen; klik rincian untuk membuka Transfer / PO-nya"
+                subtitle="Klik baris untuk melihat rincian dokumen; klik rincian untuk membuka Transfer / PO / Batch-nya"
                 :noPadding="true">
             <x-slot:icon>
                 <svg class="size-5 text-[#111111] dark:text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
@@ -85,7 +89,7 @@
                                 {{ NumberHelper::formatQty($item->total_rusak) }} {{ $item->satuan }}
                             </td>
                             <td class="px-4 py-3 text-right whitespace-nowrap tabular-nums font-medium text-red-600 dark:text-red-400"
-                                title="Rusak {{ NumberHelper::formatQty($item->total_rusak) }} dari {{ NumberHelper::formatQty($item->total_dikirim) }} {{ $item->satuan }} dikirim/dipesan">
+                                title="Rusak {{ NumberHelper::formatQty($item->total_rusak) }} dari {{ NumberHelper::formatQty($item->total_dikirim) }} {{ $item->satuan }} dikirim/dipesan/di-issue">
                                 {{ number_format($item->loss_rate, 2, ',', '.') }}%
                             </td>
                             <td class="px-4 py-3 text-center tabular-nums">{{ $item->jumlah_dokumen }}</td>
@@ -100,7 +104,7 @@
                                             <th class="py-1.5 pr-3 text-left">No. Dokumen</th>
                                             <th class="py-1.5 pr-3 text-left">Jenis</th>
                                             <th class="py-1.5 pr-3 text-left">Asal → Tujuan</th>
-                                            <th class="py-1.5 pr-3 text-right">Dikirim / Dipesan</th>
+                                            <th class="py-1.5 pr-3 text-right">Dikirim / Dipesan / Di-Issue</th>
                                             <th class="py-1.5 pr-3 text-right">Rusak</th>
                                             <th class="py-1.5 pr-3 text-right">Loss Rate</th>
                                             <th class="py-1.5 text-left">Keterangan</th>
