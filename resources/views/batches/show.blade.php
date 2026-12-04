@@ -751,9 +751,9 @@
                         </select>
                     </div>
                     @if($batch->status === 'release')
-                    <p class="mb-3 text-[11px] text-text-muted">Kelebihan pemakaian otomatis dibuatkan Request Bahan. Alasan dan keterangan wajib diisi, dan batch baru bisa diselesaikan setelah bahan diterima. Alasan Penguapan tercatat di menu Barang Rusak.</p>
+                    <p class="mb-3 text-[11px] text-text-muted">Kelebihan pemakaian otomatis dibuatkan Request Bahan. Alasan dan keterangan wajib diisi, dan batch baru bisa diselesaikan setelah bahan diterima. Semua kelebihan pemakaian tercatat di menu Barang Rusak.</p>
                     @else
-                    <p class="mb-3 text-[11px] text-text-muted">Pilih alasan Penguapan bila pemakaian aktual melebihi resep karena menguap; selisihnya tercatat di menu Barang Rusak.</p>
+                    <p class="mb-3 text-[11px] text-text-muted">Kelebihan pemakaian dari resep tercatat di menu Barang Rusak. Pilih alasannya agar laporan jelas.</p>
                     @endif
                     <table class="w-full text-left text-xs mb-3">
                         <thead class="bg-[#f8fafb] dark:bg-gray-800/95 border-y border-[#e8e8e8] dark:border-border text-text-muted font-normal">

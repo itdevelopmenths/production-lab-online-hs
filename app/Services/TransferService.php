@@ -415,9 +415,6 @@ class TransferService
         });
     }
 
-    /** Alasan Penyesuaian Bahan / Opname Batch yang dihitung sebagai barang rusak. */
-    private const ALASAN_BAHAN_HILANG = ['penguapan'];
-
     /**
      * Daftar Barang Rusak dari QC penerimaan Transfer, diakumulasi per barang per lokasi (gudang tujuan
      * tempat kerusakan dicatat), lengkap dengan rincian transfer pembentuknya.
@@ -485,7 +482,7 @@ class TransferService
 
         return $transferDetails
             ->concat($this->barangRusakPurchasingRows($gudangIds, $start, $end))
-            ->concat($this->barangRusakPenguapanRows($gudangIds, $start, $end))
+            ->concat($this->barangRusakPenyesuaianRows($gudangIds, $start, $end))
             ->concat($this->barangRusakOpnameRows($gudangIds, $start, $end))
             ->sortByDesc(fn ($d) => Carbon::parse($d->tanggal)->getTimestamp())
             ->groupBy(fn ($r) => $r->produk_id . '_' . $r->gudang_id)
@@ -640,27 +637,24 @@ class TransferService
     }
 
     /**
-     * Penyesuaian Bahan batch beralasan penguapan beserta Request-nya. Penyesuaian yang Request-nya
+     * Penyesuaian Bahan batch (alasan apa pun) beserta Request-nya. Penyesuaian yang Request-nya
      * ditolak atau dibatalkan tidak ikut.
      *
-     * @param  array{0: CarbonInterface, 1: CarbonInterface}|null  $periode  null = semua waktu
-     * @param  Collection<int, string>|null  $batchIds  null = semua batch
+     * @param  array{0: CarbonInterface, 1: CarbonInterface}  $periode
      * @return Collection<int, object{audit: OperationalAudit, request: StockRequest}>
      */
-    private function penyesuaianPenguapan(?array $periode, ?Collection $batchIds = null): Collection
+    private function penyesuaianBahan(array $periode): Collection
     {
         $audits = OperationalAudit::query()
             ->where('event', 'adjust_bahan')
             ->where('auditable_type', BatchProduksi::class)
-            ->when($periode !== null, fn ($q) => $q->whereBetween('created_at', [
+            ->whereBetween('created_at', [
                 $periode[0]->copy()->startOfDay()->toDateTimeString(),
                 $periode[1]->copy()->endOfDay()->toDateTimeString(),
-            ]))
-            ->when($batchIds !== null, fn ($q) => $q->whereIn('auditable_id', $batchIds->all()))
+            ])
             ->get()
-            // Alasan tersimpan di metadata JSON; disaring di PHP agar portabel PostgreSQL/SQLite.
-            ->filter(fn ($a) => in_array($a->metadata['alasan'] ?? null, self::ALASAN_BAHAN_HILANG, true)
-                && Str::isUuid($a->metadata['request_id'] ?? ''));
+            // request_id tersimpan di metadata JSON; disaring di PHP agar portabel PostgreSQL/SQLite.
+            ->filter(fn ($a) => Str::isUuid($a->metadata['request_id'] ?? ''));
 
         if ($audits->isEmpty()) {
             return collect();
@@ -679,15 +673,15 @@ class TransferService
     }
 
     /**
-     * Bahan hilang karena penguapan yang dicatat lewat Penyesuaian Bahan pada batch Release.
+     * Bahan loss yang dicatat lewat Penyesuaian Bahan / Request bahan tambahan pada batch Release.
      * Qty = tambahan bahan yang diisi; pembagi = qty bahan yang di-issue ke batch.
      *
      * @param  array<int>|null  $gudangIds
      * @return Collection<int, object>
      */
-    private function barangRusakPenguapanRows(?array $gudangIds, CarbonInterface $start, CarbonInterface $end): Collection
+    private function barangRusakPenyesuaianRows(?array $gudangIds, CarbonInterface $start, CarbonInterface $end): Collection
     {
-        $penyesuaian = $this->penyesuaianPenguapan([$start, $end]);
+        $penyesuaian = $this->penyesuaianBahan([$start, $end]);
         if ($penyesuaian->isEmpty()) {
             return collect();
         }
@@ -705,10 +699,13 @@ class TransferService
                 return [];
             }
 
-            return $p->request->items->map(fn ($item) => $this->barisPenguapan(
+            $alasan = $p->audit->metadata['alasan'] ?? null;
+
+            return $p->request->items->map(fn ($item) => $this->barisBahanHilang(
                 $batch,
                 $item->produk,
-                'Penguapan Bahan (Batch)',
+                $alasan,
+                'Batch',
                 (float) $batch->alokasi
                     ->where('bahan_id', $item->produk_id)
                     ->where('status', '!=', 'dibatalkan')
@@ -721,9 +718,9 @@ class TransferService
     }
 
     /**
-     * Bahan hilang karena penguapan yang ditemukan saat Opname Batch dan belum punya Request: pemakaian aktual
-     * dikurangi teoritis, dikurangi seluruh bahan tambahan yang sudah diminta batch itu. Bagian yang sudah
-     * diminta dengan alasan penguapan tampil lewat baris Penyesuaian, alasan lain bukan penguapan.
+     * Bahan loss yang ditemukan saat Opname Batch dan belum punya Request: pemakaian aktual dikurangi teoritis,
+     * dikurangi seluruh bahan tambahan yang sudah diminta batch itu (bagian itu tampil lewat baris Penyesuaian).
+     * Alasan apa pun ikut, termasuk baris tanpa alasan.
      *
      * @param  array<int>|null  $gudangIds
      * @return Collection<int, object>
@@ -731,8 +728,9 @@ class TransferService
     private function barangRusakOpnameRows(?array $gudangIds, CarbonInterface $start, CarbonInterface $end): Collection
     {
         $opnames = StockOpname::with(['bahan:id,sku,nama,satuan', 'batch.gudangOperasional:id,nama'])
-            ->whereIn('alasan', self::ALASAN_BAHAN_HILANG)
-            ->whereBetween('ditemukan_pada', [
+            ->whereColumn('pemakaian_aktual', '>', 'pemakaian_teoritis')
+            // Baris lama belum punya tanggal temuan: pakai tanggal simpan.
+            ->whereBetween(DB::raw('COALESCE(ditemukan_pada, created_at)'), [
                 $start->copy()->startOfDay()->toDateTimeString(),
                 $end->copy()->endOfDay()->toDateTimeString(),
             ])
@@ -763,27 +761,30 @@ class TransferService
                 return null;
             }
 
-            return $this->barisPenguapan(
+            return $this->barisBahanHilang(
                 $o->batch,
                 $o->bahan,
-                'Penguapan Bahan (Opname Batch)',
+                $o->alasan,
+                'Opname Batch',
                 (float) $o->pemakaian_teoritis,
                 $hilang,
                 $o->keterangan,
-                $o->ditemukan_pada->toDateTimeString(),
+                ($o->ditemukan_pada ?? $o->created_at)->toDateTimeString(),
             );
         })->filter()->values();
     }
 
-    private function barisPenguapan(BatchProduksi $batch, ?Produk $bahan, string $label, float $diIssue, float $hilang, ?string $keterangan, string $tanggal): object
+    private function barisBahanHilang(BatchProduksi $batch, ?Produk $bahan, ?string $alasan, string $sumber, float $diIssue, float $hilang, ?string $keterangan, string $tanggal): object
     {
+        $label = (BahanTambahanService::ALASAN[$alasan] ?? 'Tanpa alasan')." ({$sumber})";
+
         return (object) [
             'sumber' => 'batch',
             'doc_key' => 'batch:'.$batch->id,
             'doc_id' => $batch->id,
             'transfer_id' => null,
             'no_dokumen' => $batch->no_batch,
-            'jenis' => 'penguapan',
+            'jenis' => $alasan ?? 'tanpa_alasan',
             'jenis_label' => $label,
             'produk_id' => (int) $bahan?->id,
             'sku' => $bahan?->sku,

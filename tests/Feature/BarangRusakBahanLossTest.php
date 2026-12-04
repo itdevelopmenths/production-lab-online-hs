@@ -7,12 +7,13 @@ use App\Models\Gudang;
 use App\Models\Produk;
 use App\Models\StockRequest;
 use App\Models\User;
+use App\Services\BahanTambahanService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
-/** Penyesuaian bahan beralasan Penguapan pada batch masuk ke menu Barang Rusak. */
-class BarangRusakPenguapanTest extends TestCase
+/** Seluruh bahan loss pada batch (penyesuaian dan opname, alasan apa pun) masuk ke menu Barang Rusak. */
+class BarangRusakBahanLossTest extends TestCase
 {
     use RefreshDatabase;
 
@@ -83,7 +84,7 @@ class BarangRusakPenguapanTest extends TestCase
         $this->assertEqualsWithDelta(400, $baris->total_dikirim, 0.001);
         $this->assertEqualsWithDelta(5, $baris->loss_rate, 0.001);
         $response->assertSee('B-UAP-0001')
-            ->assertSee('Penguapan Bahan (Batch)')
+            ->assertSee('Penguapan (Batch)')
             ->assertSee('Suhu ruang tinggi')
             ->assertSee($request->no_request)
             ->assertSee(route('batches.show', $this->batch), false);
@@ -103,11 +104,20 @@ class BarangRusakPenguapanTest extends TestCase
         $this->assertCount(2, $baris->details);
     }
 
-    public function test_alasan_selain_penguapan_tidak_masuk(): void
+    public function test_semua_alasan_penyesuaian_masuk_dengan_label_alasannya(): void
     {
-        $this->sesuaikan('tumpah', 15, 'Tumpah di meja');
+        foreach (array_keys(BahanTambahanService::ALASAN) as $i => $alasan) {
+            $this->sesuaikan($alasan, $i + 1, "Catatan {$alasan}");
+        }
 
-        $this->assertNull($this->baris($this->halaman()));
+        $response = $this->halaman();
+        $baris = $this->baris($response);
+
+        $this->assertEqualsWithDelta(15, $baris->total_rusak, 0.001);
+        $this->assertCount(5, $baris->details);
+        foreach (BahanTambahanService::ALASAN as $label) {
+            $this->assertContains("{$label} (Batch)", $baris->details->pluck('jenis_label')->all());
+        }
     }
 
     public function test_request_ditolak_atau_dibatalkan_tidak_dihitung(): void
@@ -172,16 +182,50 @@ class BarangRusakPenguapanTest extends TestCase
         $this->assertEqualsWithDelta(20, $baris->total_rusak, 0.001);
         $this->assertEqualsWithDelta(5, $baris->loss_rate, 0.001);
         $this->assertSame(0, StockRequest::count());
-        $response->assertSee('Penguapan Bahan (Opname Batch)')->assertSee('Ruang panas')->assertSee('B-UAP-0001');
+        $response->assertSee('Penguapan (Opname Batch)')->assertSee('Ruang panas')->assertSee('B-UAP-0001');
     }
 
-    public function test_opname_tanpa_alasan_penguapan_atau_tanpa_kelebihan_tidak_masuk(): void
+    public function test_opname_selesai_dengan_alasan_apa_pun_atau_tanpa_alasan_tetap_masuk(): void
     {
         $this->jadikanSelesai();
-        foreach ([[421, null], [422, 'tumpah'], [400, 'penguapan'], [380, 'penguapan']] as [$aktual, $alasan]) {
+        $kasus = [[421, null, 'Tanpa alasan'], [422, 'tumpah', 'Tumpah'], [423, 'lainnya', 'Lainnya']];
+
+        foreach ($kasus as [$aktual, $alasan, $label]) {
             $this->opname($aktual, $alasan)->assertSessionHasNoErrors();
-            $this->assertNull($this->baris($this->halaman()), "$aktual $alasan");
+            $baris = $this->baris($this->halaman());
+            $this->assertEqualsWithDelta($aktual - 400, $baris->total_rusak, 0.001, $label);
+            $this->assertSame("{$label} (Opname Batch)", $baris->details->first()->jenis_label);
         }
+    }
+
+    public function test_opname_tanpa_kelebihan_tidak_masuk(): void
+    {
+        $this->jadikanSelesai();
+
+        foreach ([400, 380] as $aktual) {
+            $this->opname($aktual, 'penguapan')->assertSessionHasNoErrors();
+            $this->assertNull($this->baris($this->halaman()), (string) $aktual);
+        }
+    }
+
+    public function test_opname_release_beralasan_selain_penguapan_juga_masuk(): void
+    {
+        $this->opname(412, 'tumpah', 'Botol jatuh')->assertSessionHasNoErrors();
+
+        $baris = $this->baris($this->halaman());
+
+        $this->assertEqualsWithDelta(12, $baris->total_rusak, 0.001);
+        $this->assertSame('Tumpah (Batch)', $baris->details->first()->jenis_label);
+    }
+
+    public function test_opname_lama_tanpa_alasan_dan_tanggal_temuan_tetap_masuk(): void
+    {
+        $this->batch->opname()->create(['bahan_id' => $this->alkohol->id, 'pemakaian_teoritis' => 400, 'pemakaian_aktual' => 415]);
+
+        $baris = $this->baris($this->halaman());
+
+        $this->assertEqualsWithDelta(15, $baris->total_rusak, 0.001);
+        $this->assertSame('Tanpa alasan (Opname Batch)', $baris->details->first()->jenis_label);
     }
 
     public function test_penyesuaian_dan_opname_penguapan_tidak_dihitung_dua_kali(): void
@@ -205,16 +249,19 @@ class BarangRusakPenguapanTest extends TestCase
         $baris = $this->baris($this->halaman());
 
         $this->assertEqualsWithDelta(20, $baris->total_rusak, 0.001);
-        $this->assertSame('Penguapan Bahan (Opname Batch)', $baris->details->first()->jenis_label);
+        $this->assertSame('Penguapan (Opname Batch)', $baris->details->first()->jenis_label);
     }
 
-    public function test_bahan_tambahan_beralasan_lain_tidak_ikut_dihitung_sebagai_penguapan(): void
+    public function test_tambahan_beralasan_lain_dan_selisih_opname_dijumlah_tanpa_dobel(): void
     {
         $this->sesuaikan('tumpah', 10, 'Tumpah');
         $this->jadikanSelesai();
         $this->opname(430, 'penguapan');
 
-        $this->assertEqualsWithDelta(20, $this->baris($this->halaman())->total_rusak, 0.001);
+        $baris = $this->baris($this->halaman());
+
+        $this->assertEqualsWithDelta(30, $baris->total_rusak, 0.001);
+        $this->assertEqualsCanonicalizing(['Tumpah (Batch)', 'Penguapan (Opname Batch)'], $baris->details->pluck('jenis_label')->all());
     }
 
     public function test_simpan_ulang_opname_yang_sama_tidak_memindahkan_tanggal_temuan(): void

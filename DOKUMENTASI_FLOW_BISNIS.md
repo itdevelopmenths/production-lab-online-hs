@@ -634,7 +634,13 @@ Saat membuat atau merevisi PO, sistem menghitung biaya bersih dan HPP per barang
 ---
 
 ### Sumber Data Menu Barang Rusak
-Menu **Barang Rusak** mengakumulasi per barang per gudang: Qty Rusak QC penerimaan Transfer (gudang tujuan), selisih kurang penerimaan PO (gudang tujuan PO), dan **penguapan bahan** dari Penyesuaian Bahan batch beralasan *Penguapan* (gudang operasional batch, tanggal penyesuaian, qty = tambahan bahan yang diisi, pembagi Loss Rate = qty bahan di-issue ke batch). Penyesuaian dengan Request ditolak/dibatalkan tidak dihitung. Pada batch Release, kelebihan pemakaian opname beralasan *Penguapan* otomatis menjadi Request Bahan dan masuk lewat jalur itu. **Opname Batch** beralasan *Penguapan* yang tidak punya Request (batch Selesai, atau Request-nya ditolak/dibatalkan) masuk sebagai baris opname: qty = pemakaian aktual − teoritis − seluruh bahan tambahan yang sudah diminta batch itu (hanya bila > 0), tanggal = pertama kali angka tersebut disimpan. Alasan lain (tumpah, susut, rusak, lainnya) tidak masuk. Menu ini hanya laporan dan tidak mengubah stok.
+Menu **Barang Rusak** mengakumulasi per barang per gudang:
+- Qty Rusak QC penerimaan Transfer (gudang tujuan) dan selisih kurang penerimaan PO (gudang tujuan PO).
+- **Bahan loss saat produksi, semua alasan** (Penguapan, Tumpah, Susut, Bahan rusak, Lainnya), pada gudang operasional batch; pembagi Loss Rate = qty bahan di-issue ke batch:
+  - Penyesuaian Bahan / Request bahan tambahan batch: qty yang diminta, tanggal penyesuaian. Request ditolak/dibatalkan tidak dihitung. Pada batch Release, kelebihan pemakaian opname otomatis menjadi Request sehingga masuk lewat jalur ini.
+  - **Opname Batch** yang melebihi resep tanpa Request (batch Selesai, atau Request ditolak/dibatalkan): pemakaian aktual − teoritis − seluruh bahan tambahan yang sudah diminta batch itu (hanya bila > 0), tanggal = pertama kali angka tersebut disimpan. Baris tanpa alasan tetap masuk.
+
+Menu ini hanya laporan dan tidak mengubah stok.
 
 ### 5.9 HPP Produk Jadi: Snapshot per Batch & Lapisan FIFO
 
