@@ -80,7 +80,7 @@ class PurchasingGudangAccessTest extends TestCase
             PoStage::STAGE_2 => fn () => $this->stageService->approveStage2($po, $this->manager),
             PoStage::STAGE_4 => fn () => $this->stageService->completeStage4Tempo($po, $this->purchasing),
             PoStage::STAGE_5 => fn () => $this->stageService->completeStage5($po, $this->purchasing),
-            PoStage::STAGE_6 => fn () => $this->stageService->completeStage6($po, $this->purchasing, ['ekspedisi' => 'JNE']),
+            PoStage::STAGE_6 => fn () => $this->stageService->completeStage6($po, $this->purchasing, []),
         ];
 
         foreach ($steps as $stage => $advance) {
@@ -127,7 +127,7 @@ class PurchasingGudangAccessTest extends TestCase
 
         $this->actingAs($this->gudangUser)
             ->post(route('purchasing.stages.complete', [$po, PoStage::STAGE_6]), [
-                'shipping' => ['ekspedisi' => 'JNE'],
+                'shipping' => [],
             ])
             ->assertForbidden();
 

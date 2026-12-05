@@ -95,7 +95,7 @@ class PurchasingPaymentServiceTest extends TestCase
         ]);
 
         $this->po->refresh();
-        $this->assertEquals('parsial', $this->po->status_pembayaran);
+        $this->assertEquals('belum_lunas', $this->po->status_pembayaran);
         $this->assertEquals(600000, $this->po->sisaTagihan());
 
         $termin1 = $this->po->termins()->where('termin_ke', 1)->first();

@@ -160,13 +160,13 @@ flowchart LR
 | **4** | **Pembayaran** | Mencatat pembayaran uang muka (DP), cicilan termin, atau pelunasan. Jika skema pembayaran PO adalah **Tempo**, Staf Purchasing dapat mengklik tombol **Lanjut Tempo** untuk melanjutkan proses tanpa perlu bayar di muka. |
 | **5** | **PO Terbit** | Dokumen PO resmi diterbitkan dan dikirimkan kepada Supplier. |
 | **6** | **Pengemasan** | Mencatat informasi kesiapan barang yang sedang dikemas oleh Supplier (jumlah koli, berat kg, dan catatan kemas). |
-| **7** | **Pengiriman** | Barang sudah dikirim oleh Supplier melalui ekspedisi. Wajib mengisi nama **Ekspedisi**, moda pengiriman (darat/laut/udara), nomor resi/kontainer, dan perkiraan tanggal tiba. |
-| **8** | **Unloading (Bongkar Muat)** | Barang tiba di Gudang Pusat! Petugas Gudang membongkar muatan dan mencatat jumlah fisik barang yang datang beserta kondisinya (**Baik** atau **Rusak**). *(Catatan: Di tahap ke-8 ini barang baru dicatat di area bongkar muat, saldo stok gudang belum bertambah).* |
+| **7** | **Pengiriman** | Barang sudah dikirim oleh Supplier melalui ekspedisi. Data yang dapat diisi (opsional): moda pengiriman (darat/laut/udara), nomor resi/kontainer, dan perkiraan tanggal tiba. |
+| **8** | **Unloading (Bongkar Muat)** | Barang tiba di Gudang Pusat! Petugas Gudang membongkar muatan dan mencatat jumlah fisik barang yang datang. Sistem menentukan kondisinya: **Sesuai**, **Tidak Sesuai (Rugi)** jika kurang, atau **Tidak Sesuai (Untung)** jika lebih. Catatan wajib diisi untuk Rugi dan Untung. Harga HPP per satuan tetap sesuai PO. *(Catatan: Di tahap ke-8 ini barang baru dicatat di area bongkar muat, saldo stok gudang belum bertambah).* |
 | **9** | **Input Sistem (Posting Stok)** | Setelah pengecekan selesai, Petugas Gudang menyelesaikan **Tahap 9 (Input Sistem)**. Saat inilah **saldo stok di Gudang Pusat resmi bertambah otomatis**, status PO menjadi **Selesai**, dan sistem otomatis merekam lama waktu pengiriman Supplier tersebut! |
 
 > [!TIP]
 > **Bagaimana Jika Ada Perubahan Data Saat PO Sudah Berjalan?**
-> - **Ubah Info Pengiriman/Catatan (Direct Edit):** Jika hanya ingin melengkapi nomor resi, nama ekspedisi, nomor invoice, atau catatan, klik tombol **`Direct Edit`**. Perubahan langsung tersimpan tanpa perlu persetujuan ulang Manager.
+> - **Ubah Info Pengiriman/Catatan (Direct Edit):** Jika hanya ingin melengkapi nomor resi, nomor invoice, atau catatan, klik tombol **`Direct Edit`**. Perubahan langsung tersimpan tanpa perlu persetujuan ulang Manager.
 > - **Revisi Harga atau Jumlah Barang (`Ajukan Revisi`):** Jika Supplier mengubah harga, diskon, ongkir, atau jumlah barang (selama PO belum sampai di tahap Unloading), klik tombol **`Ajukan Revisi`**. Setelah Manager menyetujui usulan revisi tersebut, perhitungan harga dan HPP di PO akan otomatis diperbarui.
 
 ---

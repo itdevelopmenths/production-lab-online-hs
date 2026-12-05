@@ -710,9 +710,9 @@ class PurchasingComprehensiveQATest extends TestCase
 
     /**
      * TC-PAY-02: Pembayaran sebagian (Parsial):
-     * Status pembayaran PO berubah menjadi 'parsial', sisa tagihan berkurang tepat.
+     * Status pembayaran PO berubah menjadi 'belum_lunas', sisa tagihan berkurang tepat.
      */
-    public function test_pay_02_partial_payment_marks_po_as_parsial(): void
+    public function test_pay_02_partial_payment_keeps_po_belum_lunas(): void
     {
         $po = $this->createTestPo(['grand_total' => 3000000, 'status' => 'dikirim_ke_gudang']);
 
@@ -725,7 +725,7 @@ class PurchasingComprehensiveQATest extends TestCase
             ->assertSessionHas('success');
 
         $po->refresh();
-        $this->assertEquals('parsial', $po->status_pembayaran);
+        $this->assertEquals('belum_lunas', $po->status_pembayaran);
         $this->assertEquals(2000000, $po->sisaTagihan());
     }
 
@@ -1181,7 +1181,7 @@ class PurchasingComprehensiveQATest extends TestCase
         $poParsial = $this->createTestPo([
             'no_po' => 'PO-CONSIST-02',
             'grand_total' => 4000000,
-            'status_pembayaran' => 'parsial',
+            'status_pembayaran' => 'belum_lunas',
         ]);
         $poParsial->payments()->create([
             'skema' => 'tempo',

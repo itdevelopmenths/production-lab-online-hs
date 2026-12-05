@@ -250,7 +250,7 @@ class QaStageDurationTest extends TestCase
         $this->post(route('purchasing.stages.lanjut-tempo', $po), $durasi)->assertSessionHasNoErrors();
         $this->post($this->completeUrl($po, PoStage::STAGE_5), $durasi)->assertSessionHasNoErrors();
         $this->post($this->completeUrl($po, PoStage::STAGE_6), $durasi + [
-            'shipping' => ['ekspedisi' => 'JNE Cargo', 'no_resi' => 'JNE123456'],
+            'shipping' => ['no_resi' => 'JNE123456'],
         ])->assertSessionHasNoErrors();
 
         $po->load('items');

@@ -58,7 +58,7 @@ class PurchaseOrder extends Model
 
     public const STATUS = ['draft', 'berjalan', 'diajukan', 'disetujui', 'dikirim_ke_gudang', 'selesai', 'dibatalkan'];
     public const SKEMA_BAYAR = ['tempo', 'termin', 'pelunasan', 'cash'];
-    public const STATUS_PEMBAYARAN = ['belum_lunas', 'parsial', 'lunas', 'overdue', 'batal'];
+    public const STATUS_PEMBAYARAN = ['belum_lunas', 'lunas', 'overdue', 'batal'];
 
     public function stages(): HasMany
     {
@@ -384,8 +384,6 @@ class PurchaseOrder extends Model
 
             if ($hasOverdue) {
                 $this->status_pembayaran = 'overdue';
-            } elseif ($dibayar > 0) {
-                $this->status_pembayaran = 'parsial';
             } else {
                 $this->status_pembayaran = 'belum_lunas';
             }

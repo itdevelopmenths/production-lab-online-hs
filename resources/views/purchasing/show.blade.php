@@ -963,8 +963,8 @@
                             <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                                 <div class="flex flex-wrap items-center gap-2">
                                     <span class="font-medium text-foreground">Terima: {{ $bardat->tanggal_terima->format('d/m/Y') }}</span>
-                                    <x-badge :variant="$bardat->kondisi === 'baik' ? 'success' : 'warning'" size="sm">
-                                        Kondisi {{ ucfirst(str_replace('_',' ', $bardat->kondisi)) }}
+                                    <x-badge :variant="\App\Models\BarangDatang::varianKondisi($bardat->kondisi)" size="sm">
+                                        {{ \App\Models\BarangDatang::labelKondisi($bardat->kondisi) }}
                                     </x-badge>
                                     @if($hasStages && $bardat->status_posting === 'belum')
                                         <x-badge variant="neutral" size="sm">Menunggu Posting Stok</x-badge>
@@ -987,7 +987,8 @@
                                             <th scope="col" class="py-2 px-3">Bahan</th>
                                             <th scope="col" class="py-2 px-3 text-right whitespace-nowrap">Diterima</th>
                                             <th scope="col" class="py-2 px-3 text-right whitespace-nowrap">Selisih</th>
-                                            <th scope="col" class="py-2 px-3">Keterangan Selisih</th>
+                                            <th scope="col" class="py-2 px-3">Kondisi</th>
+                                            <th scope="col" class="py-2 px-3">Catatan</th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-border bg-card">
@@ -1013,12 +1014,15 @@
                                             </td>
                                             <td class="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
                                                 @if($selisihVal < 0)
-                                                    <span class="text-destructive font-medium">{{ $fmtQtyDisplay($selisihVal) }} (Kurang)</span>
+                                                    <span class="text-destructive font-medium">{{ $fmtQtyDisplay($selisihVal) }}</span>
                                                 @elseif($selisihVal > 0)
-                                                    <span class="text-foreground dark:text-foreground font-medium">+{{ $fmtQtyDisplay($selisihVal) }} (Lebih)</span>
+                                                    <span class="text-foreground font-medium">+{{ $fmtQtyDisplay($selisihVal) }}</span>
                                                 @else
-                                                    <span class="text-foreground dark:text-foreground">Sesuai</span>
+                                                    <span class="text-muted-foreground">0</span>
                                                 @endif
+                                            </td>
+                                            <td class="py-2.5 px-3 whitespace-nowrap">
+                                                <x-badge :variant="\App\Models\BarangDatang::varianKondisi($bItem->kondisi())" size="sm">{{ \App\Models\BarangDatang::labelKondisi($bItem->kondisi()) }}</x-badge>
                                             </td>
                                             <td class="py-2.5 px-3 text-muted-foreground italic">{{ $bItem->keterangan_selisih ?? '—' }}</td>
                                         </tr>
@@ -1128,7 +1132,7 @@
 
                 {{-- Formulir Pemeriksaan Fisik & Unloading (Stage 7 PRD v2.4 8-Stage) --}}
                 @if($hasStages && $po->stage_aktif === \App\Models\PoStage::STAGE_7 && !in_array($po->status, ['selesai', 'dibatalkan']))
-                <x-card variant="elevated" title="Pemeriksaan Fisik & Unloading di Gudang (Tahap 7)" subtitle="Hitung kuantitas fisik aktual yang diturunkan di gudang. Jika ada bahan rusak/kurang, input kuantitas riil yang diterima dan catat keterangan selisih.">
+                <x-card variant="elevated" title="Pemeriksaan Fisik & Unloading di Gudang (Tahap 7)" subtitle="Isi kuantitas fisik yang diturunkan di gudang. Kondisi ditentukan otomatis dari selisih terhadap PO; jika tidak sesuai, catatan wajib diisi. HPP tetap mengikuti harga PO.">
                     <form method="POST" action="{{ route('purchasing.stages.complete', [$po, \App\Models\PoStage::STAGE_7]) }}" class="space-y-4" x-data="bardatForm()">
                         @csrf
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -1140,24 +1144,10 @@
                                 <input type="hidden" name="physical_check[gudang_id]" value="{{ $targetGudang?->id }}">
                                 <input type="text" value="{{ $targetGudang?->nama ?? '—' }}" class="w-full border border-border bg-muted text-xs p-2 text-muted-foreground cursor-not-allowed rounded-[6px]" readonly>
                             </div>
-                            <div>
-                                <label class="block text-xs font-medium text-foreground mb-1">Kondisi Fisik Muatan <span class="text-destructive">*</span></label>
-                                <select name="physical_check[kondisi]" x-model="kondisiMuatan" class="w-full border border-input bg-background text-xs p-2 focus:border-ring focus:ring-1 focus:ring-ring outline-none rounded-[6px]">
-                                    <option value="baik">Baik (Sesuai Standar)</option>
-                                    <option value="rusak_sebagian">Rusak Sebagian</option>
-                                </select>
-                            </div>
                         </div>
 
                         <div class="border-t border-border pt-3 space-y-3">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <p class="text-xs font-medium text-foreground uppercase tracking-wider">Perhitungan Fisik Bahan Baku Masuk:</p>
-                                <template x-if="kondisiMuatan === 'rusak_sebagian'">
-                                    <span class="text-[11px] text-foreground bg-card border border-border px-2 py-0.5 rounded font-medium">
-                                        Muatan rusak sebagian: sesuaikan Qty Fisik yang layak terima &amp; wajib isi keterangan
-                                    </span>
-                                </template>
-                            </div>
+                            <p class="text-xs font-medium text-foreground uppercase tracking-wider">Perhitungan Fisik Bahan Baku Masuk:</p>
 
                             @foreach($po->items as $i => $it)
                             <div class="p-3 bg-gray-50 dark:bg-gray-800/40 border border-border rounded-lg text-xs space-y-2">
@@ -1177,26 +1167,28 @@
                                         <span class="text-muted-foreground">{{ $it->produk->satuan }}</span>
 
                                         <template x-if="getDiff({{ $i }}) < 0">
-                                            <span class="px-2 py-0.5 rounded text-[10px] tabular-nums font-medium bg-destructive/10 text-destructive border border-destructive/20" x-text="'Kurang: ' + getDiff({{ $i }})"></span>
+                                            <span class="px-2 py-0.5 rounded text-[10px] tabular-nums font-medium bg-destructive/10 text-destructive border border-destructive/20" x-text="'Tidak Sesuai (Rugi): ' + getDiff({{ $i }})"></span>
                                         </template>
                                         <template x-if="getDiff({{ $i }}) > 0">
-                                            <span class="px-2 py-0.5 rounded text-[10px] tabular-nums font-medium bg-card text-foreground border border-border" x-text="'Lebih: +' + getDiff({{ $i }})"></span>
+                                            <span class="px-2 py-0.5 rounded text-[10px] tabular-nums font-medium bg-card text-foreground border border-border" x-text="'Tidak Sesuai (Untung): +' + getDiff({{ $i }})"></span>
                                         </template>
                                         <template x-if="getDiff({{ $i }}) === 0">
-                                            <span class="px-2 py-0.5 rounded text-[10px] tabular-nums font-medium bg-card text-foreground border border-border">✓ Sesuai</span>
+                                            <span class="px-2 py-0.5 rounded text-[10px] tabular-nums font-medium bg-card text-foreground border border-border">Sesuai</span>
                                         </template>
                                     </div>
                                 </div>
 
-                                <div x-show="isDiscrepancyRequired({{ $i }})" x-cloak class="pt-2 border-t border-border">
-                                    <label class="block text-[11px] font-medium text-destructive mb-1">
-                                        Keterangan Alasan Selisih / Kerusakan <span class="text-destructive">*</span>:
+                                <div x-show="getDiff({{ $i }}) !== 0" x-cloak class="pt-2 border-t border-border">
+                                    <label for="catatan-unloading-{{ $it->id }}" class="block text-[11px] font-medium text-foreground mb-1">
+                                        Catatan <span class="text-destructive">*</span>
                                     </label>
-                                    <input type="text"
+                                    <input type="text" id="catatan-unloading-{{ $it->id }}"
                                         name="physical_check[items][{{ $it->id }}][keterangan_selisih]"
-                                        :required="isDiscrepancyRequired({{ $i }})"
-                                        placeholder="Contoh: 2 botol pecah saat unloading / vendor mengirim kurang"
-                                        class="w-full border border-destructive/40 text-xs p-1.5 bg-card text-foreground focus:border-destructive focus:ring-1 focus:ring-destructive outline-none rounded-[6px]">
+                                        :required="getDiff({{ $i }}) !== 0"
+                                        :disabled="getDiff({{ $i }}) === 0"
+                                        :placeholder="getDiff({{ $i }}) < 0 ? 'Contoh: 2 botol pecah / menguap' : 'Contoh: bonus gratis dari supplier'"
+                                        maxlength="500"
+                                        class="w-full border border-input text-xs p-1.5 bg-card text-foreground focus:border-ring focus:ring-1 focus:ring-ring outline-none rounded-[6px]">
                                 </div>
                             </div>
                             @endforeach
@@ -1224,8 +1216,8 @@
                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-lg bg-gray-50 dark:bg-gray-800/40 border border-border">
                             <div class="flex items-center gap-2.5 flex-wrap">
                                 <span class="font-medium text-foreground">Kondisi Hasil Bongkar:</span>
-                                <x-badge :variant="$latestBardat->kondisi === 'baik' ? 'success' : 'warning'" size="sm">
-                                    {{ str_replace('_', ' ', $latestBardat->kondisi) }}
+                                <x-badge :variant="\App\Models\BarangDatang::varianKondisi($latestBardat->kondisi)" size="sm">
+                                    {{ \App\Models\BarangDatang::labelKondisi($latestBardat->kondisi) }}
                                 </x-badge>
                                 <span class="text-muted-foreground text-[11px] hidden sm:inline">
                                     · Waktu: {{ $latestBardat->created_at?->format('d/m/Y H:i') }}
@@ -1244,7 +1236,8 @@
                                         <th class="p-2.5 text-right">Dipesan (PO)</th>
                                         <th class="p-2.5 text-right font-medium text-foreground">Fisik Diterima</th>
                                         <th class="p-2.5 text-right">Selisih</th>
-                                        <th class="p-2.5">Keterangan Selisih / Kerusakan</th>
+                                        <th class="p-2.5">Kondisi</th>
+                                        <th class="p-2.5">Catatan</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-border bg-card">
@@ -1262,12 +1255,15 @@
                                         </td>
                                         <td class="p-2.5 text-right tabular-nums font-medium whitespace-nowrap">
                                             @if($stg9Selisih < 0)
-                                                <span class="text-destructive">{{ $fmtQtyDisplay($stg9Selisih) }} (Kurang/Rusak)</span>
+                                                <span class="text-destructive">{{ $fmtQtyDisplay($stg9Selisih) }}</span>
                                             @elseif($stg9Selisih > 0)
-                                                <span class="text-foreground dark:text-foreground">+{{ $fmtQtyDisplay($stg9Selisih) }} (Lebih)</span>
+                                                <span class="text-foreground">+{{ $fmtQtyDisplay($stg9Selisih) }}</span>
                                             @else
-                                                <span class="text-foreground dark:text-foreground">✓ Sesuai</span>
+                                                <span class="text-muted-foreground">0</span>
                                             @endif
+                                        </td>
+                                        <td class="p-2.5 whitespace-nowrap">
+                                            <x-badge :variant="\App\Models\BarangDatang::varianKondisi($bItem->kondisi())" size="sm">{{ \App\Models\BarangDatang::labelKondisi($bItem->kondisi()) }}</x-badge>
                                         </td>
                                         <td class="p-2.5 text-muted-foreground italic">{{ $bItem->keterangan_selisih ?? '—' }}</td>
                                     </tr>
@@ -1482,10 +1478,6 @@
                             @if(auth()->user()->can('purchasing.edit') || auth()->user()->can('purchasing.receive'))
                             <form method="POST" action="{{ route('purchasing.stages.complete', [$po, \App\Models\PoStage::STAGE_6]) }}" class="space-y-2.5 text-xs">
                                 @csrf
-                                <div>
-                                    <label class="po-label">Ekspedisi / Kurir <span class="text-destructive">*</span></label>
-                                    <input type="text" name="shipping[ekspedisi]" value="{{ $po->pengiriman?->ekspedisi ?? '' }}" required placeholder="JNE Cargo, Truk Vendor" class="po-field">
-                                </div>
                                 <div class="grid grid-cols-2 gap-2">
                                     <div>
                                         <label class="po-label">No. Resi <span class="text-muted-foreground font-normal">(ops.)</span></label>
@@ -1748,7 +1740,6 @@
                                 $tmBadge = match($tm->status) {
                                     'overdue' => 'danger',
                                     'belum_dibayar' => 'warning',
-                                    'parsial' => 'info',
                                     'lunas' => 'success',
                                     default => 'neutral',
                                 };
@@ -1760,7 +1751,7 @@
                                 </div>
                                 <div class="text-right shrink-0">
                                     <div class="tabular-nums font-medium text-foreground">Rp {{ number_format($tm->nominal_tagihan, 0, ',', '.') }}</div>
-                                    <x-badge :variant="$tmBadge" :dot="true" size="sm">{{ ucfirst(str_replace('_',' ', $tm->status)) }}</x-badge>
+                                    <x-badge :variant="$tmBadge" :dot="true" size="sm">{{ $tm->status === 'parsial' ? 'Belum lunas' : ucfirst(str_replace('_',' ', $tm->status)) }}</x-badge>
                                 </div>
                             </div>
                             @endforeach
@@ -2380,7 +2371,6 @@
     <script>
         function bardatForm() {
             return {
-                kondisiMuatan: 'baik',
                 receiptItems: [
                     @foreach($po->items as $it)
                     { qty_po: {{ (float)$it->qty }}, qty_terima: {{ (float)$it->qty }} },
@@ -2391,9 +2381,6 @@
                     if (!item) return 0;
                     const diff = (parseFloat(item.qty_terima) || 0) - (parseFloat(item.qty_po) || 0);
                     return Math.round(diff * 100) / 100;
-                },
-                isDiscrepancyRequired(idx) {
-                    return this.getDiff(idx) !== 0 || this.kondisiMuatan === 'rusak_sebagian';
                 }
             };
         }

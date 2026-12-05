@@ -27,6 +27,11 @@ class BarangDatangItem extends Model
         'selisih' => 'decimal:2',
     ];
 
+    public function kondisi(): string
+    {
+        return BarangDatang::kondisiDariSelisih((float) $this->selisih);
+    }
+
     public function barangDatang(): BelongsTo
     {
         return $this->belongsTo(BarangDatang::class, 'bardat_id');

@@ -177,7 +177,6 @@
                             <option value="">— Semua Status Bayar —</option>
                             <option value="overdue">🔴 Overdue (Jatuh Tempo - Prioritas)</option>
                             <option value="belum_lunas">🟡 Belum Lunas</option>
-                            <option value="parsial">🔵 Parsial (Sebagian)</option>
                             <option value="lunas">🟢 Lunas</option>
                             <option value="batal">⚫ Batal</option>
                         </select>
@@ -513,7 +512,6 @@
             if (norm.includes('batal')) return tblStatus('Batal', 'bad');
             if (norm.includes('overdue')) return tblStatus('Overdue', 'bad');
             if (norm.includes('belum')) return tblStatus('Belum Lunas', 'warn');
-            if (norm.includes('parsial')) return tblStatus('Parsial', 'info');
             if (norm.includes('lunas')) return tblStatus('Lunas', 'ok');
             return tblStatus(data.replace(/_/g, ' '), '');
         }

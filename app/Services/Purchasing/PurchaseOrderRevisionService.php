@@ -45,7 +45,7 @@ class PurchaseOrderRevisionService
             }
 
             $allowedPoFields = ['catatan', 'eta', 'eta_supplier', 'no_referensi_supplier', 'no_invoice'];
-            $allowedPengirimanFields = ['ekspedisi', 'moda', 'no_resi', 'no_kontainer', 'jumlah_koli', 'berat_kg', 'catatan_pengemasan', 'eta_tiba'];
+            $allowedPengirimanFields = ['moda', 'no_resi', 'no_kontainer', 'jumlah_koli', 'berat_kg', 'catatan_pengemasan', 'eta_tiba'];
 
             $pengiriman = PoPengiriman::firstOrCreate(['po_id' => $lockedPo->id]);
 

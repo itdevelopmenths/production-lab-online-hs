@@ -471,7 +471,6 @@ class PurchasingStageService
 
     /**
      * Selesaikan Stage 6 (Pengiriman & Logistik) -> Buka Stage 7 (Unloading di Gudang).
-     * Wajib mengisi ekspedisi (BR-11, TC-08).
      */
     public function completeStage6(PurchaseOrder $po, User $actor, array $shippingData = [], ?DateTimeInterface $waktuSelesai = null, ?string $catatan = null): PoStage
     {
@@ -482,9 +481,6 @@ class PurchasingStageService
             $this->validateTimeWindow($current->waktu_mulai, $selesai);
 
             $pengiriman = PoPengiriman::firstOrCreate(['po_id' => $po->id]);
-            if (isset($shippingData['ekspedisi'])) {
-                $pengiriman->ekspedisi = $shippingData['ekspedisi'];
-            }
             if (isset($shippingData['moda'])) {
                 $pengiriman->moda = $shippingData['moda'];
             }
@@ -497,13 +493,6 @@ class PurchasingStageService
             if (isset($shippingData['eta_tiba'])) {
                 $pengiriman->eta_tiba = $shippingData['eta_tiba'];
             }
-
-            // TC-08: Ekspedisi wajib diisi
-            if (empty(trim((string) $pengiriman->ekspedisi))) {
-                throw ValidationException::withMessages([
-                    'ekspedisi' => 'Informasi ekspedisi wajib diisi sebelum pengiriman diselesaikan.',
-                ]);
-            }
             $pengiriman->save();
 
             $current->update([
@@ -513,7 +502,7 @@ class PurchasingStageService
                 'pic_user_id' => $actor->id,
                 'dicatat_oleh' => $actor->id,
                 'dicatat_pada' => now(),
-                'catatan' => $catatan ?: 'Barang telah dikirim oleh ekspedisi',
+                'catatan' => $catatan ?: 'Barang telah dikirim',
             ]);
 
             // Buka Stage 7 (Unloading di Gudang)
@@ -566,12 +555,21 @@ class PurchasingStageService
                     $qtyFisik = (float) $poItem->qty;
                 }
 
+                $selisih = round($qtyFisik - (float) $poItem->qty, 2);
+                $catatanSelisih = trim((string) ($inputItem['keterangan_selisih'] ?? ''));
+
+                if ($selisih != 0 && $catatanSelisih === '') {
+                    throw ValidationException::withMessages([
+                        "physical_check.items.{$poItem->id}.keterangan_selisih" => 'Catatan wajib diisi jika kondisi barang tidak sesuai (rugi atau untung).',
+                    ]);
+                }
+
                 $preparedItems[] = [
                     'po_item_id' => $poItem->id,
                     'qty_fisik' => $qtyFisik,
                     'qty_diterima' => null, // Belum final
-                    'selisih' => round($qtyFisik - (float) $poItem->qty, 2),
-                    'keterangan_selisih' => !empty($inputItem['keterangan_selisih']) ? trim((string) $inputItem['keterangan_selisih']) : null,
+                    'selisih' => $selisih,
+                    'keterangan_selisih' => $selisih != 0 ? $catatanSelisih : null,
                 ];
             }
 
@@ -580,7 +578,10 @@ class PurchasingStageService
                 'po_id' => $po->id,
                 'tanggal_terima' => $selesai->toDateString(),
                 'waktu_tiba' => $selesai,
-                'kondisi' => $physicalCheckData['kondisi'] ?? 'baik',
+                'kondisi' => BarangDatang::ringkasKondisi(array_map(
+                    fn (array $item) => BarangDatang::kondisiDariSelisih($item['selisih']),
+                    $preparedItems
+                )),
                 'status_posting' => 'belum',
                 'created_by' => $gudangUser->id,
             ]);

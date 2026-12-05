@@ -14,7 +14,6 @@ class PoPengiriman extends Model
         'jumlah_koli',
         'berat_kg',
         'catatan_pengemasan',
-        'ekspedisi',
         'moda',
         'no_resi',
         'no_kontainer',

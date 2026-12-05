@@ -174,7 +174,7 @@ class PurchasingRevampFlowTest extends TestCase
         ])->assertSessionHas('success');
 
         $po->refresh();
-        $this->assertEquals('parsial', $po->status_pembayaran);
+        $this->assertEquals('belum_lunas', $po->status_pembayaran);
         $this->assertEquals(1000000, $po->sisaTagihan());
 
         // 7. Purchasing pays Pelunasan (Rp 1.000.000)
@@ -729,7 +729,7 @@ class PurchasingRevampFlowTest extends TestCase
         $payRes->assertSessionHas('success');
 
         $poTempo->refresh();
-        $this->assertEquals('parsial', $poTempo->status_pembayaran);
+        $this->assertEquals('belum_lunas', $poTempo->status_pembayaran);
         $this->assertEquals(750000.0, (float) $poTempo->totalDibayar());
         $this->assertEquals(1250000.0, (float) $poTempo->sisaTagihan());
         $this->assertEquals($newTempoDate, $poTempo->tanggal_tempo->format('Y-m-d'), 'Tanggal tempo PO wajib diperbarui oleh fitur adjustment tempo');

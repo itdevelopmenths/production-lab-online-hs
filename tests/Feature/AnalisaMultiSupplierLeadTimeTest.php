@@ -354,7 +354,7 @@ class AnalisaMultiSupplierLeadTimeTest extends TestCase
         $t5 = $t4->copy()->addHours(12); // stage 5 = 0.5 hari
         $stageService->completeStage5($po, $this->purchasing, $t5);
         $t6 = $t5->copy()->addHours(72); // stage 6 (pengiriman) = 3.0 hari
-        $stageService->completeStage6($po, $this->purchasing, ['ekspedisi' => 'JNE', 'no_resi' => 'RESI-01', 'jumlah_koli' => 1, 'berat_kg' => 10], $t6);
+        $stageService->completeStage6($po, $this->purchasing, ['no_resi' => 'RESI-01', 'jumlah_koli' => 1, 'berat_kg' => 10], $t6);
         $t7 = $t6->copy()->addHours(12); // stage 7 (unloading) = 0.5 hari
         $stageService->completeStage7($po, $gudangUser, [
             'kondisi' => 'baik',

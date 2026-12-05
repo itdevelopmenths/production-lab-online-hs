@@ -324,11 +324,11 @@
                         </x-nav-group>
                         @endcanany
 
-                        @canany(['produk.view', 'kategori.view', 'varian.view', 'klasifikasi_abc.view', 'gudang.view', 'supplier.view', 'uom.view', 'bom.view', 'bom.import', 'divisi.view'])
+                        @canany(['produk.view', 'kategori.view', 'varian.view', 'klasifikasi_abc.view', 'gudang.view', 'supplier.view', 'uom.view', 'bom.view', 'divisi.view'])
                         <x-nav-group
                             title="Master Data"
                             :active="request()->routeIs('produk.*') || request()->routeIs('kategori.*') || request()->routeIs('varian.*') || request()->routeIs('klasifikasi-abc.*') || request()->routeIs('gudang.*') || request()->routeIs('supplier.*') || request()->routeIs('uom.*') || request()->routeIs('bom.*') || request()->routeIs('divisi.*')"
-                            keywords="master data produk barang katalog sku kategori category varian variant klasifikasi abc analisa gudang warehouse supplier vendor pemasok satuan uom unit bom resep formula impor import csv divisi departemen">
+                            keywords="master data produk barang katalog sku kategori category varian variant klasifikasi abc analisa gudang warehouse supplier vendor pemasok satuan uom unit bom resep formula divisi departemen">
                             <x-slot:icon>
                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
                             </x-slot:icon>
@@ -406,14 +406,6 @@
                             <div x-show="!menuQuery || 'master data bom resep formula'.includes(menuQuery.toLowerCase())">
                                 <x-nav-item href="{{ route('bom.index') }}" :active="request()->routeIs('bom.index') || request()->routeIs('bom.edit')" :isChild="true">
                                     BOM (Resep)
-                                </x-nav-item>
-                            </div>
-                            @endcan
-
-                            @can('bom.import')
-                            <div x-show="!menuQuery || 'master data impor bom import csv'.includes(menuQuery.toLowerCase())">
-                                <x-nav-item href="{{ route('bom.import-page') }}" :active="request()->routeIs('bom.import*')" :isChild="true">
-                                    Impor BOM
                                 </x-nav-item>
                             </div>
                             @endcan

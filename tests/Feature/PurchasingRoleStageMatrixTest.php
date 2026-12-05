@@ -86,7 +86,7 @@ class PurchasingRoleStageMatrixTest extends TestCase
             PoStage::STAGE_2 => fn () => $this->stageService->approveStage2($po, $this->manager),
             PoStage::STAGE_4 => fn () => $this->stageService->completeStage4Tempo($po, $this->manager),
             PoStage::STAGE_5 => fn () => $this->stageService->completeStage5($po, $this->manager),
-            PoStage::STAGE_6 => fn () => $this->stageService->completeStage6($po, $this->manager, ['ekspedisi' => 'JNE']),
+            PoStage::STAGE_6 => fn () => $this->stageService->completeStage6($po, $this->manager, []),
             PoStage::STAGE_7 => fn () => $this->stageService->completeStage7($po, $this->manager, [
                 'kondisi' => 'baik',
                 'items' => [
@@ -122,7 +122,7 @@ class PurchasingRoleStageMatrixTest extends TestCase
             'dibayarkan' => [PoStage::STAGE_4, fn (PurchaseOrder $po) => route('purchasing.stages.dibayarkan', $po), [], ['purchasing', 'manager']],
             'lanjut tempo' => [PoStage::STAGE_4, fn (PurchaseOrder $po) => route('purchasing.stages.lanjut-tempo', $po), [], ['purchasing', 'manager']],
             'po terbit' => [PoStage::STAGE_5, $stage(PoStage::STAGE_5), [], ['purchasing', 'manager']],
-            'pengiriman' => [PoStage::STAGE_6, $stage(PoStage::STAGE_6), ['shipping' => ['ekspedisi' => 'JNE']], ['purchasing', 'gudang', 'manager']],
+            'pengiriman' => [PoStage::STAGE_6, $stage(PoStage::STAGE_6), ['shipping' => []], ['purchasing', 'gudang', 'manager']],
             'unloading' => [PoStage::STAGE_7, $stage(PoStage::STAGE_7), ['physical_check' => ['kondisi' => 'baik']], ['gudang', 'manager']],
             'input sistem' => [PoStage::STAGE_8, $stage(PoStage::STAGE_8), ['no_resi' => 'RESI-001'], ['gudang', 'manager']],
             'record payment' => [PoStage::STAGE_4, fn (PurchaseOrder $po) => route('purchasing.pay', $po), [], ['purchasing', 'manager']],

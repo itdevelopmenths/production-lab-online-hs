@@ -125,7 +125,7 @@ class PurchasingNineStageAndLeadTimeTest extends TestCase
 
         // Stage 6 -> 7 (Pengiriman ke Unloading)
         $t6 = $t5->copy()->addHours(24);
-        $this->stageService->completeStage6($po, $this->purchasing, ['ekspedisi' => 'JNE Cargo', 'no_resi' => 'JNE123456'], $t6);
+        $this->stageService->completeStage6($po, $this->purchasing, ['no_resi' => 'JNE123456'], $t6);
         $this->assertEquals(PoStage::STAGE_7, $po->stage_aktif);
 
         // Stage 7 -> 8 (Unloading di Gudang, belum posting stok)
@@ -255,7 +255,7 @@ class PurchasingNineStageAndLeadTimeTest extends TestCase
         $this->assertEquals('berjalan', $stage6->status);
 
         // Advance to Stage 7
-        $this->stageService->completeStage6($po, $this->purchasing, ['ekspedisi' => 'SiCepat Cargo']);
+        $this->stageService->completeStage6($po, $this->purchasing, []);
         $this->assertEquals(PoStage::STAGE_7, $po->fresh()->stage_aktif);
 
         // Advance to Stage 8
@@ -310,7 +310,6 @@ class PurchasingNineStageAndLeadTimeTest extends TestCase
 
         // Complete Stage 6 WITH resi
         $this->stageService->completeStage6($po, $this->purchasing, [
-            'ekspedisi' => 'JNE Express',
             'no_resi' => 'JNE-EXISTING-12345',
         ]);
 
@@ -369,9 +368,9 @@ class PurchasingNineStageAndLeadTimeTest extends TestCase
     }
 
     /**
-     * TC-08: Pengiriman tidak dapat diselesaikan tanpa informasi ekspedisi.
+     * TC-08: Pengiriman dapat diselesaikan tanpa data pengiriman apa pun.
      */
-    public function test_tc08_shipping_stage_requires_expedition_info(): void
+    public function test_tc08_shipping_stage_completes_without_shipping_data(): void
     {
         $po = $this->createSamplePo('tempo');
         $po->stage_aktif = PoStage::STAGE_6;
@@ -384,8 +383,9 @@ class PurchasingNineStageAndLeadTimeTest extends TestCase
             'waktu_mulai' => now()->subHours(2),
         ]);
 
-        $this->expectException(ValidationException::class);
-        $this->stageService->completeStage6($po, $this->purchasing, ['ekspedisi' => '']);
+        $this->stageService->completeStage6($po, $this->purchasing);
+
+        $this->assertEquals(PoStage::STAGE_7, $po->fresh()->stage_aktif);
     }
 
     /**
@@ -470,7 +470,7 @@ class PurchasingNineStageAndLeadTimeTest extends TestCase
 
         $bardat = $po->barangDatang()->where('status_posting', 'belum')->first();
         $this->assertNotNull($bardat);
-        $this->assertEquals('rusak_sebagian', $bardat->kondisi);
+        $this->assertEquals('tidak_sesuai_rugi', $bardat->kondisi);
 
         $bItem1 = $bardat->items()->where('po_item_id', $item1->id)->firstOrFail();
         $bItem2 = $bardat->items()->where('po_item_id', $item2->id)->firstOrFail();
@@ -490,8 +490,8 @@ class PurchasingNineStageAndLeadTimeTest extends TestCase
         $preStage8View->assertOk();
         $preStage8View->assertSee('Riwayat Penerimaan Barang di Gudang');
         $preStage8View->assertSee('Verifikasi dan Input Sistem Penerimaan (Tahap 8)');
-        $preStage8View->assertSee('-20 (Kurang)');
-        $preStage8View->assertSee('-20 (Kurang/Rusak)');
+        $preStage8View->assertSee('-20');
+        $preStage8View->assertSee('Tidak Sesuai (Rugi)');
         $preStage8View->assertDontSee('100,00');
         $preStage8View->assertDontSee('80,00');
         $preStage8View->assertDontSee('50,00');
@@ -535,7 +535,7 @@ class PurchasingNineStageAndLeadTimeTest extends TestCase
         $viewResponse->assertOk();
         $viewResponse->assertSee('Riwayat Penerimaan Barang di Gudang');
         $viewResponse->assertSee('Stok Diposting');
-        $viewResponse->assertSee('-20 (Kurang)');
+        $viewResponse->assertSee('Tidak Sesuai (Rugi)');
         $viewResponse->assertDontSee('100,00');
         $viewResponse->assertDontSee('80,00');
         $viewResponse->assertDontSee('-20,00');
@@ -686,7 +686,7 @@ class PurchasingNineStageAndLeadTimeTest extends TestCase
         $po->refreshStatusPembayaran();
         $po->save();
 
-        $this->assertEquals('parsial', $po->status_pembayaran);
+        $this->assertEquals('belum_lunas', $po->status_pembayaran);
 
         // TC-26: Tekan Dibayarkan -> Berhasil lanjut ke Stage 5 meski belum lunas
         $this->stageService->completeStage4WithPayment($po, $this->purchasing);
