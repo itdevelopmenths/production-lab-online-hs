@@ -239,8 +239,32 @@ flowchart LR
 | **4** | **Pembayaran** | Purchasing | Dua jalur penyelesaian:<br>1. **Tombol "Dibayarkan":** Wajib sudah mencatat minimal 1 pembayaran (DP/Termin/Pelunasan) dengan nominal $> 0$.<br>2. **Tombol "Lanjut tanpa DP":** Berlaku untuk semua skema bayar (Cash/Termin/Tempo), boleh lanjut tanpa uang muka; pembayaran dicatat menyusul. Pembayaran hanya dapat dicatat setelah PO disetujui Manager. |
 | **5** | **PO Terbit** | Purchasing | Dokumen PO resmi dikirimkan kepada supplier sebagai perintah pemenuhan pesanan. |
 | **6** | **Pengiriman** | Purchasing | Barang diserahkan ke ekspedisi. Data pengiriman bersifat opsional: moda pengiriman (darat/laut/udara), nomor resi, nomor kontainer, dan perkiraan tanggal tiba. |
-| **7** | **Unloading (Bongkar Muat)** | Gudang | Barang tiba di Gudang Pusat. Petugas gudang membongkar muatan dan mencatat jumlah fisik kedatangan. Kondisi per barang ditentukan sistem dari selisih terhadap qty PO: **Sesuai** (sama), **Tidak Sesuai (Rugi)** (kurang, misal rusak/menguap), atau **Tidak Sesuai (Untung)** (lebih, misal bonus supplier). Catatan wajib untuk Rugi dan Untung. HPP per satuan tetap mengikuti harga PO. **Saldo stok sistem belum bertambah pada tahap ini!** |
-| **8** | **Input Sistem (Posting Stok)** | Gudang | Petugas gudang menyelesaikan tahap ini. Secara otomatis:<br>1. Saldo stok **Gudang Pusat** bertambah sesuai jumlah fisik yang diterima.<br>2. Kartu Stok **Masuk (IN)** tercatat.<br>3. Status PO menjadi **Selesai**.<br>4. Sistem menghitung durasi menit & hari untuk seluruh tahap dan memperbarui rata-rata serta maksimum *Lead Time* supplier tersebut! |
+| **7** | **Unloading (Bongkar Muat)** | Gudang | Barang tiba di Gudang Pusat. Petugas gudang mencatat **Qty Fisik** (barang baik) dan, jika berbeda dari PO atau ada barang bermasalah, rincian per jenis beserta catatannya (lihat *Rincian Selisih Penerimaan* di bawah). HPP per satuan tetap mengikuti harga PO. **Saldo stok sistem belum bertambah pada tahap ini!** |
+| **8** | **Input Sistem (Posting Stok)** | Gudang | Petugas gudang menyelesaikan tahap ini. Secara otomatis:<br>1. Saldo stok **Gudang Pusat** bertambah sebesar Qty Fisik dikurangi barang retur.<br>2. Kartu Stok **Masuk (IN)** tercatat; barang rusak, susut, dan reject juga tercatat **Keluar (OUT)**.<br>3. Status PO menjadi **Selesai**.<br>4. Sistem menghitung durasi menit & hari untuk seluruh tahap dan memperbarui rata-rata serta maksimum *Lead Time* supplier tersebut! |
+
+**Rincian Selisih Penerimaan**
+
+| Jenis | Kelompok | Kartu Stok | Barang Rusak |
+|---|---|---|---|
+| Sesuai (dibuat sistem) | Sesuai | Masuk | tidak |
+| Rusak, Susut / Penguapan, Reject QC | Rugi | Masuk lalu Keluar | ya |
+| Kurang Kirim | Rugi | tidak dicatat | tidak |
+| Free / Bonus Supplier, Lebih Kirim Ditagih, Toleransi Kemasan / Timbang | Untung | Masuk | tidak |
+| Lebih Kirim Diretur | Untung | tidak dicatat | tidak |
+
+Aturan angka per barang: `total Untung - total Rugi = Qty Fisik - Qty PO`. Baris Sesuai = `Qty PO - total Rugi` dan tidak boleh negatif. Catatan wajib untuk setiap baris selain Sesuai. Jenis "Lebih Kirim, Ditagih" hanya label; tagihan PO tidak berubah.
+
+Contoh kartu stok (PO 100):
+
+| Kasus | Kartu Stok | Stok bertambah |
+|---|---|---|
+| Baik 90, rusak 10 | Masuk 100, Keluar 10 | 90 |
+| Baik 90, kurang kirim 10 | Masuk 90 | 90 |
+| Baik 200, free 100 | Masuk 200 | 200 |
+| Baik 120, retur 20 | Masuk 100 | 100 |
+| Baik 0, rusak 100 | Masuk 100, Keluar 100 | 0 |
+
+Penerimaan lama tanpa rincian tetap memakai aturan lama (selisih kurang dihitung rusak).
 
 User Gudang hanya dapat melihat PO mulai tahap PO Terbit; PO pada tahap sebelumnya tidak muncul di daftar dan tidak dapat dibuka lewat tautan langsung.
 

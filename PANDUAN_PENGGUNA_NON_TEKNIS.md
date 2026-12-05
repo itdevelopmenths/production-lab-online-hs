@@ -161,7 +161,7 @@ flowchart LR
 | **5** | **PO Terbit** | Dokumen PO resmi diterbitkan dan dikirimkan kepada Supplier. |
 | **6** | **Pengemasan** | Mencatat informasi kesiapan barang yang sedang dikemas oleh Supplier (jumlah koli, berat kg, dan catatan kemas). |
 | **7** | **Pengiriman** | Barang sudah dikirim oleh Supplier melalui ekspedisi. Data yang dapat diisi (opsional): moda pengiriman (darat/laut/udara), nomor resi/kontainer, dan perkiraan tanggal tiba. |
-| **8** | **Unloading (Bongkar Muat)** | Barang tiba di Gudang Pusat! Petugas Gudang membongkar muatan dan mencatat jumlah fisik barang yang datang. Sistem menentukan kondisinya: **Sesuai**, **Tidak Sesuai (Rugi)** jika kurang, atau **Tidak Sesuai (Untung)** jika lebih. Catatan wajib diisi untuk Rugi dan Untung. Harga HPP per satuan tetap sesuai PO. *(Catatan: Di tahap ke-8 ini barang baru dicatat di area bongkar muat, saldo stok gudang belum bertambah).* |
+| **8** | **Unloading (Bongkar Muat)** | Barang tiba di Gudang Pusat! Petugas Gudang membongkar muatan dan mengisi **Qty Fisik** (barang yang baik). Jika berbeda dari PO, klik **Tambah rincian**, pilih jenisnya (Rusak, Susut, Reject QC, Kurang Kirim, Free, Lebih Ditagih, Toleransi, atau Retur), isi jumlah dan catatan sampai selisihnya terjelaskan semua. Harga HPP per satuan tetap sesuai PO. *(Catatan: Di tahap ke-8 ini barang baru dicatat di area bongkar muat, saldo stok gudang belum bertambah).* |
 | **9** | **Input Sistem (Posting Stok)** | Setelah pengecekan selesai, Petugas Gudang menyelesaikan **Tahap 9 (Input Sistem)**. Saat inilah **saldo stok di Gudang Pusat resmi bertambah otomatis**, status PO menjadi **Selesai**, dan sistem otomatis merekam lama waktu pengiriman Supplier tersebut! |
 
 > [!TIP]
