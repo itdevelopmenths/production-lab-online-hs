@@ -181,23 +181,48 @@ class PurchasingKondisiUnloadingTest extends TestCase
         }
     }
 
-    public function test_halaman_po_tanpa_dropdown_kondisi_dan_menampilkan_kondisi_serta_catatan(): void
+    public function test_form_dan_tabel_rincian(): void
     {
         $po = $this->poAtUnloading();
         $this->actingAs($this->gudangUser);
 
-        $this->get(route('purchasing.show', $po))
-            ->assertOk()
-            ->assertDontSee('physical_check[kondisi]', false)
-            ->assertSee('Tidak Sesuai (Rugi)')
-            ->assertSee('Tidak Sesuai (Untung)');
+        $this->get(route('purchasing.show', $po))->assertOk()
+            ->assertSee('Tambah rincian')
+            ->assertSee('Kurang Kirim')
+            ->assertSee('[rincian]', false)
+            ->assertDontSee('[keterangan_selisih]', false);
 
-        $this->stages->completeStage7($po, $this->gudangUser, [
-            'items' => [$po->items[0]->id => ['qty_fisik' => 90, 'rincian' => [['jenis' => 'rusak', 'qty' => 10, 'catatan' => 'Botol pecah']]]],
-        ]);
+        $this->terima($po, 90, [['rusak', 5, 'botol pecah'], ['kurang_kirim', 5, 'supplier kurang']]);
 
-        $this->get(route('purchasing.show', $po))
+        $this->get(route('purchasing.show', $po))->assertOk()
+            ->assertSeeInOrder(['Jenis', 'Qty', 'Catatan', 'Sesuai', 'Rusak', 'botol pecah', 'Kurang Kirim', 'supplier kurang']);
+    }
+
+    public function test_input_bertahan_setelah_ditolak_server(): void
+    {
+        $po = $this->poAtUnloading();
+        $id = $po->items[0]->id;
+        $this->actingAs($this->gudangUser);
+
+        $this->from(route('purchasing.show', $po))
+            ->followingRedirects()
+            ->post(route('purchasing.stages.complete', [$po, PoStage::STAGE_7]), [
+                'physical_check' => ['items' => [$id => ['qty_fisik' => 90, 'rincian' => [
+                    ['jenis' => 'rusak', 'qty' => 5, 'catatan' => 'catatan-tetap-ada'],
+                ]]]],
+            ])
             ->assertOk()
-            ->assertSeeInOrder(['Kondisi', 'Catatan', 'Tidak Sesuai (Rugi)', 'Botol pecah']);
+            ->assertSee('catatan-tetap-ada');
+    }
+
+    public function test_progres_penerimaan_memakai_stok_bersih(): void
+    {
+        $po = $this->poAtUnloading();
+        $this->terima($po, 120, [['retur', 20, 'dikembalikan']]);
+        $this->actingAs($this->gudangUser);
+
+        $html = $this->get(route('purchasing.show', $po))->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('/>\s*100<span[^>]*>\s*\/ 100<\/span>/', $html);
     }
 }

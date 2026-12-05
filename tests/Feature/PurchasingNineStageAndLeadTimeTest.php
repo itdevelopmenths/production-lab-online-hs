@@ -489,7 +489,6 @@ class PurchasingNineStageAndLeadTimeTest extends TestCase
         $preStage8View->assertOk();
         $preStage8View->assertSee('Riwayat Penerimaan Barang di Gudang');
         $preStage8View->assertSee('Verifikasi dan Input Sistem Penerimaan (Tahap 8)');
-        $preStage8View->assertSee('-20');
         $preStage8View->assertSee('Tidak Sesuai (Rugi)');
         $preStage8View->assertDontSee('100,00');
         $preStage8View->assertDontSee('80,00');
@@ -501,8 +500,11 @@ class PurchasingNineStageAndLeadTimeTest extends TestCase
             1,
             preg_match('/aria-label="Detail Barang Datang".*?<tbody\b[^>]*>(.*?)<\/tbody>/s', $preHtml, $riwayatBody)
         );
-        $this->assertMatchesRegularExpression('/<td[^>]*>\s*80\b/', $riwayatBody[1]);
-        $this->assertMatchesRegularExpression('/<td[^>]*>\s*50\b/', $riwayatBody[1]);
+        // Satu baris per jenis: Sesuai 80 dan Rusak 20 (produk 1), lalu Sesuai 50 (produk 2).
+        $this->assertMatchesRegularExpression(
+            '/>Sesuai<.*?<td[^>]*>\s*80\b.*?>Rusak<.*?<td[^>]*>\s*20\b.*?>Sesuai<.*?<td[^>]*>\s*50\b/s',
+            $riwayatBody[1]
+        );
         $this->assertDoesNotMatchRegularExpression('/<td[^>]*>\s*0\s*(?:<span[^>]*>[^<]*<\/span>)?\s*<\/td>/', $riwayatBody[1]);
 
         $response8 = $this->post(route('purchasing.stages.complete', [$po, PoStage::STAGE_8]), [

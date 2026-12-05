@@ -637,7 +637,7 @@
             $etaDays = $po->eta ? (int) now()->startOfDay()->diffInDays($po->eta->copy()->startOfDay(), false) : null;
             $umurPo = (int) $po->tanggal->copy()->startOfDay()->diffInDays(now()->startOfDay());
             $qtyOrdered = (float) $po->items->sum('qty');
-            $qtyReceived = (float) $po->barangDatang->flatMap(fn ($bd) => $bd->items)->sum(fn ($bi) => (float) ($bi->qty_fisik ?? $bi->qty_diterima ?? 0));
+            $qtyReceived = (float) $po->barangDatang->flatMap(fn ($bd) => $bd->items)->sum(fn ($bi) => $bi->qtyStok());
             $recvPct = $qtyOrdered > 0 ? (int) min(100, round($qtyReceived / $qtyOrdered * 100)) : 0;
             $nilaiPo = (float) $po->totalNilai();
             $dibayarPo = (float) $po->totalDibayar();
@@ -980,55 +980,10 @@
                                 </div>
                             </div>
                             <div tabindex="0" role="region" aria-label="Detail Barang Datang" class="overflow-x-auto bg-gray-50 dark:bg-gray-800/40 rounded-lg border border-border">
-                                <table class="w-full text-xs text-left">
-                                    <caption class="sr-only">Detail penerimaan barang di gudang pada {{ $bardat->tanggal_terima->format('d/m/Y') }}</caption>
-                                    <thead class="bg-gray-50 dark:bg-gray-800/40 border-b border-border text-muted-foreground text-[10px] font-medium uppercase tracking-wider">
-                                        <tr>
-                                            <th scope="col" class="py-2 px-3">Bahan</th>
-                                            <th scope="col" class="py-2 px-3 text-right whitespace-nowrap">Diterima</th>
-                                            <th scope="col" class="py-2 px-3 text-right whitespace-nowrap">Selisih</th>
-                                            <th scope="col" class="py-2 px-3">Kondisi</th>
-                                            <th scope="col" class="py-2 px-3">Catatan</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="divide-y divide-border bg-card">
-                                        @foreach($bardat->items as $bItem)
-                                        @php
-                                            $poItem = $bItem->relationLoaded('poItem')
-                                                ? $bItem->poItem
-                                                : $po->items->firstWhere('id', $bItem->po_item_id);
-                                            $namaProduk = $poItem?->produk?->nama ?? '—';
-                                            $satuanProduk = $poItem?->produk?->satuan ?? '';
-                                            $qtyRiwayatDiterima = $bItem->qty_diterima !== null
-                                                ? (float) $bItem->qty_diterima
-                                                : (float) ($bItem->qty_fisik ?? 0);
-                                            $selisihVal = (float) ($bItem->selisih ?? 0);
-                                        @endphp
-                                        <tr class="hover:bg-gray-50 transition-colors">
-                                            <th scope="row" class="py-2.5 px-3 font-medium text-foreground text-left">{{ $namaProduk }}</th>
-                                            <td class="py-2.5 px-3 text-right tabular-nums font-medium text-foreground whitespace-nowrap">
-                                                {{ $fmtQtyDisplay($qtyRiwayatDiterima) }}
-                                                @if($satuanProduk !== '')
-                                                    <span class="text-muted-foreground font-normal text-[10px]">{{ $satuanProduk }}</span>
-                                                @endif
-                                            </td>
-                                            <td class="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
-                                                @if($selisihVal < 0)
-                                                    <span class="text-destructive font-medium">{{ $fmtQtyDisplay($selisihVal) }}</span>
-                                                @elseif($selisihVal > 0)
-                                                    <span class="text-foreground font-medium">+{{ $fmtQtyDisplay($selisihVal) }}</span>
-                                                @else
-                                                    <span class="text-muted-foreground">0</span>
-                                                @endif
-                                            </td>
-                                            <td class="py-2.5 px-3 whitespace-nowrap">
-                                                <x-badge :variant="\App\Models\BarangDatang::varianKondisi($bItem->kondisi())" size="sm">{{ \App\Models\BarangDatang::labelKondisi($bItem->kondisi()) }}</x-badge>
-                                            </td>
-                                            <td class="py-2.5 px-3 text-muted-foreground italic">{{ $bItem->keterangan_selisih ?? '—' }}</td>
-                                        </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
+                                @include('purchasing.partials.tabel-rincian', [
+                                    'items' => $bardat->items,
+                                    'caption' => 'Detail penerimaan barang di gudang pada '.$bardat->tanggal_terima->format('d/m/Y'),
+                                ])
                             </div>
                         </div>
                         @endforeach
@@ -1132,7 +1087,7 @@
 
                 {{-- Formulir Pemeriksaan Fisik & Unloading (Stage 7 PRD v2.4 8-Stage) --}}
                 @if($hasStages && $po->stage_aktif === \App\Models\PoStage::STAGE_7 && !in_array($po->status, ['selesai', 'dibatalkan']))
-                <x-card variant="elevated" title="Pemeriksaan Fisik & Unloading di Gudang (Tahap 7)" subtitle="Isi kuantitas fisik yang diturunkan di gudang. Kondisi ditentukan otomatis dari selisih terhadap PO; jika tidak sesuai, catatan wajib diisi. HPP tetap mengikuti harga PO.">
+                <x-card variant="elevated" title="Pemeriksaan Fisik & Unloading di Gudang (Tahap 7)" subtitle="Isi kuantitas fisik yang diturunkan di gudang. Jika qty berbeda dari PO, atau ada barang rusak dan bonus, tambahkan rincian beserta catatannya. HPP tetap mengikuti harga PO.">
                     <form method="POST" action="{{ route('purchasing.stages.complete', [$po, \App\Models\PoStage::STAGE_7]) }}" class="space-y-4" x-data="bardatForm()">
                         @csrf
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -1161,34 +1116,46 @@
                                         <span class="text-muted-foreground font-medium">Qty Fisik:</span>
                                         <input type="number" step="0.01" min="0"
                                             name="physical_check[items][{{ $it->id }}][qty_fisik]"
+                                            aria-label="Qty fisik {{ $it->produk->nama }}"
                                             x-model.number="receiptItems[{{ $i }}].qty_terima"
                                             class="w-24 text-right border border-input bg-card text-xs p-1.5 tabular-nums font-medium focus:border-ring focus:ring-1 focus:ring-ring outline-none rounded-[6px]"
                                             required>
                                         <span class="text-muted-foreground">{{ $it->produk->satuan }}</span>
-
-                                        <template x-if="getDiff({{ $i }}) < 0">
-                                            <span class="px-2 py-0.5 rounded text-[10px] tabular-nums font-medium bg-destructive/10 text-destructive border border-destructive/20" x-text="'Tidak Sesuai (Rugi): ' + getDiff({{ $i }})"></span>
-                                        </template>
-                                        <template x-if="getDiff({{ $i }}) > 0">
-                                            <span class="px-2 py-0.5 rounded text-[10px] tabular-nums font-medium bg-card text-foreground border border-border" x-text="'Tidak Sesuai (Untung): +' + getDiff({{ $i }})"></span>
-                                        </template>
-                                        <template x-if="getDiff({{ $i }}) === 0">
-                                            <span class="px-2 py-0.5 rounded text-[10px] tabular-nums font-medium bg-card text-foreground border border-border">Sesuai</span>
-                                        </template>
                                     </div>
                                 </div>
 
-                                <div x-show="getDiff({{ $i }}) !== 0" x-cloak class="pt-2 border-t border-border">
-                                    <label for="catatan-unloading-{{ $it->id }}" class="block text-[11px] font-medium text-foreground mb-1">
-                                        Catatan <span class="text-destructive">*</span>
-                                    </label>
-                                    <input type="text" id="catatan-unloading-{{ $it->id }}"
-                                        name="physical_check[items][{{ $it->id }}][keterangan_selisih]"
-                                        :required="getDiff({{ $i }}) !== 0"
-                                        :disabled="getDiff({{ $i }}) === 0"
-                                        :placeholder="getDiff({{ $i }}) < 0 ? 'Contoh: 2 botol pecah / menguap' : 'Contoh: bonus gratis dari supplier'"
-                                        maxlength="500"
-                                        class="w-full border border-input text-xs p-1.5 bg-card text-foreground focus:border-ring focus:ring-1 focus:ring-ring outline-none rounded-[6px]">
+                                <template x-for="(baris, n) in receiptItems[{{ $i }}].rincian" :key="baris.uid">
+                                    <div class="grid grid-cols-[minmax(0,1fr)_6rem] sm:grid-cols-[minmax(0,13rem)_6rem_minmax(0,1fr)_auto] gap-2 pt-2 border-t border-border">
+                                        <select x-model="baris.jenis" required
+                                            x-bind:name="'physical_check[items][{{ $it->id }}][rincian][' + n + '][jenis]'"
+                                            x-bind:aria-label="'Jenis rincian ' + receiptItems[{{ $i }}].nama + ' baris ' + (n + 1)"
+                                            class="w-full min-w-0 border border-input bg-card text-xs p-1.5 text-foreground focus:border-ring focus:ring-1 focus:ring-ring outline-none rounded-[6px]">
+                                            <option value="">Pilih jenis</option>
+                                            @foreach(\App\Models\BarangDatangRincian::JENIS as $kode => $jenis)
+                                                @continue($kode === 'sesuai')
+                                                <option value="{{ $kode }}">{{ $jenis['label'] }}</option>
+                                            @endforeach
+                                        </select>
+                                        <input type="number" step="0.01" min="0.01" required placeholder="Qty" x-model="baris.qty"
+                                            x-bind:name="'physical_check[items][{{ $it->id }}][rincian][' + n + '][qty]'"
+                                            x-bind:aria-label="'Qty rincian ' + receiptItems[{{ $i }}].nama + ' baris ' + (n + 1)"
+                                            class="w-full min-w-0 text-right border border-input bg-card text-xs p-1.5 tabular-nums text-foreground focus:border-ring focus:ring-1 focus:ring-ring outline-none rounded-[6px]">
+                                        <input type="text" required maxlength="500" placeholder="Catatan (wajib)" x-model="baris.catatan"
+                                            x-bind:name="'physical_check[items][{{ $it->id }}][rincian][' + n + '][catatan]'"
+                                            x-bind:aria-label="'Catatan rincian ' + receiptItems[{{ $i }}].nama + ' baris ' + (n + 1)"
+                                            class="col-span-2 sm:col-span-1 w-full min-w-0 border border-input bg-card text-xs p-1.5 text-foreground focus:border-ring focus:ring-1 focus:ring-ring outline-none rounded-[6px]">
+                                        <x-button variant="ghost" size="sm" class="col-span-2 sm:col-span-1 justify-self-end"
+                                            x-on:click="receiptItems[{{ $i }}].rincian.splice(n, 1)"
+                                            x-bind:aria-label="'Hapus rincian ' + receiptItems[{{ $i }}].nama + ' baris ' + (n + 1)">Hapus</x-button>
+                                    </div>
+                                </template>
+
+                                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
+                                    <x-button variant="secondary" size="sm" x-on:click="tambahRincian({{ $i }})"
+                                        aria-label="Tambah rincian {{ $it->produk->nama }}">Tambah rincian</x-button>
+                                    <p aria-live="polite" class="text-[11px] font-medium tabular-nums"
+                                        x-bind:class="sisaSelisih({{ $i }}) !== 0 ? 'text-destructive' : 'text-muted-foreground'"
+                                        x-text="statusSelisih({{ $i }})"></p>
                                 </div>
                             </div>
                             @endforeach
@@ -1229,47 +1196,10 @@
                         </div>
 
                         <div tabindex="0" role="region" aria-label="Verifikasi Penerimaan Tahap 8" class="overflow-x-auto rounded-lg border border-border">
-                            <table class="w-full text-left text-xs">
-                                <thead class="bg-gray-50 dark:bg-gray-800/40 text-muted-foreground font-medium text-[10px] uppercase border-b border-border">
-                                    <tr>
-                                        <th class="p-2.5">Bahan Baku</th>
-                                        <th class="p-2.5 text-right">Dipesan (PO)</th>
-                                        <th class="p-2.5 text-right font-medium text-foreground">Fisik Diterima</th>
-                                        <th class="p-2.5 text-right">Selisih</th>
-                                        <th class="p-2.5">Kondisi</th>
-                                        <th class="p-2.5">Catatan</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="divide-y divide-border bg-card">
-                                    @foreach($latestBardat->items as $bItem)
-                                    @php
-                                        $pItem = $bItem->poItem;
-                                        $stg9Fisik = $bItem->qty_fisik !== null ? (float) $bItem->qty_fisik : (float) ($bItem->qty_diterima ?? 0);
-                                        $stg9Selisih = (float) ($bItem->selisih ?? 0);
-                                    @endphp
-                                    <tr class="hover:bg-gray-50">
-                                        <td class="p-2.5 font-medium text-foreground">{{ $pItem?->produk?->nama ?? '—' }}</td>
-                                        <td class="p-2.5 text-right tabular-nums text-muted-foreground whitespace-nowrap">{{ $fmtQtyDisplay((float) ($pItem?->qty ?? 0)) }} {{ $pItem?->produk?->satuan }}</td>
-                                        <td class="p-2.5 text-right tabular-nums font-medium text-foreground dark:text-foreground whitespace-nowrap">
-                                            {{ $fmtQtyDisplay($stg9Fisik) }} {{ $pItem?->produk?->satuan }}
-                                        </td>
-                                        <td class="p-2.5 text-right tabular-nums font-medium whitespace-nowrap">
-                                            @if($stg9Selisih < 0)
-                                                <span class="text-destructive">{{ $fmtQtyDisplay($stg9Selisih) }}</span>
-                                            @elseif($stg9Selisih > 0)
-                                                <span class="text-foreground">+{{ $fmtQtyDisplay($stg9Selisih) }}</span>
-                                            @else
-                                                <span class="text-muted-foreground">0</span>
-                                            @endif
-                                        </td>
-                                        <td class="p-2.5 whitespace-nowrap">
-                                            <x-badge :variant="\App\Models\BarangDatang::varianKondisi($bItem->kondisi())" size="sm">{{ \App\Models\BarangDatang::labelKondisi($bItem->kondisi()) }}</x-badge>
-                                        </td>
-                                        <td class="p-2.5 text-muted-foreground italic">{{ $bItem->keterangan_selisih ?? '—' }}</td>
-                                    </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
+                            @include('purchasing.partials.tabel-rincian', [
+                                'items' => $latestBardat->items,
+                                'caption' => 'Verifikasi hasil unloading sebelum posting stok',
+                            ])
                         </div>
 
                         @php
@@ -2370,10 +2300,22 @@
     @push('scripts')
     <script>
         function bardatForm() {
+            const jenisRincian = @js(\App\Models\BarangDatangRincian::JENIS);
+            let uid = 0;
+
             return {
                 receiptItems: [
                     @foreach($po->items as $it)
-                    { qty_po: {{ (float)$it->qty }}, qty_terima: {{ (float)$it->qty }} },
+                    @php
+                        $inputLama = old('physical_check.items.'.$it->id);
+                        $rincianLama = collect($inputLama['rincian'] ?? [])->filter(fn ($r) => is_array($r))->values();
+                    @endphp
+                    {
+                        nama: @js($it->produk->nama),
+                        qty_po: {{ (float)$it->qty }},
+                        qty_terima: @js($inputLama['qty_fisik'] ?? (float) $it->qty),
+                        rincian: @js($rincianLama).map((r) => ({ uid: ++uid, jenis: r.jenis ?? '', qty: r.qty ?? '', catatan: r.catatan ?? '' })),
+                    },
                     @endforeach
                 ],
                 getDiff(idx) {
@@ -2381,6 +2323,22 @@
                     if (!item) return 0;
                     const diff = (parseFloat(item.qty_terima) || 0) - (parseFloat(item.qty_po) || 0);
                     return Math.round(diff * 100) / 100;
+                },
+                tambahRincian(idx) {
+                    this.receiptItems[idx].rincian.push({ uid: ++uid, jenis: '', qty: '', catatan: '' });
+                },
+                sisaSelisih(idx) {
+                    const dijelaskan = this.receiptItems[idx].rincian.reduce((total, r) => {
+                        const arah = { untung: 1, rugi: -1 }[jenisRincian[r.jenis]?.kelompok] ?? 0;
+                        return total + arah * (parseFloat(r.qty) || 0);
+                    }, 0);
+                    return Math.round((this.getDiff(idx) - dijelaskan) * 100) / 100;
+                },
+                statusSelisih(idx) {
+                    const sisa = this.sisaSelisih(idx);
+                    if (sisa !== 0) return 'Belum dijelaskan: ' + sisa.toLocaleString('id-ID');
+                    if (this.getDiff(idx) !== 0) return 'Selisih sudah dijelaskan';
+                    return this.receiptItems[idx].rincian.length ? 'Rincian sudah cocok' : 'Sesuai dengan PO';
                 }
             };
         }
