@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\BarangDatang;
+use App\Models\BarangDatangRincian;
 use App\Models\Gudang;
 use App\Models\PoStage;
 use App\Models\Produk;
@@ -109,6 +110,58 @@ class BarangRusakPenerimaanPoTest extends TestCase
         $this->assertCount(0, $this->laporan());
         $this->assertCount(0, $this->logPo($po));
         $this->assertEquals(0.0, $this->rusakPurchasing());
+    }
+
+    public function test_pembagi_loss_rate_memuat_barang_baik_dan_loss_terposting(): void
+    {
+        $po = $this->poAtUnloading();
+        $this->terima($po, 190, [['free', 100], ['rusak', 10]]);
+        $this->stages->completeStage8($po, $this->gudangUser, now(), null, 'RESI-1');
+
+        $this->assertEquals(200.0, $this->laporan()[0]->total_dikirim);
+        $this->assertEquals(200.0, $this->analitik()['total_qty_dikirim']);
+    }
+
+    public function test_pembagi_loss_rate_penerimaan_lama_tidak_berubah(): void
+    {
+        $po = $this->poAtUnloading();
+        $this->terima($po, 90, [['rusak', 10]]);
+        BarangDatangRincian::query()->delete();
+        $this->stages->completeStage8($po, $this->gudangUser, now(), null, 'RESI-1');
+
+        $this->assertEquals(100.0, $this->laporan()[0]->total_dikirim);
+        $this->assertEquals(100.0, $this->analitik()['total_qty_dikirim']);
+    }
+
+    public function test_keterangan_hanya_memuat_catatan_rusak_susut_reject(): void
+    {
+        $po = $this->poAtUnloading();
+        $this->terima($po, 85, [
+            ['rusak', 5, 'botol pecah'], ['susut', 3, 'menguap'], ['reject', 2, 'gagal qc'],
+            ['kurang_kirim', 10, 'supplier kurang'], ['free', 5, 'bonus supplier'],
+        ]);
+        $this->stages->completeStage8($po, $this->gudangUser, now(), null, 'RESI-1');
+
+        $harapan = 'Rusak 5: botol pecah; Susut / Penguapan 3: menguap; Reject QC 2: gagal qc';
+        $this->assertSame($harapan, $this->laporan()[0]->details[0]->keterangan);
+        $this->assertSame($harapan, $this->logPo($po)->first()->keterangan);
+    }
+
+    public function test_keterangan_penerimaan_lama_memakai_keterangan_selisih(): void
+    {
+        $po = $this->poAtUnloading();
+        $item = $this->terima($po, 90, [['rusak', 10]])->items()->firstOrFail();
+        BarangDatangRincian::query()->delete();
+        $item->update(['keterangan_selisih' => 'catatan lama']);
+
+        $this->assertSame('catatan lama', $this->laporan()[0]->details[0]->keterangan);
+        $this->assertSame('catatan lama', $this->logPo($po)->first()->keterangan);
+    }
+
+    private function analitik(): array
+    {
+        return app(TransferService::class)
+            ->getCombinedMonthlyWarehouseDefectAnalytics(now()->year, null, $this->gudang->id)['summary'];
     }
 
     private function laporan(): Collection

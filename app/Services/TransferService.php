@@ -12,6 +12,7 @@ use App\Models\StockRequest;
 use App\Models\Transfer;
 use App\Models\TransferItem;
 use App\Models\User;
+use App\Services\Purchasing\RincianPenerimaanService;
 use App\Services\Stok\LapisanKonteks;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -553,12 +554,12 @@ class TransferService
         }
 
         $poEvent = 'COALESCE(bd.waktu_tiba, bd.created_at)';
-        $goodExpr = 'COALESCE(bdi.qty_diterima, bdi.qty_fisik, 0)';
-        $totalExpr = "CASE WHEN poi.qty >= {$goodExpr} THEN poi.qty ELSE {$goodExpr} END";
+        $totalExpr = $this->totalPenerimaanExpr();
         $purchasing = DB::table('barang_datang_items as bdi')
             ->join('barang_datang as bd', 'bd.id', '=', 'bdi.bardat_id')
             ->join('purchase_orders as po', 'po.id', '=', 'bd.po_id')
             ->join('purchase_order_items as poi', 'poi.id', '=', 'bdi.po_item_id')
+            ->leftJoinSub($this->lossPenerimaanSub(), 'loss', 'loss.bardat_item_id', '=', 'bdi.id')
             ->where('po.status', '!=', 'dibatalkan')
             ->whereBetween(DB::raw($poEvent), $range)
             ->when($gudangIds !== null, fn ($q) => $q->whereIn('po.gudang_id', $gudangIds))
@@ -604,6 +605,37 @@ class TransferService
     }
 
     /**
+     * Pembagi loss rate per item penerimaan PO: yang terbesar antara qty PO dan barang baik ditambah
+     * loss terposting. Dipakai bersama leftJoinSub lossPenerimaanSub() sebagai "loss".
+     */
+    private function totalPenerimaanExpr(): string
+    {
+        $datang = "(COALESCE(bdi.qty_diterima, bdi.qty_fisik, 0)
+                + CASE WHEN bd.status_posting = 'diposting' THEN COALESCE(loss.qty_loss, 0) ELSE 0 END)";
+
+        return "CASE WHEN poi.qty >= {$datang} THEN poi.qty ELSE {$datang} END";
+    }
+
+    /**
+     * Keterangan barang rusak per item penerimaan yang punya rincian: hanya catatan rusak, susut, dan reject.
+     * Item tanpa rincian (data lama) tidak ada di hasil.
+     *
+     * @return Collection<string, string>  kunci: id item Barang Datang
+     */
+    private function keteranganLossPenerimaan(Collection $bardatItemIds): Collection
+    {
+        $rincianService = app(RincianPenerimaanService::class);
+
+        return BarangDatangRincian::query()
+            ->whereIn('bardat_item_id', $bardatItemIds)
+            ->whereIn('jenis', BarangDatangRincian::JENIS_LOSS)
+            ->orderBy('id')
+            ->get()
+            ->groupBy('bardat_item_id')
+            ->map(fn ($baris) => $rincianService->ringkasan($baris));
+    }
+
+    /**
      * Barang rusak, susut, dan reject pada penerimaan Purchase Order (Barang Datang), dicatat pada
      * gudang tujuan PO. Penerimaan lama tanpa rincian selisih memakai selisih kurang
      * (qty fisik diterima − qty PO, satuan dasar).
@@ -616,7 +648,7 @@ class TransferService
         $eventExpr = 'COALESCE(bd.waktu_tiba, bd.created_at)';
         $rusakExpr = $this->rusakPenerimaanExpr();
 
-        return DB::table('barang_datang_items as bdi')
+        $rows = DB::table('barang_datang_items as bdi')
             ->join('barang_datang as bd', 'bd.id', '=', 'bdi.bardat_id')
             ->join('purchase_orders as po', 'po.id', '=', 'bd.po_id')
             ->join('purchase_order_items as poi', 'poi.id', '=', 'bdi.po_item_id')
@@ -643,10 +675,14 @@ class TransferService
                 's.nama as supplier_nama',
                 'poi.qty as qty_po',
                 DB::raw("{$rusakExpr} as qty_rusak"),
+                'bdi.id as bardat_item_id',
                 'bdi.keterangan_selisih',
                 DB::raw("{$eventExpr} as tanggal"),
-            ])
-            ->map(fn ($r) => (object) [
+            ]);
+
+        $keterangan = $this->keteranganLossPenerimaan($rows->pluck('bardat_item_id'));
+
+        return $rows->map(fn ($r) => (object) [
                 'sumber' => 'purchasing',
                 'doc_key' => 'po:' . $r->po_id,
                 'doc_id' => $r->po_id,
@@ -663,7 +699,7 @@ class TransferService
                 'asal_nama' => $r->supplier_nama ? 'Supplier ' . $r->supplier_nama : 'Supplier',
                 'qty_dikirim' => (float) $r->qty_po,
                 'qty_rusak' => (float) $r->qty_rusak,
-                'keterangan' => $r->keterangan_selisih,
+                'keterangan' => $keterangan->get($r->bardat_item_id) ?? $r->keterangan_selisih,
                 'tanggal' => (string) $r->tanggal,
             ]);
     }
@@ -896,7 +932,7 @@ class TransferService
 
         $rusakExpr = $this->rusakPenerimaanExpr();
 
-        $purchasingLogs = DB::table('barang_datang_items as bdi')
+        $purchasingRows = DB::table('barang_datang_items as bdi')
             ->join('barang_datang as bd', 'bd.id', '=', 'bdi.bardat_id')
             ->join('purchase_orders as po', 'po.id', '=', 'bd.po_id')
             ->join('purchase_order_items as poi', 'poi.id', '=', 'bdi.po_item_id')
@@ -914,10 +950,15 @@ class TransferService
                 'p.satuan as satuan',
                 'g.nama as gudang_nama',
                 DB::raw("{$rusakExpr} as qty_rusak"),
+                'bdi.id as bardat_item_id',
                 'bdi.keterangan_selisih as keterangan',
                 DB::raw('COALESCE(bd.waktu_tiba, bd.created_at, bd.tanggal_terima) as sort_at'),
             ])
-            ->get()
+            ->get();
+
+        $keteranganLoss = $this->keteranganLossPenerimaan($purchasingRows->pluck('bardat_item_id'));
+
+        $purchasingLogs = $purchasingRows
             ->map(fn ($row) => $this->formatDefectLogItem(
                 sourceBadge: 'Purchasing',
                 nomor: $row->nomor,
@@ -925,7 +966,7 @@ class TransferService
                 satuan: $row->satuan,
                 gudangNama: $row->gudang_nama ?? 'Gudang PO',
                 qtyRusak: (float) $row->qty_rusak,
-                keterangan: $row->keterangan ?: 'Selisih/rusak penerimaan PO',
+                keterangan: $keteranganLoss->get($row->bardat_item_id) ?? ($row->keterangan ?: 'Selisih/rusak penerimaan PO'),
                 url: route('purchasing.show', $row->doc_id),
                 sortAt: $row->sort_at
             ));
@@ -1189,7 +1230,7 @@ class TransferService
     {
         $eventExpr = 'COALESCE(bd.waktu_tiba, bd.tanggal_terima, bd.created_at)';
         $goodExpr = 'COALESCE(bdi.qty_diterima, bdi.qty_fisik, 0)';
-        $totalExpr = "CASE WHEN poi.qty >= {$goodExpr} THEN poi.qty ELSE {$goodExpr} END";
+        $totalExpr = $this->totalPenerimaanExpr();
         $rusakExpr = $this->rusakPenerimaanExpr();
 
         return DB::table('barang_datang as bd')

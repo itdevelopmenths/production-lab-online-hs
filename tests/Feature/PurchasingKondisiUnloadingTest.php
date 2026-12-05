@@ -119,8 +119,14 @@ class PurchasingKondisiUnloadingTest extends TestCase
 
     public function test_selisih_tanpa_rincian_ditolak(): void
     {
-        $this->expectException(ValidationException::class);
-        $this->terima($this->poAtUnloading(), 90, []);
+        $po = $this->poAtUnloading();
+
+        try {
+            $this->terima($po, 90, []);
+            $this->fail('Harus ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('physical_check.items.'.$po->items[0]->id.'.rincian', $e->errors());
+        }
     }
 
     public function test_catatan_panjang_tetap_bisa_diposting(): void
@@ -129,8 +135,9 @@ class PurchasingKondisiUnloadingTest extends TestCase
         $this->terima($po, 90, [['rusak', 10, str_repeat('a', 500)]]);
         $this->stages->completeStage8($po, $this->gudangUser, now(), null, 'RESI-1');
 
-        KartuStok::where('referensi_id', $po->id)->get()
-            ->each(fn ($k) => $this->assertLessThanOrEqual(255, mb_strlen($k->catatan)));
+        $kartu = KartuStok::where('referensi_id', $po->id)->get();
+        $this->assertCount(2, $kartu);
+        $kartu->each(fn ($k) => $this->assertLessThanOrEqual(255, mb_strlen($k->catatan)));
     }
 
     public function test_penerimaan_tanpa_rincian_diposting_cara_lama(): void

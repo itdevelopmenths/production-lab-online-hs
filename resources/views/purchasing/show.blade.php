@@ -1154,7 +1154,7 @@
                                     <x-button variant="secondary" size="sm" x-on:click="tambahRincian({{ $i }})"
                                         aria-label="Tambah rincian {{ $it->produk->nama }}">Tambah rincian</x-button>
                                     <p aria-live="polite" class="text-[11px] font-medium tabular-nums"
-                                        x-bind:class="sisaSelisih({{ $i }}) !== 0 ? 'text-destructive' : 'text-muted-foreground'"
+                                        x-bind:class="sisaSelisih({{ $i }}) !== 0 || rugiMelebihiPo({{ $i }}) ? 'text-destructive' : 'text-muted-foreground'"
                                         x-text="statusSelisih({{ $i }})"></p>
                                 </div>
                             </div>
@@ -2334,7 +2334,14 @@
                     }, 0);
                     return Math.round((this.getDiff(idx) - dijelaskan) * 100) / 100;
                 },
+                rugiMelebihiPo(idx) {
+                    const item = this.receiptItems[idx];
+                    const rugi = item.rincian.reduce((total, r) =>
+                        total + (jenisRincian[r.jenis]?.kelompok === 'rugi' ? parseFloat(r.qty) || 0 : 0), 0);
+                    return Math.round(rugi * 100) > Math.round((parseFloat(item.qty_po) || 0) * 100);
+                },
                 statusSelisih(idx) {
+                    if (this.rugiMelebihiPo(idx)) return 'Total rincian rugi melebihi qty PO';
                     const sisa = this.sisaSelisih(idx);
                     if (sisa !== 0) return 'Belum dijelaskan: ' + sisa.toLocaleString('id-ID');
                     if (this.getDiff(idx) !== 0) return 'Selisih sudah dijelaskan';

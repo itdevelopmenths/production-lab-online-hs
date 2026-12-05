@@ -58,7 +58,7 @@ class RincianPenerimaanServiceTest extends TestCase
             'selisih belum dijelaskan' => [90, []],
             'jumlah tidak cocok' => [90, [$r('rusak', 5)]],
             'jenis tidak dikenal' => [90, [$r('hilang', 10)]],
-            'sesuai dari klien' => [90, [$r('sesuai', 10)]],
+            'sesuai dari klien' => [110, [$r('sesuai', 10)]],
             'qty nol' => [100, [$r('rusak', 0)]],
             'qty negatif' => [110, [$r('rusak', -10)]],
             'catatan kosong' => [90, [$r('rusak', 10, '  ')]],

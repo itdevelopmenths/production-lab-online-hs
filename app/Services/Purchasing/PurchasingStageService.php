@@ -638,6 +638,11 @@ class PurchasingStageService
     public function completeStage8(PurchaseOrder $po, User $gudangUser, ?DateTimeInterface $waktuSelesai = null, ?string $catatan = null, ?string $noResi = null): void
     {
         DB::transaction(function () use ($po, $gudangUser, $waktuSelesai, $catatan, $noResi) {
+            // Kunci baris PO agar submit ganda tidak memposting stok dua kali; status dibaca ulang dari baris terkunci.
+            $locked = PurchaseOrder::lockForUpdate()->findOrFail($po->id);
+            $po->setRawAttributes($locked->getAttributes(), true);
+            $po->load('pengiriman');
+
             $this->validatePendingRevision($po);
             $current = $this->validateExpectedStage($po, PoStage::STAGE_8);
             $selesai = $waktuSelesai ? Carbon::parse($waktuSelesai) : now();

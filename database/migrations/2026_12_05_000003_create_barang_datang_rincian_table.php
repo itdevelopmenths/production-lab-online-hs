@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('barang_datang_rincian', function (Blueprint $table) {
             $table->uuid('id')->primary();
-            $table->foreignUuid('bardat_item_id')->constrained('barang_datang_items')->cascadeOnDelete();
+            $table->foreignUuid('bardat_item_id')->index()->constrained('barang_datang_items')->cascadeOnDelete();
             $table->string('jenis', 20);
             $table->decimal('qty', 15, 2);
             $table->text('catatan')->nullable();
