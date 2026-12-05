@@ -290,7 +290,7 @@ class PurchasingFraudAndWorkflowAuditTest extends TestCase
         try {
             $this->stageService->completeStage7($poStage7, $this->gudangUser, [
                 'items' => [
-                    $item7->id => ['qty_fisik' => -10],
+                    $item7->id => ['rincian' => [['jenis' => 'rusak', 'qty' => -10, 'catatan' => 'x']]],
                 ],
             ]);
             $this->fail('Stage 7 harus menolak qty_fisik negatif.');

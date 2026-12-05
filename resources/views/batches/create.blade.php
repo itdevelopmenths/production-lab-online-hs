@@ -232,8 +232,8 @@
                                                 <div class="relative flex items-center">
                                                     <input
                                                         type="number"
-                                                        step="0.01"
-                                                        min="0.01"
+                                                        step="1"
+                                                        min="1"
                                                         :name="`outputs[${i}][qty_rencana]`"
                                                         x-model="row.qty_rencana"
                                                         placeholder="misal: 100"
@@ -311,7 +311,7 @@
                                             <td class="px-4 py-2.5 text-center text-muted-foreground" x-text="idx + 1"></td>
                                             <td class="px-4 py-2.5 tabular-nums font-medium text-foreground" x-text="bomItem.sku"></td>
                                             <td class="px-4 py-2.5 font-medium text-foreground" x-text="bomItem.nama"></td>
-                                            <td class="px-4 py-2.5 text-right tabular-nums font-medium text-primary" x-text="Number(bomItem.total_kebutuhan).toLocaleString('id-ID', {minimumFractionDigits: 0, maximumFractionDigits: 4})"></td>
+                                            <td class="px-4 py-2.5 text-right tabular-nums font-medium text-primary" x-text="Number(bomItem.total_kebutuhan).toLocaleString('id-ID', {minimumFractionDigits: 0, maximumFractionDigits: 0})"></td>
                                             <td class="px-4 py-2.5 text-muted-foreground" x-text="bomItem.satuan"></td>
                                         </tr>
                                     </template>

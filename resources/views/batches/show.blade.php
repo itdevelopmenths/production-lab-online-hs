@@ -783,7 +783,7 @@
                                     {{ $a->bahan->nama }}
                                 </td>
                                 <td class="py-2.5 px-3 text-right tabular-nums text-text-muted">
-                                    {{ rtrim(rtrim(number_format($a->qty_dialokasikan, 2, ',', '.'), '0'), ',') }} {{ $a->bahan->satuan }}
+                                    {{ \App\Helpers\NumberHelper::formatQty($a->qty_dialokasikan) }} {{ $a->bahan->satuan }}
                                 </td>
                                 <td class="py-2.5 px-3 text-right tabular-nums text-text-muted whitespace-nowrap">
                                     {{ $tambahan > 0 ? '+' . \App\Helpers\NumberHelper::formatQty($tambahan) . ' ' . $a->bahan->satuan : '-' }}
@@ -792,7 +792,7 @@
                                     {{ \App\Helpers\NumberHelper::formatQty($totalBahan) }} {{ $a->bahan->satuan }}
                                 </td>
                                 <td class="py-2.5 px-3 text-right">
-                                    <input type="number" step="0.01" min="0" name="items[{{ $index }}][pemakaian_aktual]" value="{{ old("items.{$index}.pemakaian_aktual", $valAktual) }}" class="w-full text-right border border-[#e8e8e8] dark:border-border bg-white dark:bg-gray-900 text-[#101828] dark:text-white text-xs py-1.5 px-2 focus:border-[#111111] dark:focus:border-white outline-none rounded-[6px]" required>
+                                    <input type="number" step="1" min="0" name="items[{{ $index }}][pemakaian_aktual]" value="{{ old("items.{$index}.pemakaian_aktual", $valAktual) }}" class="w-full text-right border border-[#e8e8e8] dark:border-border bg-white dark:bg-gray-900 text-[#101828] dark:text-white text-xs py-1.5 px-2 focus:border-[#111111] dark:focus:border-white outline-none rounded-[6px]" required>
                                     @if($ketinggalan)
                                         <p class="mt-1 text-[10px] text-amber-600 dark:text-amber-400">Tersimpan {{ \App\Helpers\NumberHelper::formatQty($op->pemakaian_aktual) }} {{ $a->bahan->satuan }}, tambahan diterima setelahnya. Simpan Opname untuk mencatat.</p>
                                     @endif
@@ -1096,7 +1096,7 @@
                                                         </td>
                                                         <td class="py-2 px-3">
                                                             <div class="flex items-center gap-1.5">
-                                                                <input type="number" step="0.001" min="0" inputmode="decimal"
+                                                                <input type="number" step="1" min="0" inputmode="decimal"
                                                                        name="items[{{ $i }}][qty]"
                                                                        x-model="qty[{{ $a->bahan_id }}]"
                                                                        placeholder="0"

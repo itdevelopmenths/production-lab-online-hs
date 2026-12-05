@@ -47,7 +47,8 @@
         };
         $isTempoOverdue = $po->status !== 'dibatalkan' && $po->skema_bayar === 'tempo' && $po->tanggal_tempo && $po->tanggal_tempo->isPast() && !$po->isLunas();
         $isEtaPast = $po->eta && $po->eta->isPast() && $po->status !== 'selesai';
-        $fmtQtyDisplay = static fn (float $v): string => rtrim(rtrim(number_format($v, 2, ',', '.'), '0'), ',');
+        // Qty stok ditampilkan tanpa angka di belakang koma.
+        $fmtQtyDisplay = static fn (float $v): string => number_format($v, 0, ',', '.');
     @endphp
 
     <div x-data="{ openDirectEditModal: false, openRevisiModal: false, openInvalidateModal: false, openInvoiceEtaModal: {{ $errors->hasAny(['no_invoice', 'eta', 'ongkos_kirim']) ? 'true' : 'false' }} }">
@@ -110,7 +111,7 @@
             $hasPendingRevisi = $pendingRevisis->isNotEmpty();
 
             if ($hasRevisis) {
-                $fmtQty = static fn (float $n): string => rtrim(rtrim(number_format($n, 2, ',', '.'), '0'), ',') ?: '0';
+                $fmtQty = static fn (float $n): string => number_format($n, 0, ',', '.');
                 $fmtRp = static fn (float $n): string => 'Rp ' . number_format($n, 0, ',', '.');
                 $fmtSignedRp = static function (float $delta): string {
                     if (abs($delta) < 0.5) {
@@ -413,7 +414,7 @@
                                                         </div>
                                                         @if(strcasecmp((string) $itRow['old_sat_beli'], (string) $itRow['sat_dasar']) !== 0)
                                                             <div class="text-[10px] text-muted-foreground mt-0.5">
-                                                                = {{ $fmtQty($itRow['old_qty_dasar']) }} {{ $itRow['sat_dasar'] }}
+                                                                = {{ $fmtQtyDisplay((float) $itRow['old_qty_dasar']) }} {{ $itRow['sat_dasar'] }}
                                                             </div>
                                                         @endif
                                                         @if($canSeePrice)
@@ -429,7 +430,7 @@
                                                         </div>
                                                         @if(strcasecmp((string) $itRow['new_sat_beli'], (string) $itRow['sat_dasar']) !== 0)
                                                             <div class="text-[10px] text-muted-foreground mt-0.5">
-                                                                = {{ $fmtQty($itRow['new_qty_dasar']) }} {{ $itRow['sat_dasar'] }}
+                                                                = {{ $fmtQtyDisplay((float) $itRow['new_qty_dasar']) }} {{ $itRow['sat_dasar'] }}
                                                             </div>
                                                         @endif
                                                         @if($canSeePrice)
@@ -450,7 +451,7 @@
                                                             @endif
                                                             @if(abs($itRow['delta_qty_dasar']) > 0.0001 && !$itRow['same_unit_beli'])
                                                                 <div class="text-[10px] text-muted-foreground mt-0.5">
-                                                                    ({{ ($itRow['delta_qty_dasar'] > 0 ? '+' : '-') . $fmtQty(abs($itRow['delta_qty_dasar'])) }} {{ $itRow['sat_dasar'] }})
+                                                                    ({{ ($itRow['delta_qty_dasar'] > 0 ? '+' : '-') . $fmtQtyDisplay(abs((float) $itRow['delta_qty_dasar'])) }} {{ $itRow['sat_dasar'] }})
                                                                 </div>
                                                             @endif
                                                         @else
@@ -832,15 +833,15 @@
                                     <td class="py-3.5 px-4 text-right align-top tabular-nums font-medium text-foreground whitespace-nowrap">
                                         @if($it->qty_satuan_beli && $it->satuan_beli && strcasecmp($it->satuan_beli, $it->produk?->satuan ?? '') !== 0)
                                             <div class="text-foreground font-medium">
-                                                {{ rtrim(rtrim(number_format($it->qty_satuan_beli, 2, ',', '.'), '0'), ',') }}
+                                                {{ $fmtQtyDisplay((float) $it->qty_satuan_beli) }}
                                                 <span class="text-xs font-normal text-muted-foreground">{{ $it->satuan_beli }}</span>
                                             </div>
                                             <div class="text-[10px] text-muted-foreground bg-gray-50 dark:bg-gray-800/40 px-1.5 py-0.5 rounded border border-border inline-block mt-1">
-                                                = {{ rtrim(rtrim(number_format($it->qty, 2, ',', '.'), '0'), ',') }} {{ $it->produk?->satuan }}
+                                                = {{ $fmtQtyDisplay((float) $it->qty) }} {{ $it->produk?->satuan }}
                                             </div>
                                         @else
                                             <div>
-                                                {{ rtrim(rtrim(number_format($it->qty, 2, ',', '.'), '0'), ',') }}
+                                                {{ $fmtQtyDisplay((float) $it->qty) }}
                                                 <span class="text-muted-foreground font-normal text-[10px]">{{ $it->produk?->satuan }}</span>
                                             </div>
                                         @endif
@@ -865,7 +866,7 @@
                                         </td>
                                     @endif
                                     <td class="py-3.5 px-4 text-right align-top tabular-nums font-medium whitespace-nowrap {{ (float)$it->qtyDiterima() >= (float)$it->qty ? 'text-foreground dark:text-foreground font-medium' : 'text-foreground' }}">
-                                        {{ rtrim(rtrim(number_format($it->qtyDiterima(), 2, ',', '.'), '0'), ',') }}
+                                        {{ $fmtQtyDisplay($it->qtyDiterima()) }}
                                         <span class="text-muted-foreground font-normal text-[10px]">{{ $it->produk?->satuan }}</span>
                                     </td>
                                 </tr>
@@ -1033,17 +1034,17 @@
                                         <span class="tabular-nums text-muted-foreground text-[11px]">
                                             ({{ $it->produk->sku }}) · Order:
                                             @if($it->qty_satuan_beli && $it->satuan_beli && strcasecmp($it->satuan_beli, $it->produk?->satuan ?? '') !== 0)
-                                                <span class="font-medium text-foreground">{{ rtrim(rtrim(number_format($it->qty_satuan_beli, 2, ',', '.'), '0'), ',') }} {{ $it->satuan_beli }}</span>
-                                                ({{ rtrim(rtrim(number_format($it->qty, 2, ',', '.'), '0'), ',') }} {{ $it->produk->satuan }})
+                                                <span class="font-medium text-foreground">{{ $fmtQtyDisplay((float) $it->qty_satuan_beli) }} {{ $it->satuan_beli }}</span>
+                                                ({{ $fmtQtyDisplay((float) $it->qty) }} {{ $it->produk->satuan }})
                                             @else
-                                                {{ rtrim(rtrim(number_format($it->qty, 2, ',', '.'), '0'), ',') }} {{ $it->produk->satuan }}
+                                                {{ $fmtQtyDisplay((float) $it->qty) }} {{ $it->produk->satuan }}
                                             @endif
                                         </span>
                                     </div>
                                     <div class="flex items-center gap-2">
                                         <input type="hidden" name="items[{{ $i }}][po_item_id]" value="{{ $it->id }}">
                                         <span class="text-muted-foreground font-medium">Qty Terima:</span>
-                                        <input type="number" step="0.01" min="0"
+                                        <input type="number" step="1" min="0"
                                             name="items[{{ $i }}][qty_diterima]"
                                             x-model.number="receiptItems[{{ $i }}].qty_terima"
                                             class="w-24 text-right border border-input bg-card text-xs py-1 px-2 focus:border-ring focus:ring-1 focus:ring-ring tabular-nums font-medium outline-none rounded-[6px]"
@@ -1087,7 +1088,7 @@
 
                 {{-- Formulir Pemeriksaan Fisik & Unloading (Stage 7 PRD v2.4 8-Stage) --}}
                 @if($hasStages && $po->stage_aktif === \App\Models\PoStage::STAGE_7 && !in_array($po->status, ['selesai', 'dibatalkan']))
-                <x-card variant="elevated" title="Pemeriksaan Fisik & Unloading di Gudang (Tahap 7)" subtitle="Isi kuantitas fisik yang diturunkan di gudang. Jika qty berbeda dari PO, atau ada barang rusak dan bonus, tambahkan rincian beserta catatannya. HPP tetap mengikuti harga PO.">
+                <x-card variant="elevated" title="Pemeriksaan Fisik & Unloading di Gudang (Tahap 7)" subtitle="Jika ada barang rusak, susut, bonus, atau selisih lain, tambahkan rincian beserta catatannya. Qty fisik dihitung otomatis. HPP tetap mengikuti harga PO.">
                     <form method="POST" action="{{ route('purchasing.stages.complete', [$po, \App\Models\PoStage::STAGE_7]) }}" class="space-y-4" x-data="bardatForm()">
                         @csrf
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -1110,16 +1111,13 @@
                                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                     <div>
                                         <span class="font-medium text-foreground">{{ $it->produk->nama }}</span>
-                                        <span class="tabular-nums text-muted-foreground text-[11px]">({{ $it->produk->sku }}) · Order PO: {{ \App\Helpers\NumberHelper::formatQty($it->qty) }} {{ $it->produk->satuan }}</span>
+                                        <span class="tabular-nums text-muted-foreground text-[11px]">({{ $it->produk->sku }}) · Order PO: {{ $fmtQtyDisplay((float) $it->qty) }} {{ $it->produk->satuan }}</span>
                                     </div>
                                     <div class="flex items-center gap-2">
-                                        <span class="text-muted-foreground font-medium">Qty Fisik:</span>
-                                        <input type="number" step="0.01" min="0"
-                                            name="physical_check[items][{{ $it->id }}][qty_fisik]"
-                                            aria-label="Qty fisik {{ $it->produk->nama }}"
-                                            x-model.number="receiptItems[{{ $i }}].qty_terima"
-                                            class="w-24 text-right border border-input bg-card text-xs p-1.5 tabular-nums font-medium focus:border-ring focus:ring-1 focus:ring-ring outline-none rounded-[6px]"
-                                            required>
+                                        <span class="text-muted-foreground font-medium">Qty Fisik (otomatis):</span>
+                                        <output aria-live="polite" aria-label="Qty fisik {{ $it->produk->nama }}"
+                                            x-text="formatQtyRincian(qtyFisik({{ $i }}))"
+                                            class="min-w-16 text-right tabular-nums font-medium text-foreground">{{ $fmtQtyDisplay((float) $it->qty) }}</output>
                                         <span class="text-muted-foreground">{{ $it->produk->satuan }}</span>
                                     </div>
                                 </div>
@@ -1136,7 +1134,7 @@
                                                 <option value="{{ $kode }}">{{ $jenis['label'] }}</option>
                                             @endforeach
                                         </select>
-                                        <input type="number" step="0.01" min="0.01" required placeholder="Qty" x-model="baris.qty"
+                                        <input type="number" step="1" min="1" required placeholder="Qty" x-model="baris.qty"
                                             x-bind:name="'physical_check[items][{{ $it->id }}][rincian][' + n + '][qty]'"
                                             x-bind:aria-label="'Qty rincian ' + receiptItems[{{ $i }}].nama + ' baris ' + (n + 1)"
                                             class="w-full min-w-0 text-right border border-input bg-card text-xs p-1.5 tabular-nums text-foreground focus:border-ring focus:ring-1 focus:ring-ring outline-none rounded-[6px]">
@@ -1154,7 +1152,7 @@
                                     <x-button variant="secondary" size="sm" x-on:click="tambahRincian({{ $i }})"
                                         aria-label="Tambah rincian {{ $it->produk->nama }}">Tambah rincian</x-button>
                                     <p aria-live="polite" class="text-[11px] font-medium tabular-nums"
-                                        x-bind:class="sisaSelisih({{ $i }}) !== 0 || rugiMelebihiPo({{ $i }}) ? 'text-destructive' : 'text-muted-foreground'"
+                                        x-bind:class="rugiMelebihiPo({{ $i }}) ? 'text-destructive' : 'text-muted-foreground'"
                                         x-text="statusSelisih({{ $i }})"></p>
                                 </div>
                             </div>
@@ -2327,12 +2325,17 @@
                 tambahRincian(idx) {
                     this.receiptItems[idx].rincian.push({ uid: ++uid, jenis: '', qty: '', catatan: '' });
                 },
-                sisaSelisih(idx) {
-                    const dijelaskan = this.receiptItems[idx].rincian.reduce((total, r) => {
-                        const arah = { untung: 1, rugi: -1 }[jenisRincian[r.jenis]?.kelompok] ?? 0;
-                        return total + arah * (parseFloat(r.qty) || 0);
-                    }, 0);
-                    return Math.round((this.getDiff(idx) - dijelaskan) * 100) / 100;
+                totalRincian(idx, cocok) {
+                    return this.receiptItems[idx].rincian.reduce((total, r) =>
+                        total + (cocok(r.jenis) ? parseFloat(r.qty) || 0 : 0), 0);
+                },
+                qtyFisik(idx) {
+                    const total = (kelompok) => this.totalRincian(idx, (jenis) => jenisRincian[jenis]?.kelompok === kelompok);
+                    const qty = (parseFloat(this.receiptItems[idx].qty_po) || 0) + total('untung') - total('rugi');
+                    return Math.round(qty * 100) / 100;
+                },
+                formatQtyRincian(qty) {
+                    return qty.toLocaleString('id-ID', { maximumFractionDigits: 0 });
                 },
                 rugiMelebihiPo(idx) {
                     const item = this.receiptItems[idx];
@@ -2342,10 +2345,9 @@
                 },
                 statusSelisih(idx) {
                     if (this.rugiMelebihiPo(idx)) return 'Total rincian rugi melebihi qty PO';
-                    const sisa = this.sisaSelisih(idx);
-                    if (sisa !== 0) return 'Belum dijelaskan: ' + sisa.toLocaleString('id-ID');
-                    if (this.getDiff(idx) !== 0) return 'Selisih sudah dijelaskan';
-                    return this.receiptItems[idx].rincian.length ? 'Rincian sudah cocok' : 'Sesuai dengan PO';
+                    if (!this.receiptItems[idx].rincian.length) return 'Sesuai dengan PO';
+                    const retur = this.totalRincian(idx, (jenis) => jenis === 'retur');
+                    return 'Stok bertambah: ' + this.formatQtyRincian(Math.round((this.qtyFisik(idx) - retur) * 100) / 100);
                 }
             };
         }

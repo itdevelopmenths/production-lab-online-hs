@@ -132,8 +132,8 @@
                                                 <div class="relative flex items-center">
                                                     <input
                                                         type="number"
-                                                        step="0.0001"
-                                                        min="0.0001"
+                                                        step="1"
+                                                        min="1"
                                                         :name="`items[${i}][qty_per_unit]`"
                                                         x-model="row.qty"
                                                         placeholder="0.0000"

@@ -16,6 +16,7 @@ use App\Models\SupplierLtSummary;
 use App\Models\SupplierProdukLtStageSummary;
 use App\Models\SupplierProdukLtSummary;
 use App\Models\Uom;
+use App\Rules\QtyBulat;
 use App\Services\Authorization\LocationScopeService;
 use App\Services\Purchasing\PurchasingCostCalculator;
 use App\Services\Purchasing\PurchasingInputGuard;
@@ -334,8 +335,8 @@ class PurchasingController extends Controller
             'adjustment' => ['nullable', 'numeric'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.produk_id' => ['required', 'distinct', 'exists:produk,id'],
-            'items.*.qty' => ['required', 'numeric', 'gt:0'],
-            'items.*.qty_satuan_beli' => ['nullable', 'numeric', 'gt:0'],
+            'items.*.qty' => ['required', 'numeric', 'gt:0', new QtyBulat],
+            'items.*.qty_satuan_beli' => ['nullable', 'numeric', 'gt:0', new QtyBulat],
             'items.*.satuan_beli' => ['nullable', 'string', 'max:20'],
             'items.*.faktor_konversi' => ['nullable', 'numeric', 'gt:0'],
             'items.*.harga_total' => ['required', 'numeric', 'min:0'],
@@ -505,8 +506,8 @@ class PurchasingController extends Controller
             'adjustment' => ['nullable', 'numeric'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.produk_id' => ['required', 'distinct', 'exists:produk,id'],
-            'items.*.qty' => ['required', 'numeric', 'gt:0'],
-            'items.*.qty_satuan_beli' => ['nullable', 'numeric', 'gt:0'],
+            'items.*.qty' => ['required', 'numeric', 'gt:0', new QtyBulat],
+            'items.*.qty_satuan_beli' => ['nullable', 'numeric', 'gt:0', new QtyBulat],
             'items.*.satuan_beli' => ['nullable', 'string', 'max:20'],
             'items.*.faktor_konversi' => ['nullable', 'numeric', 'gt:0'],
             'items.*.harga_total' => ['required', 'numeric', 'min:0'],
@@ -867,7 +868,7 @@ class PurchasingController extends Controller
             'kondisi' => ['required', Rule::in(['baik', 'rusak_sebagian'])],
             'items' => ['required', 'array', 'min:1'],
             'items.*.po_item_id' => ['required', 'exists:purchase_order_items,id'],
-            'items.*.qty_diterima' => ['required', 'numeric', 'min:0'],
+            'items.*.qty_diterima' => ['required', 'numeric', 'min:0', new QtyBulat],
             'items.*.keterangan_selisih' => ['nullable', 'string', 'max:500'],
         ]);
 

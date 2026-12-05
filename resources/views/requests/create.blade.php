@@ -378,7 +378,7 @@
                                         <span class="inline-block px-2.5 py-1 bg-muted rounded font-medium text-foreground" x-text="item.satuan"></span>
                                     </td>
                                     <td class="px-4 py-3">
-                                        <input type="number" step="0.001" min="0.001" :name="`items[${index}][qty_diminta]`" x-model="item.qty_diminta" class="w-full h-9 border border-border bg-card px-2.5 text-xs text-right font-medium focus:ring-2 focus:ring-primary/20 rounded-[6px]" required>
+                                        <input type="number" step="1" min="1" :name="`items[${index}][qty_diminta]`" x-model="item.qty_diminta" class="w-full h-9 border border-border bg-card px-2.5 text-xs text-right font-medium focus:ring-2 focus:ring-primary/20 rounded-[6px]" required>
                                     </td>
                                     <td class="px-4 py-3">
                                         <input type="text" :name="`items[${index}][keterangan]`" x-model="item.keterangan" placeholder="Keterangan opsional" class="w-full h-9 border border-border bg-card px-2.5 text-xs focus:ring-2 focus:ring-primary/20 rounded-[6px]">

@@ -47,7 +47,7 @@ class StockAlertTest extends TestCase
 
         $row = collect($response->json('data'))->firstWhere('sku', 'ALK-01');
         $this->assertNotNull($row);
-        $this->assertStringContainsString('31.442', $row['batas_minimum']);
+        $this->assertStringContainsString('31.443', $row['batas_minimum']);
         $this->assertStringContainsString('500.000 ml', $row['stok_aktual']);
         $this->assertStringContainsString('0 ml', $row['stok_berjalan']);
         $this->assertStringContainsString('Aman', $row['status_stok']);

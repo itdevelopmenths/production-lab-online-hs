@@ -178,17 +178,17 @@ class PurchasingFlowTest extends TestCase
 
         $this->actingAs($purchasing);
 
-        // Fractional quantity with 2 decimals
+        // Qty wajib bilangan bulat; harga tetap diuji dengan split payment
         $response = $this->post(route('purchasing.store'), [
             'supplier_id' => $supplier->id,
             'tanggal' => now()->toDateString(),
             'items' => [
-                ['produk_id' => $item->id, 'qty' => 12.75, 'harga_total' => 637500],
+                ['produk_id' => $item->id, 'qty' => 51, 'harga_total' => 637500],
             ],
         ]);
         $po = PurchaseOrder::latest()->firstOrFail();
-        $this->assertEquals(12.75, (float) $po->items->first()->qty);
-        $this->assertEquals(50000, $po->items->first()->hargaPerSatuan());
+        $this->assertEquals(51, (float) $po->items->first()->qty);
+        $this->assertEquals(12500, $po->items->first()->hargaPerSatuan());
 
         // Pembayaran hanya boleh dicatat setelah Manager menyetujui PO (Tahap 2 selesai)
         $manager = User::where('email', 'manager@heavenscent.id')->firstOrFail();

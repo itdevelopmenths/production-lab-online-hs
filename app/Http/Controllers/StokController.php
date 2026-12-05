@@ -7,6 +7,7 @@ use App\Models\KartuStok;
 use App\Models\Produk;
 use App\Models\PurchaseOrder;
 use App\Models\Stok;
+use App\Rules\QtyBulat;
 use App\Services\AnalisaService;
 use App\Services\Authorization\LocationScopeService;
 use App\Services\StokService;
@@ -367,11 +368,7 @@ class StokController extends Controller
 
     private function formatQty(float $qty): string
     {
-        if (floor($qty) == $qty) {
-            return number_format($qty, 0, ',', '.');
-        }
-
-        return rtrim(rtrim(number_format($qty, 2, ',', '.'), '0'), ',');
+        return number_format($qty, 0, ',', '.');
     }
 
     public function mutasi(Request $request)
@@ -382,7 +379,7 @@ class StokController extends Controller
             'produk_id' => ['required', 'exists:produk,id'],
             'gudang_id' => ['required', 'exists:gudang,id'],
             'tipe' => ['required', Rule::in(['in', 'out'])],
-            'qty' => ['required', 'numeric', 'gt:0'],
+            'qty' => ['required', 'numeric', 'gt:0', new QtyBulat],
             'catatan' => ['nullable', 'string', 'max:255'],
         ]);
 
@@ -453,7 +450,7 @@ class StokController extends Controller
         $data = $request->validate([
             'produk_id' => ['required', 'exists:produk,id'],
             'gudang_id' => ['required', 'exists:gudang,id'],
-            'qty_fisik' => ['required', 'numeric', 'min:0'],
+            'qty_fisik' => ['required', 'numeric', 'min:0', new QtyBulat],
             'catatan' => ['nullable', 'string', 'max:255'],
         ]);
 

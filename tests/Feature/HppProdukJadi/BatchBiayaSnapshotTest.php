@@ -277,12 +277,12 @@ class BatchBiayaSnapshotTest extends TestCase
         $this->actingAs($this->operasional)->post(route('batches.adjust-bahan', $batch), [
             'alasan' => 'penguapan',
             'catatan' => 'Suhu tinggi',
-            'items' => [['bahan_id' => $this->alkohol->id, 'qty' => '25.5']],
+            'items' => [['bahan_id' => $this->alkohol->id, 'qty' => '25']],
         ]);
 
         $tambahan = StockRequest::where('referensi_batch_id', $batch->id)->firstOrFail();
         $this->assertTrue((bool) $tambahan->is_bahan_tambahan);
-        $this->buatTransferSelesai($batch, $tambahan, $this->alkohol, 25.5);
+        $this->buatTransferSelesai($batch, $tambahan, $this->alkohol, 25);
 
         // Request bahan biasa (bukan tambahan) tidak ikut dihitung.
         $biasa = $this->buatRequestBahan($batch, false);
@@ -291,9 +291,9 @@ class BatchBiayaSnapshotTest extends TestCase
         $this->selesaikanSingle($batch, 10, 0)->assertSessionHas('success');
 
         $batch->refresh();
-        $this->assertEqualsWithDelta(25.5 * 10, (float) $batch->biaya_bahan_tambahan, 0.01);
+        $this->assertEqualsWithDelta(25 * 10, (float) $batch->biaya_bahan_tambahan, 0.01);
         $this->assertEqualsWithDelta(9000, (float) $batch->biaya_bahan_resep, 0.01);
-        $this->assertEqualsWithDelta((9000 + 255) / 10, (float) $batch->outputs()->firstOrFail()->hpp_snapshot, 0.0001);
+        $this->assertEqualsWithDelta((9000 + 250) / 10, (float) $batch->outputs()->firstOrFail()->hpp_snapshot, 0.0001);
     }
 
     public function test_bahan_tambahan_lama_terdeteksi_dari_audit_adjust_bahan(): void

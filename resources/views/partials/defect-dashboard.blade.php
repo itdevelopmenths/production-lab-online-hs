@@ -107,7 +107,7 @@
                 <div class="p-3.5 rounded-[12px] bg-[#FBFBFB] dark:bg-gray-950/60 border border-[#e8e8e8] dark:border-gray-800 shadow-theme-xs flex flex-col justify-between">
                     <span class="text-[11px] font-medium text-text-muted">Total Barang Rusak</span>
                     <div class="text-xl font-medium tabular-nums mt-1 {{ ($defectAnalytics['summary']['total_qty_rusak'] ?? 0) > 0 ? 'text-red-600 dark:text-red-400' : 'text-[#101828] dark:text-white' }}">
-                        {{ number_format($defectAnalytics['summary']['total_qty_rusak'] ?? 0, 2) }}
+                        {{ \App\Helpers\NumberHelper::formatQty($defectAnalytics['summary']['total_qty_rusak'] ?? 0) }}
                     </div>
                     <span class="text-[11px] text-text-muted mt-0.5">
                         @php

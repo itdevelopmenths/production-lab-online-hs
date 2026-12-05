@@ -117,16 +117,23 @@ class PurchasingKondisiUnloadingTest extends TestCase
         }
     }
 
-    public function test_selisih_tanpa_rincian_ditolak(): void
+    public function test_qty_fisik_dihitung_dari_rincian_bukan_dari_input(): void
     {
         $po = $this->poAtUnloading();
+        $this->actingAs($this->gudangUser);
 
-        try {
-            $this->terima($po, 90, []);
-            $this->fail('Harus ditolak.');
-        } catch (ValidationException $e) {
-            $this->assertArrayHasKey('physical_check.items.'.$po->items[0]->id.'.rincian', $e->errors());
-        }
+        $this->post(route('purchasing.stages.complete', [$po, PoStage::STAGE_7]), [
+            'physical_check' => ['items' => [$po->items[0]->id => ['rincian' => [
+                ['jenis' => 'free', 'qty' => 20, 'catatan' => 'bonus'],
+                ['jenis' => 'susut', 'qty' => 3, 'catatan' => 'menguap'],
+            ]]]],
+        ])->assertSessionHasNoErrors();
+
+        $baris = $po->barangDatang()->firstOrFail()->items()->firstOrFail();
+        $this->assertEquals(117, (float) $baris->qty_fisik);
+        $this->assertEquals(17, (float) $baris->selisih);
+
+        $this->get(route('purchasing.show', $po))->assertOk();
     }
 
     public function test_catatan_panjang_tetap_bisa_diposting(): void
@@ -197,7 +204,9 @@ class PurchasingKondisiUnloadingTest extends TestCase
             ->assertSee('Tambah rincian')
             ->assertSee('Kurang Kirim')
             ->assertSee('[rincian]', false)
-            ->assertDontSee('[keterangan_selisih]', false);
+            ->assertDontSee('[keterangan_selisih]', false)
+            ->assertDontSee('[qty_fisik]', false)
+            ->assertSee('Qty Fisik (otomatis)');
 
         $this->terima($po, 90, [['rusak', 5, 'botol pecah'], ['kurang_kirim', 5, 'supplier kurang']]);
 
@@ -231,5 +240,27 @@ class PurchasingKondisiUnloadingTest extends TestCase
         $html = $this->get(route('purchasing.show', $po))->assertOk()->getContent();
 
         $this->assertMatchesRegularExpression('/>\s*100<span[^>]*>\s*\/ 100<\/span>/', $html);
+    }
+
+    public function test_halaman_po_menampilkan_stok_tanpa_desimal(): void
+    {
+        $po = $this->poAtUnloading();
+        $this->actingAs($this->gudangUser);
+        $this->get(route('purchasing.show', $po))->assertOk()
+            ->assertSee('step="1"', false)
+            ->assertDontSee('step="0.01"', false)
+            ->assertSee('maximumFractionDigits: 0', false);
+
+    }
+
+    public function test_server_menolak_qty_po_desimal(): void
+    {
+        $this->actingAs(\App\Models\User::where('email', 'manager@heavenscent.id')->firstOrFail());
+        $input = ['items' => [['qty' => 10.5, 'qty_satuan_beli' => 2.5]]];
+
+        foreach (['purchasing.store', 'analisa.create-po.store'] as $route) {
+            $url = \Illuminate\Support\Facades\Route::has($route) ? route($route) : url('analisa/create-po');
+            $this->post($url, $input)->assertSessionHasErrors(['items.0.qty', 'items.0.qty_satuan_beli']);
+        }
     }
 }

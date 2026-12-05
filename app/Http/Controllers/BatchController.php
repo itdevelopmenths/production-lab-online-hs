@@ -11,6 +11,7 @@ use App\Models\Produk;
 use App\Models\StockRequest;
 use App\Models\Stok;
 use App\Models\Transfer;
+use App\Rules\QtyBulat;
 use App\Services\Authorization\InventoryTransferAuthorizationService;
 use App\Services\BahanTambahanService;
 use App\Services\RequestService;
@@ -119,10 +120,10 @@ class BatchController extends Controller
 
         $data = $request->validate([
             'produk_id' => ['nullable', 'exists:produk,id'],
-            'qty_rencana' => ['nullable', 'numeric', 'gt:0'],
+            'qty_rencana' => ['nullable', 'numeric', 'gt:0', new QtyBulat],
             'outputs' => ['nullable', 'array', 'min:1'],
             'outputs.*.produk_id' => ['required_with:outputs', 'distinct', 'exists:produk,id'],
-            'outputs.*.qty_rencana' => ['required_with:outputs', 'numeric', 'gt:0'],
+            'outputs.*.qty_rencana' => ['required_with:outputs', 'numeric', 'gt:0', new QtyBulat],
             'outputs.*.catatan' => ['nullable', 'string', 'max:255'],
             'gudang_operasional_id' => ['nullable', 'exists:gudang,id'],
             'gudang_tujuan_rencana_id' => ['nullable', 'exists:gudang,id'],
@@ -663,7 +664,7 @@ class BatchController extends Controller
             'alasan' => ['nullable', Rule::in(array_keys(BahanTambahanService::ALASAN))],
             'items' => ['required', 'array', 'min:1'],
             'items.*.bahan_id' => ['required', 'exists:produk,id'],
-            'items.*.pemakaian_aktual' => ['required', 'numeric', 'min:0'],
+            'items.*.pemakaian_aktual' => ['required', 'numeric', 'min:0', new QtyBulat],
             'items.*.keterangan' => ['nullable', 'string', 'max:255'],
         ]);
 
@@ -781,7 +782,7 @@ class BatchController extends Controller
             'catatan' => ['required', 'string', 'max:300'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.bahan_id' => ['required', 'integer'],
-            'items.*.qty' => ['nullable', 'numeric', 'min:0'],
+            'items.*.qty' => ['nullable', 'numeric', 'min:0', new QtyBulat],
             'evidence' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
         ], [
             'alasan.required' => 'Alasan penyesuaian wajib dipilih.',

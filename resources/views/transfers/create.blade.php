@@ -228,7 +228,7 @@
                 formatQty(val) {
                     const num = Number(val);
                     if (!Number.isFinite(num)) return '-';
-                    return num.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
+                    return num.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
                 },
                 isProductSelectedElsewhere(productId, rowIndex) {
                     if (!productId) return false;
@@ -709,8 +709,8 @@
                                             <input
                                                 :id="`transfer-qty-${item._uid}`"
                                                 type="number"
-                                                step="0.001"
-                                                min="0.001"
+                                                step="1"
+                                                min="1"
                                                 :name="`items[${index}][qty_dikirim]`"
                                                 x-model="item.qty_dikirim"
                                                 :aria-invalid="isExceedingStock(item) ? 'true' : 'false'"

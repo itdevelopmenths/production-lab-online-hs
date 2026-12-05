@@ -414,8 +414,8 @@
                                     <div class="relative flex items-center justify-end">
                                         <input
                                             type="number"
-                                            step="0.0001"
-                                            min="0.0001"
+                                            step="1"
+                                            min="1"
                                             x-model="row.qty_per_unit"
                                             @input="validateRow(row)"
                                             class="w-36 text-xs py-2 pl-2.5 pr-14 text-right border border-input bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-ring tabular-nums shadow-xs rounded-[6px]"

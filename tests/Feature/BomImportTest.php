@@ -229,7 +229,7 @@ class BomImportTest extends TestCase
 
         $response = $this->postJson(route('bom.import-bulk'), [
             'items' => [
-                ['sku_produk_jadi' => 'PRD-GRID-01', 'sku_bahan' => 'BAH-GRID-01', 'qty_per_unit' => 12.5],
+                ['sku_produk_jadi' => 'PRD-GRID-01', 'sku_bahan' => 'BAH-GRID-01', 'qty_per_unit' => 12],
                 ['sku_produk_jadi' => 'PRD-GRID-01', 'sku_bahan' => 'BAH-GRID-01', 'qty_per_unit' => 25.0], // DUPLIKAT!
             ],
         ]);
@@ -243,7 +243,7 @@ class BomImportTest extends TestCase
 
         $bom = Bom::where('produk_jadi_id', $produk->id)->where('bahan_id', $bahan->id)->first();
         $this->assertNotNull($bom);
-        $this->assertEquals(12.50, (float) $bom->qty_per_unit);
+        $this->assertEquals(12, (float) $bom->qty_per_unit);
     }
 
     public function test_bulk_import_validates_and_skips_already_existing_database_records(): void

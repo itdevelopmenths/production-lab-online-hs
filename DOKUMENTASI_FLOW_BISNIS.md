@@ -239,7 +239,7 @@ flowchart LR
 | **4** | **Pembayaran** | Purchasing | Dua jalur penyelesaian:<br>1. **Tombol "Dibayarkan":** Wajib sudah mencatat minimal 1 pembayaran (DP/Termin/Pelunasan) dengan nominal $> 0$.<br>2. **Tombol "Lanjut tanpa DP":** Berlaku untuk semua skema bayar (Cash/Termin/Tempo), boleh lanjut tanpa uang muka; pembayaran dicatat menyusul. Pembayaran hanya dapat dicatat setelah PO disetujui Manager. |
 | **5** | **PO Terbit** | Purchasing | Dokumen PO resmi dikirimkan kepada supplier sebagai perintah pemenuhan pesanan. |
 | **6** | **Pengiriman** | Purchasing | Barang diserahkan ke ekspedisi. Data pengiriman bersifat opsional: moda pengiriman (darat/laut/udara), nomor resi, nomor kontainer, dan perkiraan tanggal tiba. |
-| **7** | **Unloading (Bongkar Muat)** | Gudang | Barang tiba di Gudang Pusat. Petugas gudang mencatat **Qty Fisik** (barang baik) dan, jika berbeda dari PO atau ada barang bermasalah, rincian per jenis beserta catatannya (lihat *Rincian Selisih Penerimaan* di bawah). HPP per satuan tetap mengikuti harga PO. **Saldo stok sistem belum bertambah pada tahap ini!** |
+| **7** | **Unloading (Bongkar Muat)** | Gudang | Barang tiba di Gudang Pusat. Petugas gudang mengisi rincian per jenis beserta catatannya jika ada selisih; **Qty Fisik** (barang baik) dihitung otomatis (lihat *Rincian Selisih Penerimaan* di bawah). HPP per satuan tetap mengikuti harga PO. **Saldo stok sistem belum bertambah pada tahap ini!** |
 | **8** | **Input Sistem (Posting Stok)** | Gudang | Petugas gudang menyelesaikan tahap ini. Secara otomatis:<br>1. Saldo stok **Gudang Pusat** bertambah sebesar Qty Fisik dikurangi barang retur.<br>2. Kartu Stok **Masuk (IN)** tercatat; barang rusak, susut, dan reject juga tercatat **Keluar (OUT)**.<br>3. Status PO menjadi **Selesai**.<br>4. Sistem menghitung durasi menit & hari untuk seluruh tahap dan memperbarui rata-rata serta maksimum *Lead Time* supplier tersebut! |
 
 **Rincian Selisih Penerimaan**
@@ -252,7 +252,7 @@ flowchart LR
 | Free / Bonus Supplier, Lebih Kirim Ditagih, Toleransi Kemasan / Timbang | Untung | Masuk | tidak |
 | Lebih Kirim Diretur | Untung | tidak dicatat | tidak |
 
-Aturan angka per barang: `total Untung - total Rugi = Qty Fisik - Qty PO`. Baris Sesuai = `Qty PO - total Rugi` dan tidak boleh negatif. Catatan wajib untuk setiap baris selain Sesuai. Jenis "Lebih Kirim, Ditagih" hanya label; tagihan PO tidak berubah.
+Aturan angka per barang: `Qty Fisik = Qty PO + total Untung - total Rugi`, dihitung sistem. Qty tiap rincian bebas. Baris Sesuai = `Qty PO - total Rugi` dan tidak boleh negatif. Catatan wajib untuk setiap baris selain Sesuai. Jenis "Lebih Kirim, Ditagih" hanya label; tagihan PO tidak berubah.
 
 Contoh kartu stok (PO 100):
 
@@ -700,6 +700,9 @@ Berlaku hanya untuk barang bertipe **Produk Jadi**. Bahan baku dan kemasan tidak
 6. **Penanda Kualitas Biaya:** Batch bertanda **estimasi** (`biaya_estimasi`) bila HPP bahan bukan HPP saat Release sebenarnya (batch Release lama saat fitur dirilis, atau `hpp_satuan` alokasi kosong). Batch bertanda **biaya tidak lengkap** (`biaya_lengkap = false`) bila ada bahan ber-qty > 0 dengan HPP 0. Lapisan tanpa batch (saldo awal, penyesuaian, pindahan) ber-HPP 0 yang masih bersisa juga ditandai **biaya tidak lengkap**. Penanda tampil di detail produk, dan Peringatan (daftar dan detail) menghitung batch bermasalah serta lapisan tanpa HPP yang masih punya sisa stok. HPP snapshot tidak berubah setelah dicatat, sehingga HPP Acuan yang bertanda mungkin di bawah biaya sebenarnya.
 7. **Hak Akses:** Menu dan datanya memerlukan permission `stok.hpp_produk_jadi.view`. Default hanya role **Manager** (diberikan lewat migrasi; Manager tidak otomatis bypass, izinnya bisa diubah di matriks peran); role lain diberi lewat matriks peran. Data dibatasi gudang yang boleh diakses pengguna.
 8. **Rekonsiliasi:** Perintah `php artisan stok:rekonsiliasi-lapisan` membandingkan, per (produk jadi, gudang), saldo `stok` (saldo negatif dihitung 0) dengan $\sum \text{Qty Sisa}$ lapisan. Sifatnya **hanya melaporkan** (tidak memperbaiki apa pun), toleransi selisih **0,01**, dan menampilkan jumlah kumulatif (riwayat, tidak berkurang) pemakaian tanpa lapisan yang tidak dipulihkan. **Exit code 0** bila semua cocok, **1** bila ada selisih. Jalankan setelah deploy dan secara berkala.
+
+### 5.10 Qty Bilangan Bulat
+Qty stok, PO, penerimaan, request, transfer, produksi, resep BOM, opname, penyesuaian stok, dan MOQ wajib bilangan bulat. Server menolak qty desimal (impor BOM melewati barisnya) dan tampilan tidak memakai angka di belakang koma. Harga, HPP, ADU, lead time, dan faktor konversi tetap boleh desimal.
 
 ---
 

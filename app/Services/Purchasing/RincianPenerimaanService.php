@@ -23,13 +23,12 @@ class RincianPenerimaanService
      *
      * @return list<array{jenis: string, qty: float, catatan: ?string}>
      */
-    public function susun(float $qtyPo, float $qtyFisik, array $input, string $namaBarang, string $errorKey): array
+    public function susun(float $qtyPo, array $input, string $namaBarang, string $errorKey): array
     {
         $tolak = fn (string $pesan) => throw ValidationException::withMessages([$errorKey => "{$namaBarang}: {$pesan}"]);
 
         $baris = [];
         $rugi = 0.0;
-        $untung = 0.0;
 
         foreach ($input as $row) {
             if (! is_array($row)) {
@@ -47,7 +46,10 @@ class RincianPenerimaanService
                 $tolak('jenis rincian tidak dikenal.');
             }
 
-            $qty = is_numeric($qty) ? round((float) $qty, 2) : 0.0;
+            $qty = is_numeric($qty) ? (float) $qty : 0.0;
+            if (fmod($qty, 1) !== 0.0) {
+                $tolak('qty rincian harus bilangan bulat.');
+            }
             if ($qty <= 0) {
                 $tolak('qty rincian harus lebih dari 0.');
             }
@@ -63,18 +65,9 @@ class RincianPenerimaanService
 
             if (BarangDatangRincian::JENIS[$jenis]['kelompok'] === 'rugi') {
                 $rugi += $qty;
-            } else {
-                $untung += $qty;
             }
 
             $baris[] = ['jenis' => $jenis, 'qty' => $qty, 'catatan' => $catatan];
-        }
-
-        $selisih = round(round($qtyFisik, 2) - round($qtyPo, 2), 2);
-        $dijelaskan = round($untung - $rugi, 2);
-
-        if ($dijelaskan !== $selisih) {
-            $tolak('selisih '.NumberHelper::formatQty($selisih).' belum cocok dengan rincian, yang sudah dijelaskan '.NumberHelper::formatQty($dijelaskan).'.');
         }
 
         // Tidak negatif juga menjamin qty retur tidak melebihi qty fisik.
@@ -88,6 +81,21 @@ class RincianPenerimaanService
         }
 
         return $baris;
+    }
+
+    /** Qty barang baik: qty PO ditambah rincian untung, dikurangi rincian rugi. */
+    public function qtyFisik(float $qtyPo, iterable $baris): float
+    {
+        $selisih = 0.0;
+        foreach ($baris as $b) {
+            $selisih += match (BarangDatangRincian::JENIS[$b['jenis']]['kelompok']) {
+                'untung' => (float) $b['qty'],
+                'rugi' => -(float) $b['qty'],
+                default => 0.0,
+            };
+        }
+
+        return round($qtyPo + $selisih, 2);
     }
 
     /**

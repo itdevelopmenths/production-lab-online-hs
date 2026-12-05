@@ -299,7 +299,11 @@ class PurchasingStageService
                     if (isset($itemConfirm['id'])) {
                         $poItem = $po->items()->find($itemConfirm['id']);
                         if ($poItem) {
-                            $poItem->qty_konfirmasi = $itemConfirm['qty_konfirmasi'] ?? $poItem->qty;
+                            $qtyKonfirmasi = $itemConfirm['qty_konfirmasi'] ?? $poItem->qty;
+                            if (fmod((float) $qtyKonfirmasi, 1) !== 0.0) {
+                                throw ValidationException::withMessages(['qty_konfirmasi' => 'Qty konfirmasi harus bilangan bulat.']);
+                            }
+                            $poItem->qty_konfirmasi = $qtyKonfirmasi;
                             $poItem->harga_konfirmasi = $itemConfirm['harga_konfirmasi'] ?? $poItem->harga_total;
                             $poItem->save();
                         }
@@ -552,24 +556,13 @@ class PurchasingStageService
                     ?? collect($itemsData)->firstWhere('po_item_id', $poItem->id)
                     ?? ($physicalCheckData[$poItem->id] ?? []);
 
-                if (isset($inputItem['qty_fisik']) && $inputItem['qty_fisik'] !== '') {
-                    if (! is_numeric($inputItem['qty_fisik']) || (float) $inputItem['qty_fisik'] < 0) {
-                        throw ValidationException::withMessages([
-                            "physical_check.items.{$poItem->id}.qty_fisik" => 'Kuantitas fisik diterima tidak boleh bernilai negatif.',
-                        ]);
-                    }
-                    $qtyFisik = (float) $inputItem['qty_fisik'];
-                } else {
-                    $qtyFisik = (float) $poItem->qty;
-                }
-
                 $rincian = $this->rincianService->susun(
                     (float) $poItem->qty,
-                    $qtyFisik,
                     (array) ($inputItem['rincian'] ?? []),
                     $poItem->produk->nama,
                     "physical_check.items.{$poItem->id}.rincian"
                 );
+                $qtyFisik = $this->rincianService->qtyFisik((float) $poItem->qty, $rincian);
 
                 $preparedItems[] = [
                     'po_item_id' => $poItem->id,

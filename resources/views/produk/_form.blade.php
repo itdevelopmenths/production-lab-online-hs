@@ -259,7 +259,7 @@ function produkFormState(categories, initialKategoriId, initialVarianId, initial
 
             {{-- MOQ --}}
             <x-form-field name="satuan_order_moq" label="Minimum Order Quantity (MOQ)" :required="true" help="Batas minimum kelipatan pemesanan">
-                <x-input type="number" step="any" min="0.01" name="satuan_order_moq" variant="seamless" value="{{ $displayMoq }}" :required="true" />
+                <x-input type="number" step="1" min="1" name="satuan_order_moq" variant="seamless" value="{{ $displayMoq }}" :required="true" />
             </x-form-field>
 
             {{-- Profil Analisa --}}

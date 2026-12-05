@@ -40,27 +40,25 @@ Tabel `barang_datang_rincian`: `id` (uuid), `bardat_item_id` (FK ke `barang_data
 
 ## Aturan angka
 
-`qty_fisik` adalah jumlah barang baik yang dihitung di gudang, sama seperti sekarang. Barang rusak tidak termasuk di dalamnya. Barang lebih yang akan diretur termasuk di dalamnya.
+Diubah 2026-12-05: qty rincian tidak perlu dicocokkan dengan angka yang diisi manual. `qty_fisik` tidak lagi diinput.
 
 Untuk setiap barang:
 
-1. `total jenis untung − total jenis rugi = qty_fisik − qty PO`. Contoh PO 100: datang baik 190, free 100, rusak 10.
+1. `qty_fisik = qty PO + total jenis untung − total jenis rugi`, dihitung sistem. Artinya tetap jumlah barang baik; barang yang akan diretur termasuk di dalamnya.
 2. Baris `sesuai` dibuat sistem: `qty PO − total jenis rugi`. Hasilnya tidak boleh negatif.
-3. `retur` tidak boleh melebihi `qty_fisik`.
-4. Catatan wajib untuk setiap baris selain `sesuai`. Qty setiap baris harus lebih dari 0.
-5. Barang tanpa selisih tetap boleh punya rincian, misalnya 10 rusak dan 10 free.
+3. Catatan wajib untuk setiap baris selain `sesuai`. Qty setiap baris harus lebih dari 0. Semua qty PO (pesanan, konfirmasi, penerimaan, rincian) wajib bilangan bulat; server menolak desimal.
 
-Aturan ini divalidasi di server. Pesan tolakan menyebut nama barang dan angka yang belum cocok.
+Aturan ini divalidasi di server. Pesan tolakan menyebut nama barang.
 
 ## Form unloading (Tahap 7)
 
-Tiap barang punya Qty Fisik, daftar baris rincian (jenis, qty, catatan), dan tombol "Tambah rincian". Jika ada selisih, form menampilkan sisa yang belum dijelaskan:
+Tiap barang punya Qty Fisik otomatis (hanya tampil), daftar baris rincian (jenis, qty, catatan), dan tombol "Tambah rincian":
 
 ```
-Alkohol 96% · Order PO: 100 ml          Qty Fisik: [ 90 ]
-  [Rusak        v] [ 5 ]  Catatan: [2 botol pecah          ]  Hapus
-  [Kurang Kirim v] [ 5 ]  Catatan: [supplier hanya kirim 95]  Hapus
-  + Tambah rincian                       Selisih sudah dijelaskan
+Alkohol 96% · Order PO: 100 ml          Qty Fisik (otomatis): 117
+  [Free  v] [ 20 ]  Catatan: [bonus supplier]  Hapus
+  [Susut v] [  3 ]  Catatan: [menguap       ]  Hapus
+  + Tambah rincian                        Stok bertambah: 117
 ```
 
 ## Posting stok (Tahap 8)

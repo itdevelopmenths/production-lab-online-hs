@@ -106,6 +106,11 @@ class StampsBomImporter
                 }
                 $seenInFile[$fileRecipeKey] = $line;
 
+                if (fmod((float) $qty, 1) !== 0.0) {
+                    $errors[] = "Baris {$line}: Qty '{$rawIngredient}' harus bilangan bulat. Baris dilewati.";
+                    continue;
+                }
+
                 $productKey = Str::lower($productName);
 
                 // Dapatkan / Buat Produk Jadi

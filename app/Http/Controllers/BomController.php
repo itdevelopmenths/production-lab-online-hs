@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Bom;
 use App\Models\Produk;
+use App\Rules\QtyBulat;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -51,7 +52,7 @@ class BomController extends Controller
         $data = $request->validate([
             'items' => ['array'],
             'items.*.bahan_id' => ['required', 'distinct', 'exists:produk,id'],
-            'items.*.qty_per_unit' => ['required', 'numeric', 'gt:0'],
+            'items.*.qty_per_unit' => ['required', 'numeric', 'gt:0', new QtyBulat],
         ]);
 
         DB::transaction(function () use ($produk, $data) {
@@ -117,7 +118,7 @@ class BomController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.sku_produk_jadi' => ['required', 'string'],
             'items.*.sku_bahan' => ['required', 'string'],
-            'items.*.qty_per_unit' => ['required', 'numeric', 'gt:0'],
+            'items.*.qty_per_unit' => ['required', 'numeric', 'gt:0', new QtyBulat],
             'allow_overwrite' => ['nullable', 'boolean'],
         ]);
 
@@ -152,6 +153,11 @@ class BomController extends Controller
                     continue;
                 }
                 $seenPairs[$pairKey] = $rowNum;
+
+                if (fmod($qty, 1) !== 0.0) {
+                    $errors[] = "Baris {$rowNum}: Qty harus bilangan bulat. Baris dilewati.";
+                    continue;
+                }
 
                 $jadi = $allProduk->get($skuJadi);
                 $bahan = $allProduk->get($skuBahan);
@@ -315,6 +321,11 @@ class BomController extends Controller
                     continue;
                 }
                 $seenPairs[$pairKey] = $line;
+
+                if (fmod($qty, 1) !== 0.0) {
+                    $errors[] = "Baris {$line}: Qty harus bilangan bulat. Baris dilewati.";
+                    continue;
+                }
 
                 $jadi = Produk::where('sku', $skuJadi)->first();
                 $bahan = Produk::where('sku', $skuBahan)->first();

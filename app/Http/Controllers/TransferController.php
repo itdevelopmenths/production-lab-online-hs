@@ -7,6 +7,7 @@ use App\Models\Gudang;
 use App\Models\Produk;
 use App\Models\StockRequest;
 use App\Models\Transfer;
+use App\Rules\QtyBulat;
 use App\Services\Authorization\InventoryTransferAuthorizationService;
 use App\Services\Authorization\LocationScopeService;
 use App\Services\StokService;
@@ -315,7 +316,7 @@ class TransferController extends Controller
             'items' => 'required|array|min:1',
             'items.*.produk_id' => 'required|exists:produk,id',
             'items.*.request_item_id' => 'nullable|exists:request_items,id',
-            'items.*.qty_dikirim' => 'required|numeric|min:0.001',
+            'items.*.qty_dikirim' => ['required', 'numeric', 'min:0.001', new QtyBulat],
             'items.*.keterangan' => 'nullable|string|max:255',
         ]);
 
@@ -474,8 +475,8 @@ class TransferController extends Controller
         $validated = $request->validate([
             'items' => 'required|array|min:1',
             'items.*.id' => 'required|exists:transfer_items,id',
-            'items.*.qty_baik' => 'required|numeric|min:0',
-            'items.*.qty_rusak' => 'required|numeric|min:0',
+            'items.*.qty_baik' => ['required', 'numeric', 'min:0', new QtyBulat],
+            'items.*.qty_rusak' => ['required', 'numeric', 'min:0', new QtyBulat],
             'items.*.keterangan_rusak' => 'nullable|string|max:500',
         ]);
 

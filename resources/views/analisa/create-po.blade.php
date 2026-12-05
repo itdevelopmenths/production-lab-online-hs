@@ -292,8 +292,8 @@
                                                     {{-- Input Qty Satuan Beli --}}
                                                     <input
                                                         type="number"
-                                                        step="any"
-                                                        min="0.001"
+                                                        step="1"
+                                                        min="1"
                                                         :name="`items[${i}][qty_satuan_beli]`"
                                                         x-model.number="row.qty_satuan_beli"
                                                         @input="updateRowQty(row)"
@@ -888,7 +888,7 @@
                 formatQty(v) {
                     if (v === '' || v === null || v === undefined) return '0';
                     const num = parseFloat(v) || 0;
-                    return num.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 4 });
+                    return num.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
                 },
 
                 handleKeyDown(e, allowNegative = false) {

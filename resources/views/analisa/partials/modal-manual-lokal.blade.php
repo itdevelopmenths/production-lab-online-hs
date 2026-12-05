@@ -103,7 +103,7 @@
                     </label>
                     <p class="text-[11px] text-[#667085] dark:text-gray-400 mb-2.5">Koreksi sekali pakai untuk perhitungan ini. Checking berikutnya kembali memakai stok Gudang Bahan Baku.</p>
                     <div class="relative flex items-center">
-                        <input type="number" step="0.01" min="0" x-model.number="manualLokalForm.stok_saat_ini" class="w-full px-3 py-2 text-xs border border-[#E8E8E8] dark:border-gray-700 bg-white dark:bg-gray-950 focus:border-[#111111] dark:focus:border-white tabular-nums font-medium text-[#101828] dark:text-white pr-14 outline-none rounded-[6px]">
+                        <input type="number" step="1" min="0" x-model.number="manualLokalForm.stok_saat_ini" class="w-full px-3 py-2 text-xs border border-[#E8E8E8] dark:border-gray-700 bg-white dark:bg-gray-950 focus:border-[#111111] dark:focus:border-white tabular-nums font-medium text-[#101828] dark:text-white pr-14 outline-none rounded-[6px]">
                         <span class="absolute right-3 text-[11px] text-[#667085] dark:text-gray-400 font-medium pointer-events-none" x-text="manualLokalForm.satuan"></span>
                     </div>
                     <div class="mt-2 flex items-center justify-between text-xs text-[#667085] dark:text-gray-400" x-show="manualLokalForm.current_stok_aktual !== null && manualLokalForm.current_stok_aktual !== undefined">

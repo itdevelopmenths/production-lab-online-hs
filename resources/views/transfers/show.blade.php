@@ -270,10 +270,10 @@
                                     </td>
                                     <td class="px-3 py-3 text-right font-medium tabular-nums text-[#101828] dark:text-white" x-text="item.qty_dikirim"></td>
                                     <td class="px-3 py-3">
-                                        <input type="number" step="0.01" min="0" :max="item.qty_dikirim" :name="`items[${idx}][qty_baik]`" x-model.number="item.qty_baik" class="w-full h-8 border border-[#E8E8E8] dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-right font-medium text-foreground dark:text-foreground text-xs outline-none focus:border-[#111111] dark:focus:border-white rounded-[6px]" required>
+                                        <input type="number" step="1" min="0" :max="item.qty_dikirim" :name="`items[${idx}][qty_baik]`" x-model.number="item.qty_baik" class="w-full h-8 border border-[#E8E8E8] dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-right font-medium text-foreground dark:text-foreground text-xs outline-none focus:border-[#111111] dark:focus:border-white rounded-[6px]" required>
                                     </td>
                                     <td class="px-3 py-3">
-                                        <input type="number" step="0.01" min="0" :max="item.qty_dikirim" :name="`items[${idx}][qty_rusak]`" x-model.number="item.qty_rusak" class="w-full h-8 border border-[#E8E8E8] dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-right font-medium text-rose-700 dark:text-rose-400 text-xs outline-none focus:border-[#111111] dark:focus:border-white rounded-[6px]" required>
+                                        <input type="number" step="1" min="0" :max="item.qty_dikirim" :name="`items[${idx}][qty_rusak]`" x-model.number="item.qty_rusak" class="w-full h-8 border border-[#E8E8E8] dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-right font-medium text-rose-700 dark:text-rose-400 text-xs outline-none focus:border-[#111111] dark:focus:border-white rounded-[6px]" required>
                                     </td>
                                     <td class="px-3 py-3">
                                         <input type="text" :name="`items[${idx}][keterangan_rusak]`" x-model="item.keterangan_rusak" :required="item.qty_rusak > 0" placeholder="Pecah, bocor, kadaluarsa..." class="w-full h-8 border border-[#E8E8E8] dark:border-gray-700 bg-white dark:bg-gray-900 text-[#101828] dark:text-white px-2 text-xs outline-none focus:border-[#111111] dark:focus:border-white rounded-[6px]">

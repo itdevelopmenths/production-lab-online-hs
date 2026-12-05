@@ -178,7 +178,7 @@ class MasterDataAuditAndBomImportTest extends TestCase
                 [
                     'sku_produk_jadi' => 'JADI-GRID-01',
                     'sku_bahan' => 'BAHAN-GRID-01',
-                    'qty_per_unit' => 24.75,
+                    'qty_per_unit' => 24,
                 ],
             ],
         ];
@@ -194,7 +194,7 @@ class MasterDataAuditAndBomImportTest extends TestCase
         $this->assertDatabaseHas('bom', [
             'produk_jadi_id' => $jadi->id,
             'bahan_id' => $bahan->id,
-            'qty_per_unit' => 24.7500,
+            'qty_per_unit' => 24,
         ]);
 
         // Verifikasi audit log
@@ -279,8 +279,8 @@ class MasterDataAuditAndBomImportTest extends TestCase
         ]);
 
         $csvContent = "sku_produk_jadi;sku_bahan;qty_per_unit\n";
-        $csvContent .= "JADI-TEST-01;BAHAN-TEST-01;12.5000\n";
-        $csvContent .= "JADI-TEST-01;BAHAN-TEST-02;37.5000\n";
+        $csvContent .= "JADI-TEST-01;BAHAN-TEST-01;12\n";
+        $csvContent .= "JADI-TEST-01;BAHAN-TEST-02;38\n";
 
         $file = UploadedFile::fake()->createWithContent('resep.csv', $csvContent);
 
@@ -295,13 +295,13 @@ class MasterDataAuditAndBomImportTest extends TestCase
         $this->assertDatabaseHas('bom', [
             'produk_jadi_id' => $jadi->id,
             'bahan_id' => $bahan1->id,
-            'qty_per_unit' => 12.5000,
+            'qty_per_unit' => 12,
         ]);
 
         $this->assertDatabaseHas('bom', [
             'produk_jadi_id' => $jadi->id,
             'bahan_id' => $bahan2->id,
-            'qty_per_unit' => 37.5000,
+            'qty_per_unit' => 38,
         ]);
 
         // Verifikasi event audit 'imported' tercatat

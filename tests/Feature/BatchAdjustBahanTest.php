@@ -61,7 +61,7 @@ class BatchAdjustBahanTest extends TestCase
             'catatan' => 'Suhu tinggi',
             'evidence' => UploadedFile::fake()->image('bukti.jpg'),
             'items' => [
-                ['bahan_id' => $this->alkohol->id, 'qty' => '25.5'],
+                ['bahan_id' => $this->alkohol->id, 'qty' => '25'],
                 ['bahan_id' => $this->oil->id, 'qty' => '0'],
             ],
         ]);
@@ -77,7 +77,7 @@ class BatchAdjustBahanTest extends TestCase
         $this->assertStringContainsString('Penguapan', $request->catatan);
         $this->assertCount(1, $request->items);
         $this->assertSame($this->alkohol->id, $request->items->first()->produk_id);
-        $this->assertEqualsWithDelta(25.5, (float) $request->items->first()->qty_diminta, 0.0001);
+        $this->assertEqualsWithDelta(25, (float) $request->items->first()->qty_diminta, 0.0001);
         $this->assertSame(0, Stok::where('gudang_id', $this->gudangOp->id)->count());
 
         $this->assertNotNull($request->evidence_path);

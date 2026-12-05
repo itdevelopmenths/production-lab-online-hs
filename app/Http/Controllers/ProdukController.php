@@ -10,6 +10,7 @@ use App\Models\Produk;
 use App\Models\Supplier;
 use App\Models\Uom;
 use App\Models\Varian;
+use App\Rules\QtyBulat;
 use App\Services\AnalisaService;
 use App\Services\StokService;
 use App\Support\UiTableHelper;
@@ -439,7 +440,7 @@ class ProdukController extends Controller
             'tipe' => ['required', Rule::in(Produk::TIPE)],
             'satuan' => ['required', 'string', 'max:15', 'exists:uom,kode'],
             'faktor_konversi' => ['nullable', 'numeric', 'min:0.0001'],
-            'satuan_order_moq' => ['required', 'numeric', 'min:0'],
+            'satuan_order_moq' => ['required', 'numeric', 'min:0', new QtyBulat],
             'profil_analisa' => ['nullable', Rule::in(['lokal', 'impor', 'bahan_impor'])],
             'klasifikasi_abc_id' => ['nullable', 'integer', 'exists:klasifikasi_abc,id'],
             'is_active' => ['boolean'],

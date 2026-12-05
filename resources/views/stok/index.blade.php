@@ -132,7 +132,7 @@
                     },
                     formatNumber(val) {
                         if (val === null || val === undefined || isNaN(val)) return '—';
-                        return new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 4 }).format(val);
+                        return new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(val);
                     },
                     newEstimatedStock() {
                         if (this.systemQty === null) return null;
@@ -208,7 +208,7 @@
                     </x-form-field>
                     <x-form-field name="qty" label="Qty" :required="true">
                         <div class="relative flex items-center">
-                            <input type="number" step="0.01" min="0.01" name="qty" x-model="qty" class="w-full h-9 border-0 bg-transparent text-xs py-1.5 pr-14 tabular-nums text-[#101828] dark:text-white outline-none focus:ring-0 rounded-[6px]" placeholder="0.00" required>
+                            <input type="number" step="1" min="1" name="qty" x-model="qty" class="w-full h-9 border-0 bg-transparent text-xs py-1.5 pr-14 tabular-nums text-[#101828] dark:text-white outline-none focus:ring-0 rounded-[6px]" placeholder="0.00" required>
                             <span class="absolute right-0 px-1.5 py-0.5 text-[10px] tabular-nums font-medium text-[#101828] dark:text-white bg-gray-100 dark:bg-gray-800 border border-[#E8E8E8] dark:border-gray-700 rounded-md uppercase tracking-wider pointer-events-none" x-text="mutasiUom || 'Unit'"></span>
                         </div>
                     </x-form-field>

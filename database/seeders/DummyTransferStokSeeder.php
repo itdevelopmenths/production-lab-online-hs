@@ -115,7 +115,7 @@ class DummyTransferStokSeeder extends Seeder
 
             foreach ($picked as $k => $p) {
                 // Item pertama transfer #3 sengaja pecahan untuk uji format qty.
-                $qty = ($i === 2 && $k === 0) ? 1250.5 : ($set === 'b' ? mt_rand(1, 20) * 50 : mt_rand(1, 20) * 5);
+                $qty = ($i === 2 && $k === 0) ? 1250 : ($set === 'b' ? mt_rand(1, 20) * 50 : mt_rand(1, 20) * 5);
                 $transfer->items()->create([
                     'produk_id' => $p->id,
                     'qty_dikirim' => $qty,

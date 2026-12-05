@@ -22,6 +22,7 @@ use App\Models\Stok;
 use App\Models\Supplier;
 use App\Models\SupplierProdukLtStageSummary;
 use App\Models\Uom;
+use App\Rules\QtyBulat;
 use App\Services\AnalisaService;
 use App\Services\Purchasing\PurchasingCostCalculator;
 use App\Services\Purchasing\PurchasingPaymentService;
@@ -429,7 +430,7 @@ class AnalisaController extends Controller
             // ADU Gudang Pusat otomatis dari permintaan bahan baku Gudang Produksi (4 bulan); tidak diinput manual.
             'review_period' => ['nullable', 'integer', 'min:1'],
             'tambahan_buffer_hari' => ['nullable', 'numeric', 'min:0'],
-            'stok_saat_ini' => ['nullable', 'numeric', 'min:0'],
+            'stok_saat_ini' => ['nullable', 'numeric', 'min:0', new QtyBulat],
             'harga_ml_pcs' => ['nullable', 'numeric', 'min:0'],
         ]);
 
@@ -603,7 +604,7 @@ class AnalisaController extends Controller
             'review_period' => ['nullable', 'integer', 'min:1'],
             'klasifikasi_abc' => ['nullable', 'string'],
             'klasifikasi_abc_id' => ['nullable', 'exists:klasifikasi_abc,id'],
-            'stok_saat_ini' => ['nullable', 'numeric', 'min:0'],
+            'stok_saat_ini' => ['nullable', 'numeric', 'min:0', new QtyBulat],
             'inbound_before_eta' => ['nullable', 'numeric', 'min:0'],
             'harga_per_satuan' => ['nullable', 'numeric', 'min:0'],
         ]);
@@ -1391,7 +1392,7 @@ class AnalisaController extends Controller
                 $supId = $al?->supplier_terpilih_id ?? $r->produk?->supplier_id;
                 $supNama = $al?->supplierTerpilih?->nama ?? $r->produk?->supplier?->nama ?? '-';
 
-                $qty = (float) ($r->rumus_moq ?: $r->rekomendasi_order);
+                $qty = ceil((float) ($r->rumus_moq ?: $r->rekomendasi_order));
                 $satuan = $r->produk?->satuan ?? 'pcs';
                 $hargaSatuan = (float) $r->harga_ml_pcs;
                 $hargaTotal = (float) $r->total_nominal_order;
@@ -1450,7 +1451,7 @@ class AnalisaController extends Controller
                 $satuan = $ai->produk?->satuan ?? 'pcs';
                 $hargaSatuan = (float) $ai->harga_per_satuan;
 
-                $qty = (float) ($ai->po ?: $ai->qty_order);
+                $qty = ceil((float) ($ai->po ?: $ai->qty_order));
                 if ($qty <= 0) {
                     continue;
                 }
@@ -1514,8 +1515,8 @@ class AnalisaController extends Controller
             'adjustment' => ['nullable', 'numeric'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.produk_id' => ['required', 'distinct', 'exists:produk,id'],
-            'items.*.qty' => ['required', 'numeric', 'gt:0'],
-            'items.*.qty_satuan_beli' => ['nullable', 'numeric', 'gt:0'],
+            'items.*.qty' => ['required', 'numeric', 'gt:0', new QtyBulat],
+            'items.*.qty_satuan_beli' => ['nullable', 'numeric', 'gt:0', new QtyBulat],
             'items.*.satuan_beli' => ['nullable', 'string', 'max:50'],
             'items.*.faktor_konversi' => ['nullable', 'numeric', 'gt:0'],
             'items.*.harga_satuan' => ['nullable', 'numeric', 'min:0'],

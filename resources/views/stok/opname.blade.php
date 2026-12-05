@@ -128,7 +128,7 @@
                         <x-form-section title="Hasil Hitung Aktual & Justifikasi" subtitle="Masukkan volume fisik di rak dan alasan bila terdapat selisih">
                             <div class="space-y-4">
                                 <x-form-field name="qty_fisik" label="Kuantitas Fisik Aktual" :required="true" help="Jumlah total hasil stock counting fisik di rak/lokasi penyimpanan">
-                                    <x-input type="number" step="0.01" min="0" name="qty_fisik" x-model="physicalQty" variant="seamless" value="{{ old('qty_fisik') }}" placeholder="0.00" :required="true" class="pr-20 tabular-nums">
+                                    <x-input type="number" step="1" min="0" name="qty_fisik" x-model="physicalQty" variant="seamless" value="{{ old('qty_fisik') }}" placeholder="0.00" :required="true" class="pr-20 tabular-nums">
                                         <span class="absolute right-2.5 inset-y-0 flex items-center pointer-events-none">
                                             <span class="px-2 py-0.5 text-[11px] tabular-nums font-medium text-[#101828] dark:text-white bg-gray-100 dark:bg-gray-800 border border-[#E8E8E8] dark:border-gray-700 rounded-md uppercase tracking-wider" x-text="uom || 'Unit'"></span>
                                         </span>
@@ -254,7 +254,7 @@
                 if (Math.floor(num) === num) {
                     return num.toLocaleString('id-ID');
                 }
-                return num.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+                return num.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
             }
         };
     }
