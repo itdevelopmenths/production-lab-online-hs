@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\BarangDatangRincian;
 use App\Models\BatchProduksi;
 use App\Models\Gudang;
 use App\Models\OperationalAudit;
@@ -14,6 +15,7 @@ use App\Models\User;
 use App\Services\Stok\LapisanKonteks;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -575,8 +577,36 @@ class TransferService
     }
 
     /**
-     * Selisih kurang pada penerimaan Purchase Order (Barang Datang), dicatat pada
-     * gudang tujuan PO. Selisih = qty fisik diterima − qty PO (satuan dasar).
+     * Total qty loss (rusak, susut, reject) per item Barang Datang yang punya rincian selisih.
+     * Item dengan rincian tanpa loss tetap muncul dengan qty_loss 0.
+     */
+    private function lossPenerimaanSub(): Builder
+    {
+        $jenisLoss = BarangDatangRincian::JENIS_LOSS;
+        $placeholder = implode(',', array_fill(0, count($jenisLoss), '?'));
+
+        return DB::table('barang_datang_rincian')
+            ->select('bardat_item_id')
+            ->selectRaw("SUM(CASE WHEN jenis IN ({$placeholder}) THEN qty ELSE 0 END) as qty_loss", $jenisLoss)
+            ->groupBy('bardat_item_id');
+    }
+
+    /**
+     * Qty rusak per item penerimaan PO, dipakai bersama leftJoinSub lossPenerimaanSub() sebagai "loss".
+     * Item dengan rincian: qty loss, hanya setelah diposting. Item tanpa rincian (data lama): selisih kurang.
+     */
+    private function rusakPenerimaanExpr(): string
+    {
+        return "CASE WHEN loss.bardat_item_id IS NOT NULL
+                THEN (CASE WHEN bd.status_posting = 'diposting' THEN loss.qty_loss ELSE 0 END)
+                WHEN bdi.selisih < 0 THEN ABS(bdi.selisih)
+                ELSE 0 END";
+    }
+
+    /**
+     * Barang rusak, susut, dan reject pada penerimaan Purchase Order (Barang Datang), dicatat pada
+     * gudang tujuan PO. Penerimaan lama tanpa rincian selisih memakai selisih kurang
+     * (qty fisik diterima − qty PO, satuan dasar).
      *
      * @param  array<int>|null  $gudangIds
      * @return Collection<int, object>
@@ -584,6 +614,7 @@ class TransferService
     private function barangRusakPurchasingRows(?array $gudangIds, CarbonInterface $start, CarbonInterface $end): Collection
     {
         $eventExpr = 'COALESCE(bd.waktu_tiba, bd.created_at)';
+        $rusakExpr = $this->rusakPenerimaanExpr();
 
         return DB::table('barang_datang_items as bdi')
             ->join('barang_datang as bd', 'bd.id', '=', 'bdi.bardat_id')
@@ -592,8 +623,9 @@ class TransferService
             ->join('produk as p', 'p.id', '=', 'poi.produk_id')
             ->join('gudang as g', 'g.id', '=', 'po.gudang_id')
             ->leftJoin('supplier as s', 's.id', '=', 'po.supplier_id')
+            ->leftJoinSub($this->lossPenerimaanSub(), 'loss', 'loss.bardat_item_id', '=', 'bdi.id')
             ->where('po.status', '!=', 'dibatalkan')
-            ->where('bdi.selisih', '<', 0)
+            ->whereRaw("{$rusakExpr} > 0")
             ->whereBetween(DB::raw($eventExpr), [
                 $start->copy()->startOfDay()->toDateTimeString(),
                 $end->copy()->endOfDay()->toDateTimeString(),
@@ -610,7 +642,7 @@ class TransferService
                 'g.nama as gudang_nama',
                 's.nama as supplier_nama',
                 'poi.qty as qty_po',
-                'bdi.selisih',
+                DB::raw("{$rusakExpr} as qty_rusak"),
                 'bdi.keterangan_selisih',
                 DB::raw("{$eventExpr} as tanggal"),
             ])
@@ -630,7 +662,7 @@ class TransferService
                 'gudang_nama' => $r->gudang_nama,
                 'asal_nama' => $r->supplier_nama ? 'Supplier ' . $r->supplier_nama : 'Supplier',
                 'qty_dikirim' => (float) $r->qty_po,
-                'qty_rusak' => abs((float) $r->selisih),
+                'qty_rusak' => (float) $r->qty_rusak,
                 'keterangan' => $r->keterangan_selisih,
                 'tanggal' => (string) $r->tanggal,
             ]);
@@ -862,14 +894,17 @@ class TransferService
                 sortAt: $row->sort_at
             ));
 
+        $rusakExpr = $this->rusakPenerimaanExpr();
+
         $purchasingLogs = DB::table('barang_datang_items as bdi')
             ->join('barang_datang as bd', 'bd.id', '=', 'bdi.bardat_id')
             ->join('purchase_orders as po', 'po.id', '=', 'bd.po_id')
             ->join('purchase_order_items as poi', 'poi.id', '=', 'bdi.po_item_id')
             ->join('produk as p', 'p.id', '=', 'poi.produk_id')
             ->leftJoin('gudang as g', 'g.id', '=', 'po.gudang_id')
+            ->leftJoinSub($this->lossPenerimaanSub(), 'loss', 'loss.bardat_item_id', '=', 'bdi.id')
             ->where('po.status', '!=', 'dibatalkan')
-            ->where('bdi.selisih', '<', 0)
+            ->whereRaw("{$rusakExpr} > 0")
             ->orderByRaw('COALESCE(bd.waktu_tiba, bd.created_at, bd.tanggal_terima) DESC')
             ->limit($limit)
             ->select([
@@ -878,7 +913,7 @@ class TransferService
                 'p.nama as produk_nama',
                 'p.satuan as satuan',
                 'g.nama as gudang_nama',
-                DB::raw('ABS(bdi.selisih) as qty_rusak'),
+                DB::raw("{$rusakExpr} as qty_rusak"),
                 'bdi.keterangan_selisih as keterangan',
                 DB::raw('COALESCE(bd.waktu_tiba, bd.created_at, bd.tanggal_terima) as sort_at'),
             ])
@@ -1155,7 +1190,7 @@ class TransferService
         $eventExpr = 'COALESCE(bd.waktu_tiba, bd.tanggal_terima, bd.created_at)';
         $goodExpr = 'COALESCE(bdi.qty_diterima, bdi.qty_fisik, 0)';
         $totalExpr = "CASE WHEN poi.qty >= {$goodExpr} THEN poi.qty ELSE {$goodExpr} END";
-        $rusakExpr = 'CASE WHEN bdi.selisih < 0 THEN ABS(bdi.selisih) ELSE 0 END';
+        $rusakExpr = $this->rusakPenerimaanExpr();
 
         return DB::table('barang_datang as bd')
             ->join('barang_datang_items as bdi', 'bdi.bardat_id', '=', 'bd.id')
@@ -1163,6 +1198,7 @@ class TransferService
             ->join('purchase_order_items as poi', 'poi.id', '=', 'bdi.po_item_id')
             ->join('produk as p', 'p.id', '=', 'poi.produk_id')
             ->leftJoin('gudang as g', 'g.id', '=', 'po.gudang_id')
+            ->leftJoinSub($this->lossPenerimaanSub(), 'loss', 'loss.bardat_item_id', '=', 'bdi.id')
             ->where('po.status', '!=', 'dibatalkan')
             ->whereYear(DB::raw($eventExpr), $year)
             ->when($gudangId, fn ($q) => $q->where('po.gudang_id', $gudangId))

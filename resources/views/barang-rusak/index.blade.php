@@ -19,7 +19,7 @@
     <div class="space-y-4">
         <x-page-header
             title="Barang Rusak"
-            subtitle="Akumulasi barang rusak dari QC penerimaan Transfer, selisih kurang penerimaan PO, dan bahan loss saat produksi, per barang dan lokasi gudang"
+            subtitle="Akumulasi barang rusak dari QC penerimaan Transfer, barang rusak, susut, dan reject penerimaan PO, dan bahan loss saat produksi, per barang dan lokasi gudang"
             :breadcrumbs="['Transfer Barang' => $canTransfer ? route('transfers.index') : null, 'Barang Rusak' => null]"
         />
 
