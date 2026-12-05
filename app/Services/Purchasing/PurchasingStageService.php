@@ -3,6 +3,8 @@
 namespace App\Services\Purchasing;
 
 use App\Models\BarangDatang;
+use App\Models\BarangDatangItem;
+use App\Models\BarangDatangRincian;
 use App\Models\PoPengiriman;
 use App\Models\PoRevisi;
 use App\Models\PoStage;
@@ -12,6 +14,7 @@ use App\Services\StokService;
 use DateTimeInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class PurchasingStageService
@@ -19,8 +22,11 @@ class PurchasingStageService
     protected SupplierLeadTimeService $leadTimeService;
     protected StokService $stokService;
 
-    public function __construct(SupplierLeadTimeService $leadTimeService, StokService $stokService)
+    protected RincianPenerimaanService $rincianService;
+
+    public function __construct(SupplierLeadTimeService $leadTimeService, StokService $stokService, RincianPenerimaanService $rincianService)
     {
+        $this->rincianService = $rincianService;
         $this->leadTimeService = $leadTimeService;
         $this->stokService = $stokService;
     }
@@ -539,6 +545,8 @@ class PurchasingStageService
             $itemsData = $physicalCheckData['items'] ?? [];
             $preparedItems = [];
 
+            $po->loadMissing('items.produk');
+
             foreach ($po->items as $poItem) {
                 $inputItem = $itemsData[$poItem->id]
                     ?? collect($itemsData)->firstWhere('po_item_id', $poItem->id)
@@ -555,21 +563,21 @@ class PurchasingStageService
                     $qtyFisik = (float) $poItem->qty;
                 }
 
-                $selisih = round($qtyFisik - (float) $poItem->qty, 2);
-                $catatanSelisih = trim((string) ($inputItem['keterangan_selisih'] ?? ''));
-
-                if ($selisih != 0 && $catatanSelisih === '') {
-                    throw ValidationException::withMessages([
-                        "physical_check.items.{$poItem->id}.keterangan_selisih" => 'Catatan wajib diisi jika kondisi barang tidak sesuai (rugi atau untung).',
-                    ]);
-                }
+                $rincian = $this->rincianService->susun(
+                    (float) $poItem->qty,
+                    $qtyFisik,
+                    (array) ($inputItem['rincian'] ?? []),
+                    $poItem->produk->nama,
+                    "physical_check.items.{$poItem->id}.rincian"
+                );
 
                 $preparedItems[] = [
                     'po_item_id' => $poItem->id,
                     'qty_fisik' => $qtyFisik,
                     'qty_diterima' => null, // Belum final
-                    'selisih' => $selisih,
-                    'keterangan_selisih' => $selisih != 0 ? $catatanSelisih : null,
+                    'selisih' => round($qtyFisik - (float) $poItem->qty, 2),
+                    'keterangan_selisih' => $this->rincianService->ringkasan($rincian),
+                    'rincian' => $rincian,
                 ];
             }
 
@@ -579,7 +587,7 @@ class PurchasingStageService
                 'tanggal_terima' => $selesai->toDateString(),
                 'waktu_tiba' => $selesai,
                 'kondisi' => BarangDatang::ringkasKondisi(array_map(
-                    fn (array $item) => BarangDatang::kondisiDariSelisih($item['selisih']),
+                    fn (array $item) => BarangDatangItem::kondisiDariRincian($item['rincian']),
                     $preparedItems
                 )),
                 'status_posting' => 'belum',
@@ -587,7 +595,7 @@ class PurchasingStageService
             ]);
 
             foreach ($preparedItems as $prepItem) {
-                $bardat->items()->create($prepItem);
+                $bardat->items()->create($prepItem)->rincian()->createMany($prepItem['rincian']);
             }
 
             $current->update([
@@ -662,7 +670,7 @@ class PurchasingStageService
                 ]);
             }
 
-            $bardat->loadMissing('items.poItem');
+            $bardat->loadMissing('items.poItem', 'items.rincian');
 
             $gudangId = $po->gudang_id;
             if (! $gudangId) {
@@ -673,6 +681,13 @@ class PurchasingStageService
 
             // 1. Posting stok dan set qty_diterima
             foreach ($bardat->items as $item) {
+                if ($item->rincian->isNotEmpty()) {
+                    $this->postingRincian($po, $item, $gudangId, $selesai);
+
+                    continue;
+                }
+
+                // Penerimaan tanpa rincian (data lama): posting qty fisik apa adanya.
                 $finalQty = $item->qty_fisik !== null ? (float) $item->qty_fisik : (float) ($item->poItem?->qty ?? 0);
                 $item->qty_diterima = $finalQty;
                 $item->save();
@@ -720,6 +735,43 @@ class PurchasingStageService
             // 5. Rekam Lead Time komparatif 2 level
             $this->leadTimeService->recordCompletedPo($po, $gudangUser->id);
         });
+    }
+
+    /** Satu baris MASUK per barang, lalu satu baris KELUAR per baris rusak/susut/reject. */
+    private function postingRincian(PurchaseOrder $po, BarangDatangItem $item, int $gudangId, Carbon $tanggal): void
+    {
+        $stok = $this->rincianService->hitungStok((float) $item->qty_fisik, $item->rincian);
+
+        $item->qty_diterima = $stok['bersih'];
+        $item->save();
+
+        $produkId = $item->poItem->produk_id;
+
+        if ($stok['masuk'] > 0) {
+            $this->stokService->masuk(
+                $produkId,
+                $gudangId,
+                $stok['masuk'],
+                'pembelian',
+                $po->id,
+                Str::limit($this->rincianService->catatanMasuk($po->no_po, $item->rincian), 250),
+                $tanggal
+            );
+        }
+
+        foreach ($item->rincian->whereIn('jenis', BarangDatangRincian::JENIS_LOSS) as $baris) {
+            $label = BarangDatangRincian::JENIS[$baris->jenis]['label'];
+
+            $this->stokService->keluar(
+                $produkId,
+                $gudangId,
+                (float) $baris->qty,
+                'rusak_penerimaan_po',
+                $po->id,
+                Str::limit("{$label} penerimaan PO {$po->no_po}: {$baris->catatan}", 250),
+                $tanggal
+            );
+        }
     }
 
     /**

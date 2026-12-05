@@ -455,11 +455,10 @@ class PurchasingNineStageAndLeadTimeTest extends TestCase
                 'items' => [
                     $item1->id => [
                         'qty_fisik' => 80, // 20 rusak
-                        'keterangan_selisih' => '20 unit rusak dalam perjalanan',
+                        'rincian' => [['jenis' => 'rusak', 'qty' => 20, 'catatan' => '20 unit rusak dalam perjalanan']],
                     ],
                     $item2->id => [
                         'qty_fisik' => 50, // lengkap
-                        'keterangan_selisih' => null,
                     ],
                 ],
             ],
@@ -477,7 +476,7 @@ class PurchasingNineStageAndLeadTimeTest extends TestCase
 
         $this->assertEquals(80, (float) $bItem1->qty_fisik);
         $this->assertEquals(-20, (float) $bItem1->selisih);
-        $this->assertEquals('20 unit rusak dalam perjalanan', $bItem1->keterangan_selisih);
+        $this->assertStringContainsString('20 unit rusak dalam perjalanan', $bItem1->keterangan_selisih);
 
         $this->assertEquals(50, (float) $bItem2->qty_fisik);
         $this->assertEquals(0, (float) $bItem2->selisih);

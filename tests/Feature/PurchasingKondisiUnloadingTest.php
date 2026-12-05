@@ -2,7 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\StokController;
+use App\Models\BarangDatang;
+use App\Models\BarangDatangRincian;
 use App\Models\Gudang;
+use App\Models\KartuStok;
 use App\Models\PoStage;
 use App\Models\Produk;
 use App\Models\PurchaseOrder;
@@ -66,70 +70,115 @@ class PurchasingKondisiUnloadingTest extends TestCase
         return $po->load('items');
     }
 
-    public static function kondisiProvider(): array
+    private function terima(PurchaseOrder $po, float $fisik, array $rincian): BarangDatang
     {
+        return $this->stages->completeStage7($po, $this->gudangUser, [
+            'items' => [$po->items[0]->id => ['qty_fisik' => $fisik, 'rincian' => array_map(
+                fn ($r) => ['jenis' => $r[0], 'qty' => $r[1], 'catatan' => $r[2] ?? 'catatan gudang'], $rincian
+            )]],
+        ]);
+    }
+
+    public static function kasusProvider(): array
+    {
+        // fisik, rincian, kondisi, [[tipe, qty]] kartu stok, tambah stok
         return [
-            'sesuai' => [100, 'sesuai'],
-            'rugi' => [90, 'tidak_sesuai_rugi'],
-            'untung' => [200, 'tidak_sesuai_untung'],
+            'sesuai' => [100, [], 'sesuai', [['in', 100]], 100],
+            'rusak' => [90, [['rusak', 10]], 'tidak_sesuai_rugi', [['in', 100], ['out', 10]], 90],
+            'kurang kirim' => [90, [['kurang_kirim', 10]], 'tidak_sesuai_rugi', [['in', 90]], 90],
+            'free' => [200, [['free', 100]], 'tidak_sesuai_untung', [['in', 200]], 200],
+            'retur' => [120, [['retur', 20]], 'tidak_sesuai_untung', [['in', 100]], 100],
+            'semua rusak' => [0, [['rusak', 100]], 'tidak_sesuai_rugi', [['in', 100], ['out', 100]], 0],
+            'free dan rusak' => [190, [['free', 100], ['rusak', 10]], 'campuran', [['in', 200], ['out', 10]], 190],
         ];
     }
 
-    #[DataProvider('kondisiProvider')]
-    public function test_kondisi_ditentukan_dari_qty_fisik_dan_hpp_tetap_harga_po(int $qtyFisik, string $kondisi): void
+    #[DataProvider('kasusProvider')]
+    public function test_kartu_stok_saldo_dan_hpp(float $fisik, array $rincian, string $kondisi, array $kartu, float $tambah): void
     {
         $po = $this->poAtUnloading();
         $item = $po->items[0];
         $stok = app(StokService::class);
-        $stokAwal = $stok->saldo($item->produk_id, $this->gudang->id);
+        $awal = $stok->saldo($item->produk_id, $this->gudang->id);
 
-        $bardat = $this->stages->completeStage7($po, $this->gudangUser, [
-            'items' => [$item->id => ['qty_fisik' => $qtyFisik, 'keterangan_selisih' => 'Catatan gudang']],
-        ]);
-
+        $bardat = $this->terima($po, $fisik, $rincian);
         $this->assertSame($kondisi, $bardat->kondisi);
-        $baris = $bardat->items()->firstOrFail();
-        $this->assertSame($kondisi, $baris->kondisi());
-        $this->assertSame($qtyFisik === 100 ? null : 'Catatan gudang', $baris->keterangan_selisih);
+        $this->assertEquals(0, KartuStok::where('referensi_id', $po->id)->count());
 
         $this->stages->completeStage8($po, $this->gudangUser, now(), null, 'RESI-1');
 
-        $this->assertEquals($stokAwal + $qtyFisik, $stok->saldo($item->produk_id, $this->gudang->id));
-        $this->assertEquals(100.0, $stok->averagePoHppMap([$item->produk_id])[$item->produk_id]);
+        $baris = KartuStok::where('referensi_id', $po->id)->get()
+            ->sortBy(fn ($k) => $k->tipe === 'in' ? 0 : 1)->values();
+        $this->assertEquals($kartu, $baris->map(fn ($k) => [$k->tipe, (float) $k->qty])->all());
+        $this->assertEquals($awal + $tambah, $stok->saldo($item->produk_id, $this->gudang->id));
+        $this->assertEquals($tambah, (float) $bardat->items()->first()->qty_diterima);
+        if ($tambah > 0) {
+            $this->assertEquals(100.0, $stok->averagePoHppMap([$item->produk_id])[$item->produk_id]);
+        }
     }
 
-    public function test_barang_kurang_dan_lebih_dalam_satu_po_menjadi_campuran(): void
+    public function test_selisih_tanpa_rincian_ditolak(): void
     {
-        $po = $this->poAtUnloading(2);
-        [$a, $b] = [$po->items[0], $po->items[1]];
-
-        $bardat = $this->stages->completeStage7($po, $this->gudangUser, [
-            'items' => [
-                $a->id => ['qty_fisik' => 90, 'keterangan_selisih' => 'Menguap'],
-                $b->id => ['qty_fisik' => 200, 'keterangan_selisih' => 'Bonus supplier'],
-            ],
-        ]);
-
-        $this->assertSame('campuran', $bardat->kondisi);
-        $this->assertSame('tidak_sesuai_rugi', $bardat->items()->where('po_item_id', $a->id)->firstOrFail()->kondisi());
-        $this->assertSame('tidak_sesuai_untung', $bardat->items()->where('po_item_id', $b->id)->firstOrFail()->kondisi());
+        $this->expectException(ValidationException::class);
+        $this->terima($this->poAtUnloading(), 90, []);
     }
 
-    #[DataProvider('qtyTidakSesuaiProvider')]
-    public function test_catatan_wajib_jika_tidak_sesuai(int $qtyFisik): void
+    public function test_catatan_panjang_tetap_bisa_diposting(): void
     {
         $po = $this->poAtUnloading();
+        $this->terima($po, 90, [['rusak', 10, str_repeat('a', 500)]]);
+        $this->stages->completeStage8($po, $this->gudangUser, now(), null, 'RESI-1');
 
-        $this->expectException(ValidationException::class);
-
-        $this->stages->completeStage7($po, $this->gudangUser, [
-            'items' => [$po->items[0]->id => ['qty_fisik' => $qtyFisik, 'keterangan_selisih' => '  ']],
-        ]);
+        KartuStok::where('referensi_id', $po->id)->get()
+            ->each(fn ($k) => $this->assertLessThanOrEqual(255, mb_strlen($k->catatan)));
     }
 
-    public static function qtyTidakSesuaiProvider(): array
+    public function test_penerimaan_tanpa_rincian_diposting_cara_lama(): void
     {
-        return ['rugi' => [90], 'untung' => [200]];
+        $po = $this->poAtUnloading();
+        $this->terima($po, 90, [['rusak', 10]]);
+        BarangDatangRincian::query()->delete();
+        $this->stages->completeStage8($po, $this->gudangUser, now(), null, 'RESI-1');
+
+        $this->assertEquals([['in', 90.0]], KartuStok::where('referensi_id', $po->id)->get()
+            ->map(fn ($k) => [$k->tipe, (float) $k->qty])->all());
+    }
+
+    public function test_qty_stok_dan_baris_rincian_dengan_dan_tanpa_rincian(): void
+    {
+        $po = $this->poAtUnloading();
+        $item = $this->terima($po, 120, [['retur', 20, 'dikembalikan']])->items()->with('rincian')->firstOrFail();
+
+        $this->assertEquals(100.0, $item->qtyStok());
+        $this->assertSame(['Sesuai', 'Lebih Kirim, Diretur'], $item->barisRincian()->pluck('label')->all());
+        $this->assertSame(
+            ['label' => 'Lebih Kirim, Diretur', 'kelompok' => 'untung', 'qty' => 20.0, 'catatan' => 'dikembalikan'],
+            $item->barisRincian()->last()
+        );
+
+        BarangDatangRincian::query()->delete();
+        $item->load('rincian');
+
+        $this->assertEquals(120.0, $item->qtyStok());
+        $this->assertSame([[
+            'label' => 'Tidak Sesuai (Untung)',
+            'kelompok' => 'untung',
+            'qty' => 120.0,
+            'catatan' => $item->keterangan_selisih,
+        ]], $item->barisRincian()->all());
+    }
+
+    public function test_tautan_kartu_stok_penerimaan_menuju_halaman_po(): void
+    {
+        $po = $this->poAtUnloading();
+        $format = new \ReflectionMethod(StokController::class, 'formatReferenceLink');
+        $controller = app(StokController::class);
+
+        foreach (['pembelian' => 'Pembelian', 'rusak_penerimaan_po' => 'Rusak Penerimaan PO'] as $tipe => $label) {
+            $html = $format->invoke($controller, $tipe, $po->id);
+            $this->assertStringContainsString('href="'.route('purchasing.show', $po->id).'"', $html);
+            $this->assertStringContainsString($label.'<span', $html);
+        }
     }
 
     public function test_halaman_po_tanpa_dropdown_kondisi_dan_menampilkan_kondisi_serta_catatan(): void
@@ -144,7 +193,7 @@ class PurchasingKondisiUnloadingTest extends TestCase
             ->assertSee('Tidak Sesuai (Untung)');
 
         $this->stages->completeStage7($po, $this->gudangUser, [
-            'items' => [$po->items[0]->id => ['qty_fisik' => 90, 'keterangan_selisih' => 'Botol pecah']],
+            'items' => [$po->items[0]->id => ['qty_fisik' => 90, 'rincian' => [['jenis' => 'rusak', 'qty' => 10, 'catatan' => 'Botol pecah']]]],
         ]);
 
         $this->get(route('purchasing.show', $po))

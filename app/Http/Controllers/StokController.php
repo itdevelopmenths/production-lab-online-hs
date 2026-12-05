@@ -611,13 +611,13 @@ class StokController extends Controller
         if (! $type) {
             return '—';
         }
-        $label = ucwords(str_replace('_', ' ', $type));
+        $label = $type === 'rusak_penerimaan_po' ? 'Rusak Penerimaan PO' : ucwords(str_replace('_', ' ', $type));
         $idShort = $id ? ' #' . substr((string) $id, 0, 8) : '';
 
         $url = null;
         if ($id) {
             try {
-                if ($type === 'purchase_order' && \Illuminate\Support\Facades\Route::has('purchasing.show')) {
+                if (in_array($type, ['purchase_order', 'pembelian', 'rusak_penerimaan_po'], true) && \Illuminate\Support\Facades\Route::has('purchasing.show')) {
                     $url = route('purchasing.show', $id);
                 } elseif (in_array($type, ['transfer', 'request_transfer'], true)) {
                     if ($type === 'transfer' && \Illuminate\Support\Facades\Route::has('transfers.show')) {

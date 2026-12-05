@@ -648,6 +648,7 @@ class PurchasingController extends Controller
             'barangDatang.creator:id,name',
             'barangDatang.poster:id,name',
             'barangDatang.items.poItem.produk:id,sku,nama,satuan',
+            'barangDatang.items.rincian',
             'creator:id,name',
         ]);
 
