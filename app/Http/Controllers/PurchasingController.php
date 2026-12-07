@@ -625,6 +625,30 @@ class PurchasingController extends Controller
             ->with('success', "PO {$purchaseOrder->no_po} berhasil diperbarui.");
     }
 
+    public function rincianBahan(PurchaseOrder $purchaseOrder)
+    {
+        $this->authorize('purchasing.edit');
+
+        $purchaseOrder->load([
+            'supplier',
+            'items.produk:id,sku,nama,satuan',
+            'stages.picUser:id,name',
+        ]);
+
+        $jenis = $purchaseOrder->jenisRincianBahan();
+        abort_if($jenis === null, 403, 'Rincian bahan belum tersedia pada tahap ini.');
+
+        $approval = $jenis === 'pemesanan'
+            ? $purchaseOrder->stages
+                ->where('stage', PoStage::STAGE_2)
+                ->where('status', 'selesai')
+                ->sortByDesc('putaran')
+                ->first()
+            : null;
+
+        return view('purchasing.rincian-bahan', ['po' => $purchaseOrder, 'jenis' => $jenis, 'approval' => $approval]);
+    }
+
     public function show(PurchaseOrder $purchaseOrder)
     {
         $this->authorize('purchasing.view');

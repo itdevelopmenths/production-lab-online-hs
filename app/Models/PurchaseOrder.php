@@ -289,6 +289,25 @@ class PurchaseOrder extends Model
     }
 
     /**
+     * Jenis lembar rincian bahan untuk supplier: 'permintaan' selama konfirmasi
+     * supplier, 'pemesanan' setelah disetujui Manager, null bila belum tersedia.
+     */
+    public function jenisRincianBahan(): ?string
+    {
+        if ($this->isCancelled()) {
+            return null;
+        }
+
+        if ($this->isApprovedForPayment()) {
+            return 'pemesanan';
+        }
+
+        return $this->usesStageFlow() && $this->stage_aktif === PoStage::STAGE_3
+            ? 'permintaan'
+            : null;
+    }
+
+    /**
      * Cek apakah PO sudah disetujui Manager sehingga pembayaran boleh dicatat.
      *
      * PO bertahap tetap berstatus 'berjalan' dari Tahap 1 sampai 8, jadi

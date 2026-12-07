@@ -164,6 +164,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/', [PurchasingController::class, 'store'])
             ->middleware('can:purchasing.create')->name('store');
         Route::get('{purchaseOrder}', [PurchasingController::class, 'show'])->name('show');
+        Route::get('{purchaseOrder}/rincian-bahan', [PurchasingController::class, 'rincianBahan'])
+            ->middleware('can:purchasing.edit')->name('rincian-bahan');
         Route::get('{purchaseOrder}/edit', [PurchasingController::class, 'edit'])
             ->middleware('can:purchasing.edit')->name('edit');
         Route::put('{purchaseOrder}', [PurchasingController::class, 'update'])
