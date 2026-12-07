@@ -69,7 +69,7 @@ class DemandAduPerGudangTest extends TestCase
     public function test_only_batch_issue_out_entries_are_counted(): void
     {
         $days = $this->demand->window()['days'];
-        foreach ([['in', 'batch_produksi'], ['out', 'mutasi_manual'], ['out', 'request_transfer']] as [$tipe, $ref]) {
+        foreach ([['in', 'mutasi_manual'], ['out', 'mutasi_manual'], ['out', 'request_transfer']] as [$tipe, $ref]) {
             KartuStok::create([
                 'tanggal' => now()->toDateString(), 'produk_id' => $this->bahan->id, 'gudang_id' => $this->produksi->id,
                 'tipe' => $tipe, 'qty' => 10 * $days, 'saldo_setelah' => 0, 'referensi_tipe' => $ref,
@@ -79,6 +79,13 @@ class DemandAduPerGudangTest extends TestCase
 
         $this->seedPusatDemand($this->bahan, 30);
         $this->assertEqualsWithDelta(30.0, $this->demand->aduBahanPusat([$this->bahan->id])[$this->bahan->id]['adu'], 0.001);
+
+        // Sisa bahan yang dikembalikan dari batch mengurangi pemakaian.
+        KartuStok::create([
+            'tanggal' => now()->toDateString(), 'produk_id' => $this->bahan->id, 'gudang_id' => $this->produksi->id,
+            'tipe' => 'in', 'qty' => 10 * $days, 'saldo_setelah' => 0, 'referensi_tipe' => 'batch_produksi',
+        ]);
+        $this->assertEqualsWithDelta(20.0, $this->demand->aduBahanPusat([$this->bahan->id])[$this->bahan->id]['adu'], 0.001);
     }
 
     public function test_consumption_outside_four_month_window_is_ignored(): void
