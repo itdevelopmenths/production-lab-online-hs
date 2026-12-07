@@ -1,7 +1,4 @@
 @php
-    use App\Helpers\NumberHelper;
-
-    $persen = fn (array $nilai) => $nilai['rate'] === null ? '—' : str_replace('.', ',', (string) $nilai['rate']).'%';
     $inputClass = 'h-9 border border-[#E8E8E8] dark:border-gray-700 bg-white dark:bg-gray-900 text-xs py-1.5 px-3 focus:border-[#111111] dark:focus:border-white text-[#101828] dark:text-white w-full sm:w-auto outline-none rounded-[6px]';
 @endphp
 
@@ -40,14 +37,14 @@
         @enderror
     </form>
 
-    <x-card class="tbl-modern" title="Ranking Supplier" subtitle="Klik nama supplier untuk melihat invoice dan bahan per PO" :noPadding="true">
+    <x-card class="tbl-modern" title="Ranking Supplier" subtitle="Pilih supplier untuk melihat invoice dan bahan per PO" :noPadding="true">
         @if($ranking->isEmpty())
             <p class="p-6 text-sm text-center text-muted-foreground">Belum ada penerimaan PO pada periode ini.</p>
         @else
             <div tabindex="0" role="region" aria-label="Ranking performa supplier" class="overflow-x-auto">
-                <table class="w-full text-xs text-left">
+                <table class="w-full text-xs text-left max-sm:block">
                     <caption class="sr-only">Ranking supplier berdasarkan OTIF</caption>
-                    <thead class="bg-gray-50 dark:bg-gray-800/40 border-b border-border text-muted-foreground text-[10px] font-medium uppercase tracking-wider">
+                    <thead class="bg-gray-50 dark:bg-gray-800/40 border-b border-border text-muted-foreground text-[10px] font-medium uppercase tracking-wider max-sm:sr-only">
                         <tr>
                             <th scope="col" class="py-2.5 px-3 w-10">#</th>
                             <th scope="col" class="py-2.5 px-3">Supplier</th>
@@ -57,93 +54,29 @@
                             <th scope="col" class="py-2.5 px-3 text-right">OTIF</th>
                         </tr>
                     </thead>
-                    @foreach($ranking as $baris)
-                        <tbody x-data="{ buka: false }" class="border-b border-border">
-                            <tr>
-                                <td class="py-2.5 px-3 tabular-nums text-muted-foreground">{{ $loop->iteration }}</td>
-                                <th scope="row" class="py-2.5 px-3 text-left">
-                                    <button type="button" class="inline-flex items-center gap-1.5 font-medium text-foreground hover:underline cursor-pointer text-left"
-                                            x-on:click="buka = ! buka" x-bind:aria-expanded="buka" aria-expanded="false">
-                                        <svg class="size-3 shrink-0 transition-transform" x-bind:class="buka && 'rotate-90'" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
+                    <tbody class="divide-y divide-border max-sm:block">
+                        @foreach($ranking as $baris)
+                            {{-- Di ponsel: nama di baris pertama, tiga rate di bawahnya, agar OTIF tidak keluar layar. --}}
+                            <tr class="max-sm:grid max-sm:grid-cols-[2.5rem_1fr_1fr_1fr] max-sm:py-2">
+                                <td class="py-2.5 px-3 tabular-nums text-muted-foreground max-sm:row-span-2 max-sm:py-1">{{ $loop->iteration }}</td>
+                                <th scope="row" class="py-2.5 px-3 text-left max-sm:col-span-3 max-sm:py-1">
+                                    <a href="{{ route('reports.otif.supplier', ['supplier' => $baris['supplier_id'], 'dari' => $dari->toDateString(), 'sampai' => $sampai->toDateString()]) }}"
+                                       class="inline-flex items-center gap-1.5 font-medium text-foreground underline-offset-2 hover:underline pointer-coarse:min-h-11">
                                         {{ $baris['supplier_nama'] }}
-                                    </button>
+                                        <svg class="size-3 shrink-0 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
+                                    </a>
+                                    <span class="sm:hidden block font-normal text-muted-foreground">{{ $baris['jumlah_po'] }} PO</span>
                                 </th>
-                                <td class="py-2.5 px-3 text-right tabular-nums">{{ $baris['jumlah_po'] }}</td>
-                                @foreach(['on_time', 'in_full', 'otif'] as $ukuran)
-                                    <td class="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
-                                        <span class="font-semibold text-foreground">{{ $persen($baris[$ukuran]) }}</span>
-                                        @if($baris[$ukuran]['rate'] !== null)
-                                            <span class="text-muted-foreground">({{ $baris[$ukuran]['memenuhi'] }}/{{ $baris[$ukuran]['dinilai'] }})</span>
-                                        @endif
+                                <td class="py-2.5 px-3 text-right tabular-nums max-sm:hidden">{{ $baris['jumlah_po'] }}</td>
+                                @foreach(['on_time' => 'On Time', 'in_full' => 'In Full', 'otif' => 'OTIF'] as $ukuran => $label)
+                                    <td class="py-2.5 px-3 text-right tabular-nums sm:whitespace-nowrap max-sm:text-left max-sm:py-1">
+                                        <span class="sm:hidden block text-[10px] uppercase tracking-wider text-muted-foreground" aria-hidden="true">{{ $label }}</span>
+                                        @include('reports.partials.otif-rate', ['nilai' => $baris[$ukuran]])
                                     </td>
                                 @endforeach
                             </tr>
-                            <tr x-show="buka" x-cloak>
-                                <td colspan="6" class="p-3 bg-gray-50 dark:bg-gray-800/30">
-                                    {{-- Di ponsel panel detail selebar layar dan diam saat tabel ranking digeser. --}}
-                                    <div class="space-y-3 max-sm:sticky max-sm:left-3 max-sm:w-[calc(100vw-3.75rem)]">
-                                        @foreach($baris['transaksi'] as $t)
-                                            <div class="rounded-lg border border-border bg-card overflow-hidden">
-                                                <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-border">
-                                                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                                        <span class="font-medium text-foreground">Invoice: {{ $t['po']->no_invoice ?: '—' }}</span>
-                                                        <a href="{{ route('purchasing.show', $t['po']) }}" class="font-medium underline text-foreground">{{ $t['po']->no_po }}</a>
-                                                        <span class="text-muted-foreground">ETA {{ $t['po']->eta?->format('d/m/Y') ?? '—' }}</span>
-                                                        <span class="text-muted-foreground">Terima {{ $t['tanggal_terima']->format('d/m/Y') }}</span>
-                                                    </div>
-                                                    <div class="flex flex-wrap items-center gap-2">
-                                                        @if($t['on_time'] === null)
-                                                            <x-badge variant="muted" size="sm">Tanpa ETA</x-badge>
-                                                        @elseif($t['on_time'])
-                                                            <x-badge variant="success" size="sm">Tepat Waktu</x-badge>
-                                                        @else
-                                                            <x-badge variant="danger" size="sm">Telat {{ $t['hari_telat'] }} hari</x-badge>
-                                                        @endif
-                                                        <x-badge :variant="$t['in_full'] ? 'success' : 'danger'" size="sm">{{ $t['in_full'] ? 'In Full' : 'Tidak In Full' }}</x-badge>
-                                                    </div>
-                                                </div>
-                                                <div class="overflow-x-auto">
-                                                    <table class="w-full text-xs text-left">
-                                                        <caption class="sr-only">Bahan pada {{ $t['po']->no_po }}</caption>
-                                                        <thead class="text-muted-foreground text-[10px] font-medium uppercase tracking-wider">
-                                                            <tr>
-                                                                <th scope="col" class="py-2 px-3">Bahan</th>
-                                                                <th scope="col" class="py-2 px-3 text-right">Dipesan</th>
-                                                                <th scope="col" class="py-2 px-3 text-right whitespace-nowrap">Stok bertambah</th>
-                                                                <th scope="col" class="py-2 px-3">Rincian selisih</th>
-                                                            </tr>
-                                                        </thead>
-                                                        <tbody class="divide-y divide-border border-t border-border">
-                                                            @foreach($t['items'] as $item)
-                                                                <tr class="align-top">
-                                                                    <th scope="row" class="py-2 px-3 font-medium text-foreground text-left align-top!">{{ $item['nama'] }}</th>
-                                                                    <td class="py-2 px-3 text-right align-top! tabular-nums whitespace-nowrap">{{ NumberHelper::formatQty($item['qty_po']) }} {{ $item['satuan'] }}</td>
-                                                                    <td class="py-2 px-3 text-right align-top! tabular-nums whitespace-nowrap">{{ NumberHelper::formatQty($item['qty_stok']) }} {{ $item['satuan'] }}</td>
-                                                                    <td class="py-2 px-3 min-w-52">
-                                                                        @forelse($item['rincian'] as $r)
-                                                                            <div class="flex flex-wrap items-center gap-1.5 py-0.5">
-                                                                                <x-badge :variant="$r['kelompok'] === 'rugi' ? 'danger' : 'warning'" size="sm">{{ $r['label'] }}</x-badge>
-                                                                                <span class="tabular-nums font-medium text-foreground">{{ NumberHelper::formatQty($r['qty']) }} {{ $item['satuan'] }}</span>
-                                                                                @if($r['catatan'])
-                                                                                    <span class="text-muted-foreground italic break-words">{{ $r['catatan'] }}</span>
-                                                                                @endif
-                                                                            </div>
-                                                                        @empty
-                                                                            <span class="text-muted-foreground">—</span>
-                                                                        @endforelse
-                                                                    </td>
-                                                                </tr>
-                                                            @endforeach
-                                                        </tbody>
-                                                    </table>
-                                                </div>
-                                            </div>
-                                        @endforeach
-                                    </div>
-                                </td>
-                            </tr>
-                        </tbody>
-                    @endforeach
+                        @endforeach
+                    </tbody>
                 </table>
             </div>
         @endif

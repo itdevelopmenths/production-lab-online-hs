@@ -244,13 +244,37 @@ class ReportController extends Controller
     {
         $this->authorize('report.otif');
 
-        // Default 12 bulan terakhir, juga untuk parameter yang dikirim kosong.
-        $sampai = $request->filled('sampai') ? $request->input('sampai') : now()->toDateString();
-        $request->merge(['sampai' => $sampai]);
+        [$dari, $sampai] = $this->periodeOtif($request);
+        $data = $request->validate(['supplier_id' => ['nullable', 'integer']]);
+        $supplierId = isset($data['supplier_id']) ? (int) $data['supplier_id'] : null;
+
+        $ranking = $otif->ranking($otif->transaksi($dari, $sampai, $supplierId, $scope->getAccessibleWarehouseIds($request->user())));
+        $suppliers = Supplier::orderBy('nama')->get(['id', 'nama']);
+
+        return view('reports.otif', compact('ranking', 'suppliers', 'dari', 'sampai', 'supplierId'));
+    }
+
+    public function otifSupplier(Request $request, Supplier $supplier, SupplierOtifService $otif, LocationScopeService $scope)
+    {
+        $this->authorize('report.otif');
+
+        [$dari, $sampai] = $this->periodeOtif($request);
+        $ringkasan = $otif->ranking($otif->transaksi($dari, $sampai, $supplier->id, $scope->getAccessibleWarehouseIds($request->user())))->first();
+
+        return view('reports.otif-supplier', compact('supplier', 'ringkasan', 'dari', 'sampai'));
+    }
+
+    /**
+     * Periode laporan OTIF: default 12 bulan terakhir, juga untuk parameter yang dikirim kosong.
+     *
+     * @return array{0: Carbon, 1: Carbon}
+     */
+    private function periodeOtif(Request $request): array
+    {
+        $request->merge(['sampai' => $request->filled('sampai') ? $request->input('sampai') : now()->toDateString()]);
         $data = $request->validate([
             'sampai' => ['required', 'date'],
             'dari' => ['nullable', 'date'],
-            'supplier_id' => ['nullable', 'integer'],
         ]);
 
         $sampai = Carbon::parse($data['sampai']);
@@ -258,12 +282,8 @@ class ReportController extends Controller
         if ($dari->gt($sampai)) {
             throw ValidationException::withMessages(['sampai' => 'Tanggal akhir tidak boleh sebelum tanggal awal.']);
         }
-        $supplierId = isset($data['supplier_id']) ? (int) $data['supplier_id'] : null;
 
-        $ranking = $otif->ranking($otif->transaksi($dari, $sampai, $supplierId, $scope->getAccessibleWarehouseIds($request->user())));
-        $suppliers = Supplier::orderBy('nama')->get(['id', 'nama']);
-
-        return view('reports.otif', compact('ranking', 'suppliers', 'dari', 'sampai', 'supplierId'));
+        return [$dari, $sampai];
     }
 
     public function fulfillment()

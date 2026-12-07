@@ -726,7 +726,7 @@ Menu **Laporan → Performa Supplier (OTIF)** meranking supplier dari penerimaan
 
 Contoh: dari 10 PO, 8 tepat waktu, 7 lengkap, dan 6 memenuhi keduanya, maka On Time 80%, In Full 70%, OTIF 60%.
 
-Ranking diurutkan dari OTIF tertinggi, lalu In Full, jumlah PO, dan nama. Tidak ada minimum jumlah PO.
+Ranking diurutkan dari OTIF tertinggi, lalu In Full, jumlah PO, dan nama. Tidak ada minimum jumlah PO. Klik nama supplier untuk membuka halaman detail berisi ringkasan serta daftar invoice dan bahan per PO.
 
 ---
 

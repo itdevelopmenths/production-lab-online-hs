@@ -261,7 +261,12 @@ class SupplierOtifTest extends TestCase
             : $menu->assertDontSee(route('reports.otif'));
     }
 
-    public function test_halaman_menampilkan_ranking_dan_rincian_invoice(): void
+    private function sebagai(string $role): static
+    {
+        return $this->actingAs(User::where('email', "{$role}@heavenscent.id")->firstOrFail());
+    }
+
+    public function test_halaman_ranking_menautkan_ke_halaman_detail_supplier(): void
     {
         $this->travelTo('2026-12-05');
         $s = $this->supplier('PT Aroma');
@@ -269,8 +274,29 @@ class SupplierOtifTest extends TestCase
         $this->poDiterima($s);
         $po = $this->poDiterima($s, ['terima' => '2026-11-12', 'rincian' => [['rusak', 10]]]);
 
-        $this->actingAs(User::where('email', 'purchasing@heavenscent.id')->firstOrFail())
+        $this->sebagai('purchasing')
             ->get(route('reports.otif'))
+            ->assertOk()
+            ->assertSee('PT Aroma')
+            ->assertSee('66,7%')
+            ->assertSee('(2/3)')
+            ->assertSee(route('reports.otif.supplier', ['supplier' => $s, 'dari' => '2025-12-05', 'sampai' => '2026-12-05']))
+            ->assertDontSee(route('purchasing.show', $po))
+            ->assertDontSee('catatan rusak');
+    }
+
+    public function test_halaman_detail_menampilkan_ringkasan_dan_invoice_supplier_itu_saja(): void
+    {
+        $this->travelTo('2026-12-05');
+        $s = $this->supplier('PT Aroma');
+        $this->poDiterima($s);
+        $this->poDiterima($s);
+        $po = $this->poDiterima($s, ['terima' => '2026-11-12', 'rincian' => [['rusak', 10]]]);
+        $lain = $this->poDiterima($this->supplier('CV Lain'));
+        $periode = ['dari' => '2026-11-01', 'sampai' => '2026-11-30'];
+
+        $this->sebagai('purchasing')
+            ->get(route('reports.otif.supplier', ['supplier' => $s] + $periode))
             ->assertOk()
             ->assertSee('PT Aroma')
             ->assertSee('66,7%')
@@ -278,7 +304,38 @@ class SupplierOtifTest extends TestCase
             ->assertSee(route('purchasing.show', $po))
             ->assertSee('Telat 2 hari')
             ->assertSee('Tidak In Full')
-            ->assertSee('catatan rusak');
+            ->assertSee('catatan rusak')
+            ->assertSee(route('reports.otif', $periode))
+            ->assertDontSee(route('purchasing.show', $lain));
+    }
+
+    public function test_halaman_detail_tanpa_penerimaan_pada_periode(): void
+    {
+        $s = $this->supplier('PT Aroma');
+
+        $this->sebagai('purchasing')
+            ->get(route('reports.otif.supplier', $s))
+            ->assertOk()
+            ->assertSee('Belum ada penerimaan PO pada periode ini.');
+    }
+
+    public function test_halaman_detail_butuh_izin_otif(): void
+    {
+        $this->sebagai('gudang')
+            ->get(route('reports.otif.supplier', $this->supplier('A')))
+            ->assertForbidden();
+    }
+
+    public function test_nama_supplier_di_halaman_detail_di_escape_satu_kali(): void
+    {
+        $s = $this->supplier('A & <script>alert(1)</script>');
+
+        $this->sebagai('purchasing')
+            ->get(route('reports.otif.supplier', $s))
+            ->assertOk()
+            ->assertDontSee('<script>alert(1)</script>', false)
+            ->assertDontSee('&amp;amp;', false)
+            ->assertSee('A &amp; &lt;script&gt;', false);
     }
 
     public function test_periode_default_dua_belas_bulan_dan_parameter_kosong(): void

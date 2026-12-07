@@ -314,6 +314,7 @@ Route::middleware('auth')->group(function () {
         Route::get('purchasing', [ReportController::class, 'purchasing'])->name('purchasing');
         Route::get('lead-time', [ReportController::class, 'leadTime'])->name('lead-time');
         Route::get('otif', [ReportController::class, 'otif'])->middleware('can:report.otif')->name('otif');
+        Route::get('otif/{supplier}', [ReportController::class, 'otifSupplier'])->middleware('can:report.otif')->name('otif.supplier');
         Route::get('fulfillment', [ReportController::class, 'fulfillment'])->name('fulfillment');
     });
 

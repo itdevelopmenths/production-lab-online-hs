@@ -55,7 +55,7 @@ Ranking:
 
 Urutan: OTIF tertinggi, lalu In Full, lalu jumlah PO, lalu nama. Supplier tanpa PO yang bisa dinilai OTIF-nya tampil paling bawah dengan "—".
 
-Klik supplier membuka daftar PO-nya:
+Klik supplier membuka halaman detail (diubah 2026-12-07, sebelumnya baris yang bisa dibuka): ringkasan jumlah PO, On Time, In Full, dan OTIF, filter periode, lalu daftar PO-nya:
 
 ```
 INV-0012 · PO-0034   ETA 10/12  Terima 12/12   Telat 2 hari   Tidak In Full
