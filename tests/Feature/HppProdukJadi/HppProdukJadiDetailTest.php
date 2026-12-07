@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\StokService;
 use App\Services\TransferService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\MerekonsiliasiBatch;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -20,6 +21,7 @@ use Tests\TestCase;
 
 class HppProdukJadiDetailTest extends TestCase
 {
+    use MerekonsiliasiBatch;
     use RefreshDatabase;
 
     private User $manager;
@@ -74,6 +76,7 @@ class HppProdukJadiDetailTest extends TestCase
         $batch->alokasi()->create(['bahan_id' => $this->alkohol->id, 'qty_dialokasikan' => 400, 'status' => 'dilepas', 'hpp_satuan' => $denganHpp ? $hppAlkohol : null]);
         $batch->alokasi()->create(['bahan_id' => $this->oil->id, 'qty_dialokasikan' => 100, 'status' => 'dilepas', 'hpp_satuan' => $denganHpp ? 50 : null]);
 
+        $this->rekonsiliasiPas($batch);
         $this->actingAs($this->operasional)->post(route('batches.complete', $batch), [
             'qty_baik' => 5,
             'qty_rusak' => 5,

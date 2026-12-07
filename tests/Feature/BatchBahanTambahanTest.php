@@ -12,11 +12,13 @@ use App\Models\Transfer;
 use App\Models\User;
 use App\Services\StokService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\MerekonsiliasiBatch;
 use Tests\TestCase;
 
 /** Validasi bahan di tahap Release & Issue: kekurangan harus direquest sebelum batch bisa diselesaikan. */
 class BatchBahanTambahanTest extends TestCase
 {
+    use MerekonsiliasiBatch;
     use RefreshDatabase;
 
     private Gudang $gudangOp;
@@ -383,6 +385,7 @@ class BatchBahanTambahanTest extends TestCase
         $this->selesaikan()->assertSessionHas('error');
 
         $this->sebagai('manager')->post(route('requests.reject', StockRequest::firstOrFail()), ['alasan' => 'Tidak perlu']);
+        $this->rekonsiliasiPas($this->batch);
         $this->selesaikan()->assertSessionHas('success');
     }
 }

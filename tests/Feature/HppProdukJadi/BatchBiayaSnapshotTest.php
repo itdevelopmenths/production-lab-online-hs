@@ -15,12 +15,14 @@ use App\Models\User;
 use App\Services\Stok\BatchBiayaService;
 use App\Services\StokService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\MerekonsiliasiBatch;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class BatchBiayaSnapshotTest extends TestCase
 {
+    use MerekonsiliasiBatch;
     use RefreshDatabase;
 
     private User $operasional;
@@ -102,6 +104,7 @@ class BatchBiayaSnapshotTest extends TestCase
 
     private function selesaikanSingle(BatchProduksi $batch, int $baik, int $rusak)
     {
+        $this->rekonsiliasiPas($batch);
         return $this->actingAs($this->operasional)->post(route('batches.complete', $batch), [
             'qty_baik' => $baik,
             'qty_rusak' => $rusak,
@@ -227,6 +230,7 @@ class BatchBiayaSnapshotTest extends TestCase
         $out1 = $batch->outputs()->where('produk_id', $this->pj1->id)->firstOrFail();
         $out2 = $batch->outputs()->where('produk_id', $this->pj2->id)->firstOrFail();
 
+        $this->rekonsiliasiPas($batch);
         $this->actingAs($this->operasional)->post(route('batches.complete', $batch), [
             'outputs' => [
                 ['id' => $out1->id, 'qty_baik' => 9, 'qty_rusak' => 1],
@@ -256,6 +260,7 @@ class BatchBiayaSnapshotTest extends TestCase
         $out1 = $batch->outputs()->where('produk_id', $this->pj1->id)->firstOrFail();
         $out2 = $batch->outputs()->where('produk_id', $this->pj2->id)->firstOrFail();
 
+        $this->rekonsiliasiPas($batch);
         $this->actingAs($this->operasional)->post(route('batches.complete', $batch), [
             'outputs' => [
                 ['id' => $out1->id, 'qty_baik' => 0, 'qty_rusak' => 10],
@@ -395,6 +400,7 @@ class BatchBiayaSnapshotTest extends TestCase
         $batch = $this->buatBatchMultiOutput();
         $out1 = $batch->outputs()->where('produk_id', $this->pj1->id)->firstOrFail();
 
+        $this->rekonsiliasiPas($batch);
         $this->actingAs($this->operasional)->post(route('batches.complete', $batch), [
             'outputs' => [
                 ['id' => $out1->id, 'qty_baik' => 9, 'qty_rusak' => 1],

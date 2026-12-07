@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\StokService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\MerekonsiliasiBatch;
 use Tests\TestCase;
 
 /**
@@ -20,6 +21,7 @@ use Tests\TestCase;
  */
 class ProductionFlowTest extends TestCase
 {
+    use MerekonsiliasiBatch;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -179,6 +181,7 @@ class ProductionFlowTest extends TestCase
         $initialFgStock = $stokService->saldo($produk->id, $gudangOp->id);
 
         // 100% Defect (e.g. contamination during bottling)
+        $this->rekonsiliasiPas($batch);
         $this->post(route('batches.complete', $batch), [
             'qty_baik' => 0,
             'qty_rusak' => 50,
@@ -223,6 +226,7 @@ class ProductionFlowTest extends TestCase
         $this->post(route('batches.release', $batch));
 
         // 100% Good
+        $this->rekonsiliasiPas($batch);
         $this->post(route('batches.complete', $batch), [
             'qty_baik' => 25,
             'qty_rusak' => 0,
@@ -515,6 +519,7 @@ class ProductionFlowTest extends TestCase
         $this->assertEquals('release', $batch->status);
 
         // 5. Submisi tepat sama dengan target rencana diterima (48 + 2 = 50)
+        $this->rekonsiliasiPas($batch);
         $validRes = $this->post(route('batches.complete', $batch), [
             'qty_baik' => 48,
             'qty_rusak' => 2,
@@ -550,6 +555,7 @@ class ProductionFlowTest extends TestCase
         }
 
         $this->post(route('batches.release', $batch))->assertSessionHas('success');
+        $this->rekonsiliasiPas($batch);
         $this->post(route('batches.complete', $batch), [
             'qty_baik' => 20,
             'qty_rusak' => 0,

@@ -192,4 +192,82 @@ class RekonsiliasiBahanTest extends TestCase
         $this->simpan(self::CONTOH)->assertStatus(422);
         $this->assertSame(0, $this->batch->opname()->count());
     }
+
+    private function selesaikan()
+    {
+        return $this->actingAs($this->operasional)->post(route('batches.complete', $this->batch), ['qty_baik' => 10, 'qty_rusak' => 0]);
+    }
+
+    private function saldo(Produk $bahan): float
+    {
+        return app(\App\Services\StokService::class)->saldo($bahan->id, $this->gudangOp->id);
+    }
+
+    public function test_selesai_mengembalikan_sisa_dan_mengurangi_biaya(): void
+    {
+        $this->simpan(self::CONTOH);
+
+        $this->selesaikan()->assertSessionHas('success');
+
+        $this->assertEqualsWithDelta(30, $this->saldo($this->alkohol), 0.001);
+        $this->assertSame(1, \App\Models\KartuStok::where('catatan', 'Sisa dikembalikan B-REK-0001')->where('tipe', 'in')->count());
+        $this->assertEqualsWithDelta(9500, (float) $this->batch->fresh()->biaya_bahan_resep, 0.01);
+        $audit = $this->batch->operationalAudits()->where('event', 'complete')->firstOrFail();
+        $this->assertSame('0 ml', $audit->old_values['Stok Alkohol Rek (RAW-REK)']);
+        $this->assertSame('30 ml', $audit->new_values['Stok Alkohol Rek (RAW-REK)']);
+    }
+
+    public function test_loss_yang_diganti_bahan_tambahan_tidak_masuk_hpp(): void
+    {
+        \Illuminate\Support\Facades\DB::table('produk')->where('id', $this->alkohol->id)->update(['harga_hpp' => 20]);
+        $this->terimaTambahan($this->alkohol, 20);
+        app(\App\Services\StokService::class)->masuk($this->alkohol->id, $this->gudangOp->id, 20, 'mutasi_manual');
+        $this->simpan(['pemakaian_aktual' => 1000, 'qty_loss' => 20, 'alasan' => 'tumpah', 'keterangan' => 'Botol jatuh'])->assertSessionHas('success');
+
+        $this->selesaikan()->assertSessionHas('success');
+
+        $batch = $this->batch->fresh();
+        $this->assertEqualsWithDelta(10000, (float) $batch->biaya_bahan_resep, 0.01);
+        $this->assertEqualsWithDelta(0, (float) $batch->biaya_bahan_tambahan, 0.01);
+    }
+
+    public function test_selesai_ditolak_bila_belum_direkonsiliasi_atau_tambahan_datang_belakangan(): void
+    {
+        $this->selesaikan()->assertSessionHas('error');
+        $this->assertStringContainsString('Alkohol Rek: belum direkonsiliasi', session('error'));
+
+        $this->simpan(self::CONTOH);
+        $this->terimaTambahan($this->alkohol, 10);
+        $this->selesaikan()->assertSessionHas('error');
+        $this->assertStringContainsString('selisih 10 ml', session('error'));
+        $this->assertSame('release', $this->batch->fresh()->status);
+        $this->actingAs($this->operasional)->get(route('batches.show', $this->batch))
+            ->assertSee('rekonsiliasi bahan belum seimbang');
+    }
+
+    public function test_tambahan_di_luar_resep_bisa_dikembalikan_dan_biayanya_berkurang(): void
+    {
+        $oil = Produk::create(['sku' => 'RAW-OIL-R', 'nama' => 'Oil Rek', 'tipe' => 'bahan', 'satuan' => 'ml', 'is_active' => true]);
+        \Illuminate\Support\Facades\DB::table('produk')->where('id', $oil->id)->update(['harga_hpp' => 20]);
+        $this->terimaTambahan($oil, 10);
+        app(\App\Services\StokService::class)->masuk($oil->id, $this->gudangOp->id, 10, 'mutasi_manual');
+
+        $this->simpan(self::CONTOH, [['bahan_id' => $oil->id, 'pemakaian_aktual' => 6, 'qty_kembali' => 4]])->assertSessionHas('success');
+        $this->selesaikan()->assertSessionHas('success');
+
+        $this->assertEqualsWithDelta(4, $this->saldo($oil), 0.001);
+        $this->assertEqualsWithDelta(6 * 20, (float) $this->batch->fresh()->biaya_bahan_tambahan, 0.01);
+    }
+
+    public function test_kirim_ulang_selesai_dan_simpan_tidak_mengembalikan_stok_dua_kali(): void
+    {
+        $this->simpan(self::CONTOH);
+        $this->selesaikan();
+
+        $this->selesaikan()->assertStatus(422);
+        $this->simpan(['pemakaian_aktual' => 900, 'qty_kembali' => 100])->assertStatus(422);
+
+        $this->assertEqualsWithDelta(30, $this->saldo($this->alkohol), 0.001);
+        $this->assertEqualsWithDelta(30, (float) $this->batch->opname()->firstOrFail()->qty_kembali, 0.001);
+    }
 }

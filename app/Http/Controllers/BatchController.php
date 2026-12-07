@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\BahanTambahanBelumTerpenuhiException;
 use App\Exceptions\InsufficientStockException;
+use App\Exceptions\RekonsiliasiBahanBelumSeimbangException;
 use App\Models\BatchProduksi;
 use App\Models\Gudang;
 use App\Models\KartuStok;
@@ -334,6 +335,7 @@ class BatchController extends Controller
 
         $releaseTerkunci = $batch->kekuranganBahan() !== [];
         $tambahanBelum = $batch->status === 'release' ? $this->bahanTambahan->belumTerpenuhi($batch) : [];
+        $rekonsiliasiBelum = $batch->status === 'release' ? $this->rekonsiliasi->belumSeimbang($batch) : [];
         $sudahDiissue = in_array($batch->status, ['release', 'selesai'], true);
         $tambahanDiterima = $sudahDiissue ? $this->bahanTambahan->diterima($batch) : [];
         $tambahanMenunggu = $batch->status === 'release' ? $this->bahanTambahan->menunggu($batch) : [];
@@ -389,6 +391,7 @@ class BatchController extends Controller
             'riwayatPenyesuaian',
             'releaseTerkunci',
             'tambahanBelum',
+            'rekonsiliasiBelum',
             'tambahanDiterima',
             'tambahanMenunggu',
             'barisRekonsiliasi',
@@ -504,6 +507,13 @@ class BatchController extends Controller
         $tambahanDiterima = $this->bahanTambahan->diterima($batch);
 
         DB::transaction(function () use ($batch, $data, $tambahanDiterima) {
+            // Dikunci agar tidak diselesaikan dua kali atau direkonsiliasi ulang di tengah jalan.
+            abort_unless(BatchProduksi::whereKey($batch->id)->lockForUpdate()->value('status') === 'release', 422, 'Hanya batch yang sudah Release yang dapat diselesaikan.');
+            $belumSeimbang = $this->rekonsiliasi->belumSeimbang($batch);
+            if ($belumSeimbang !== []) {
+                throw new RekonsiliasiBahanBelumSeimbangException($belumSeimbang);
+            }
+
             $gudang = $batch->gudang_operasional_id ?? $batch->gudang_tujuan_rencana_id;
             $waktuSelesai = now();
             $tanggalProduksi = $waktuSelesai->toDateString();
@@ -598,8 +608,13 @@ class BatchController extends Controller
                 }
             }
 
+            // Sisa dikembalikan dulu agar ikut tersedia saat bahan tambahan dipotong.
+            $stokBerubah = $this->kembalikanSisa($batch);
             [$stokTerpotong, $tidakTerpotong] = $this->potongBahanTambahan($batch, $tambahanDiterima);
-            $perubahan = ['status' => ['release', 'selesai']] + $stokTerpotong;
+            foreach ($stokTerpotong as $label => [$sebelum, $sesudah]) {
+                $stokBerubah[$label] = [$stokBerubah[$label][0] ?? $sebelum, $sesudah];
+            }
+            $perubahan = ['status' => ['release', 'selesai']] + $stokBerubah;
 
             $finalBaik = $batch->qty_baik;
             $finalRusak = $batch->qty_rusak;
@@ -928,6 +943,34 @@ class BatchController extends Controller
         $requestService->submit($stockRequest, $user);
 
         return $stockRequest;
+    }
+
+    /**
+     * Sisa bahan hasil rekonsiliasi masuk lagi ke stok Gudang Operasional.
+     *
+     * @return array<string, array{0:string,1:string}> perubahan stok untuk audit
+     */
+    private function kembalikanSisa(BatchProduksi $batch): array
+    {
+        $gudangId = (int) $batch->gudang_operasional_id;
+        $kembali = $this->rekonsiliasi->kembali($batch);
+        if (! $gudangId || $kembali === []) {
+            return [];
+        }
+
+        $bahanById = Produk::whereIn('id', array_keys($kembali))->get(['id', 'sku', 'nama', 'satuan'])->keyBy('id');
+        $perubahan = [];
+        foreach ($kembali as $bahanId => $qty) {
+            $bahan = $bahanById->get($bahanId);
+            $kartu = $this->stok->masuk($bahanId, $gudangId, $qty, 'batch_produksi', $batch->id, "Sisa dikembalikan {$batch->no_batch}");
+            $sesudah = (float) $kartu->saldo_setelah;
+            $perubahan[$this->labelAudit('Stok', $bahan)] = [
+                $this->qtyAudit($sesudah - $qty, $bahan),
+                $this->qtyAudit($sesudah, $bahan),
+            ];
+        }
+
+        return $perubahan;
     }
 
     /**

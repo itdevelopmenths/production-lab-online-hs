@@ -20,11 +20,13 @@ use App\Services\BatchService;
 use App\Services\StokService;
 use App\Services\TransferService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\MerekonsiliasiBatch;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class Prd24EdgeCaseAndBugAnalysisTest extends TestCase
 {
+    use MerekonsiliasiBatch;
     use RefreshDatabase;
 
     protected User $manager;
@@ -373,6 +375,7 @@ class Prd24EdgeCaseAndBugAnalysisTest extends TestCase
                 ],
             ],
         ];
+        $this->rekonsiliasiPas($batch);
         $validRes = $this->actingAs($this->manager)->post(route('batches.complete', $batch), $validPayload);
         $validRes->assertSessionHasNoErrors();
         $this->assertEquals('selesai', $batch->fresh()->status);

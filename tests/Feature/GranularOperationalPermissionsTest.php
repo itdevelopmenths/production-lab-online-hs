@@ -14,11 +14,13 @@ use App\Services\RequestService;
 use App\Services\StokService;
 use App\Services\TransferService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\MerekonsiliasiBatch;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 class GranularOperationalPermissionsTest extends TestCase
 {
+    use MerekonsiliasiBatch;
     use RefreshDatabase;
 
     protected User $manager;
@@ -525,6 +527,7 @@ class GranularOperationalPermissionsTest extends TestCase
 
         $batch = BatchProduksi::latest('id')->firstOrFail();
         $this->actingAs($this->operasional)->post(route('batches.release', $batch))->assertRedirect();
+        $this->rekonsiliasiPas($batch);
         $this->actingAs($this->operasional)->post(route('batches.complete', $batch), [
             'qty_baik' => 10,
             'qty_rusak' => 0,

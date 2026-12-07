@@ -9,10 +9,12 @@ use App\Models\Produk;
 use App\Models\User;
 use App\Services\StokService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\MerekonsiliasiBatch;
 use Tests\TestCase;
 
 class MultiOutputBatchProductionTest extends TestCase
 {
+    use MerekonsiliasiBatch;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -102,6 +104,7 @@ class MultiOutputBatchProductionTest extends TestCase
         $out1 = $batch->outputs->where('produk_id', $produk1->id)->first();
         $out2 = $batch->outputs->where('produk_id', $produk2->id)->first();
 
+        $this->rekonsiliasiPas($batch);
         $this->post(route('batches.complete', $batch), [
             'outputs' => [
                 ['id' => $out1->id, 'qty_baik' => 98, 'qty_rusak' => 2],

@@ -689,6 +689,16 @@
                         </ul>
                     </div>
                     @endif
+                    @if($rekonsiliasiBelum)
+                    <div role="alert" class="mb-3 p-3 rounded-[8px] bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-300 text-xs">
+                        <p class="font-semibold">Penyelesaian terkunci: rekonsiliasi bahan belum seimbang.</p>
+                        <ul class="mt-1 list-disc pl-4">
+                            @foreach($rekonsiliasiBelum as $baris)
+                            <li>{{ $baris }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                    @endif
                     <script>
                         function batchOutputSync(target, defaultBaik, defaultRusak) {
                             return {
@@ -825,7 +835,7 @@
                                 >
                             </div>
                             <div>
-                                <x-button type="submit" variant="primary" size="sm" class="w-full" :disabled="$tambahanBelum !== []">
+                                <x-button type="submit" variant="primary" size="sm" class="w-full" :disabled="$tambahanBelum !== [] || $rekonsiliasiBelum !== []">
                                     Simpan Hasil Batch
                                 </x-button>
                             </div>
@@ -842,7 +852,7 @@
                     @endif
                     @if($batch->outputs->count() > 1)
                     <div class="flex justify-end pt-2">
-                        <x-button type="submit" variant="primary" size="sm" :disabled="$tambahanBelum !== []">
+                        <x-button type="submit" variant="primary" size="sm" :disabled="$tambahanBelum !== [] || $rekonsiliasiBelum !== []">
                             Simpan Hasil Batch &amp; Selesaikan
                         </x-button>
                     </div>

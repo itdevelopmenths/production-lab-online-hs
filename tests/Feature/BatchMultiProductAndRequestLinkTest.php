@@ -9,10 +9,12 @@ use App\Models\Produk;
 use App\Models\RequestTransfer;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\MerekonsiliasiBatch;
 use Tests\TestCase;
 
 class BatchMultiProductAndRequestLinkTest extends TestCase
 {
+    use MerekonsiliasiBatch;
     use RefreshDatabase;
 
     protected User $manager;
@@ -119,6 +121,7 @@ class BatchMultiProductAndRequestLinkTest extends TestCase
             ],
         ];
 
+        $this->rekonsiliasiPas($batch);
         $completeResponse = $this->actingAs($this->operasional)->post(route('batches.complete', $batch), $completePayload);
         $completeResponse->assertRedirect();
 

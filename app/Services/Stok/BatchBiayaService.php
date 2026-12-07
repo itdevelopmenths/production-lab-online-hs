@@ -6,6 +6,7 @@ use App\Models\AlokasiBahan;
 use App\Models\BatchProduksi;
 use App\Models\Bom;
 use App\Services\BahanTambahanService;
+use App\Services\RekonsiliasiBahanService;
 use App\Services\StokService;
 use Illuminate\Support\Facades\DB;
 
@@ -20,6 +21,7 @@ class BatchBiayaService
     public function __construct(
         private readonly StokService $stok,
         private readonly BahanTambahanService $bahanTambahan,
+        private readonly RekonsiliasiBahanService $rekonsiliasi,
     ) {}
 
     /** Bekukan HPP bahan tiap alokasi aktif (satu panggilan resolveHppMap). */
@@ -47,6 +49,16 @@ class BatchBiayaService
     {
         $alokasi = $batch->alokasi()->where('status', '!=', 'dibatalkan')->get();
         $tambahan = $this->bahanTambahan->diterima($batch);
+
+        // HPP hanya menanggung bahan Terpakai: Loss dan Kembali dikeluarkan dari bahan tambahan dulu, lalu resep.
+        $tidakTerpakai = $this->rekonsiliasi->tidakTerpakai($batch);
+        foreach ($tambahan as $bahanId => $qty) {
+            $potong = min($qty, $tidakTerpakai[$bahanId] ?? 0.0);
+            $tambahan[$bahanId] = $qty - $potong;
+            if ($potong > 0) {
+                $tidakTerpakai[$bahanId] -= $potong;
+            }
+        }
         $outputs = $batch->outputs()->get()->keyBy('id');
 
         // Deskripsi tiap output yang dihitung: key => [produk_id, qty_rencana, qty_baik].
@@ -77,6 +89,11 @@ class BatchBiayaService
         foreach ($alokasi as $alok) {
             $bahanId = (int) $alok->bahan_id;
             $qty = (float) $alok->getRawOriginal('qty_dialokasikan');
+            $potong = min($qty, $tidakTerpakai[$bahanId] ?? 0.0);
+            if ($potong > 0) {
+                $qty -= $potong;
+                $tidakTerpakai[$bahanId] -= $potong;
+            }
             if ($alok->hpp_satuan !== null) {
                 $hpp = (float) $alok->hpp_satuan;
                 $hppAlokasiPerBahan[$bahanId] ??= $hpp;
