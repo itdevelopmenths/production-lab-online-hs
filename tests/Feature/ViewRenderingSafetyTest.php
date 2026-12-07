@@ -274,7 +274,7 @@ class ViewRenderingSafetyTest extends TestCase
             ->assertSee('TRF-TEST-001');
         $this->get(route('transfers.surat-jalan', $transfer))
             ->assertOk()
-            ->assertSee('TRF-TEST-001');
+            ->assertHeader('Content-Type', 'application/pdf');
     }
 
     public function test_stok_and_ledger_views_render_safely(): void
@@ -517,7 +517,7 @@ class ViewRenderingSafetyTest extends TestCase
 
         $this->get(route('transfers.surat-jalan', $transfer))
             ->assertOk()
-            ->assertDontSee('hs-app-shell');
+            ->assertHeader('Content-Type', 'application/pdf');
 
         $css = file_get_contents(resource_path('css/app.css'));
         $this->assertIsString($css);

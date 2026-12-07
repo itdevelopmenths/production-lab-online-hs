@@ -13,6 +13,7 @@ use App\Services\Authorization\LocationScopeService;
 use App\Services\StokService;
 use App\Services\TransferService;
 use App\Support\UiTableHelper;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,6 +23,8 @@ use Yajra\DataTables\Facades\DataTables;
 
 class TransferController extends Controller
 {
+    public const RELASI_SURAT_JALAN = ['gudangAsal', 'gudangTujuan', 'stockRequest', 'creator', 'sender', 'receiver', 'items.produk.uom'];
+
     public function __construct(
         private readonly TransferService $transferService,
         private readonly LocationScopeService $locationScope,
@@ -539,16 +542,10 @@ class TransferController extends Controller
     {
         $this->authorize('transfer.view');
 
-        $transfer->load([
-            'gudangAsal',
-            'gudangTujuan',
-            'stockRequest',
-            'creator',
-            'sender',
-            'receiver',
-            'items.produk.uom',
-        ]);
+        $transfer->load(self::RELASI_SURAT_JALAN);
 
-        return view('transfers.surat-jalan', compact('transfer'));
+        return Pdf::loadView('pdf.surat-jalan', compact('transfer'))
+            ->setPaper('a4')
+            ->stream('Surat-Jalan-'.str_replace(['/', '\\'], '-', (string) $transfer->no_transfer).'.pdf');
     }
 }
