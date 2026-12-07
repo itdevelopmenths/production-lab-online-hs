@@ -1,7 +1,7 @@
 # Rekonsiliasi Bahan Baku per Batch
 
 Tanggal: 2026-12-07
-Status: menunggu persetujuan
+Status: disetujui 2026-12-07
 
 ## Tujuan
 
