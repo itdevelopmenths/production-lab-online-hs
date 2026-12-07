@@ -41,7 +41,7 @@ Masalah sekarang: Release memotong stok sebesar resep (BOM). Bila pemakaian lebi
 - Rumus di atas, dengan selisih wajib 0.
 - Sisa bagus kembali ke Gudang Operasional (pilihan A).
 - Pendekatan 1.
-- Qty kembali mengurangi biaya batch. Loss tetap menjadi biaya.
+- Biaya batch (HPP) hanya menanggung bahan Terpakai. Loss dan Kembali tidak masuk HPP; Loss hanya dicatat di halaman batch dan menu Barang Rusak.
 - Setelah batch Selesai, angka rekonsiliasi terkunci.
 
 ## Rancangan
@@ -96,7 +96,7 @@ Form Selesaikan membaca angka yang **tersimpan**. Bila tabel rekonsiliasi diubah
 
 ### Biaya batch (`BatchBiayaService::hitung`)
 
-Qty Kembali mengurangi biaya bahan tambahan lebih dulu (harga tambahan), sisanya mengurangi biaya resep (`hpp_satuan` alokasi).
+Qty Loss + Kembali mengurangi biaya bahan tambahan lebih dulu (harga tambahan), sisanya mengurangi biaya resep (`hpp_satuan` alokasi).
 
 ### Barang Rusak
 
@@ -126,7 +126,7 @@ Batch Release harus menyimpan rekonsiliasi sekali dalam format baru sebelum bisa
 
 ## Pengujian
 
-- Contoh 1.000 = 950 + 20 + 30: stok GD-OPS bertambah 30, Barang Rusak 20, biaya batch dikurangi 30.
+- Contoh 1.000 = 950 + 20 + 30: stok GD-OPS bertambah 30, Barang Rusak 20, biaya batch dikurangi 50 (Kembali 30 + Loss 20).
 - Selesaikan ditolak saat selisih bukan 0 atau belum direkonsiliasi.
 - Penyesuaian Bahan + Loss pada batch yang sama hanya terhitung sekali.
 - Batch lama: angka Barang Rusak sama seperti sebelumnya.

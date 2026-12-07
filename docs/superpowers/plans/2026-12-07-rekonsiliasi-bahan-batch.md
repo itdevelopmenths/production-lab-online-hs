@@ -14,6 +14,7 @@
 
 - Rumus: `Total bahan (resep + tambahan diterima) = Terpakai + Loss + Kembali`.
 - `pemakaian_aktual` = Terpakai, tidak termasuk loss.
+- Biaya batch (HPP) hanya menanggung Terpakai. Loss dan Kembali tidak masuk HPP.
 - Semua mutasi stok lewat `StokService`. Migrasi dan query jalan di PostgreSQL dan SQLite.
 - `preventLazyLoading` aktif di test: eager-load semua relasi yang disentuh.
 - Qty bilangan bulat (`App\Rules\QtyBulat`). Bila Total pecahan (data lama), selisih di bawah 1 dianggap 0.
@@ -51,6 +52,7 @@
 - `selisih(float $total, float $terpakai, float $loss, float $kembali): float` = `total − terpakai − loss − kembali`; 0.0 bila |hasil| < 0.0001, atau bila total pecahan dan |hasil| < 1.
 - `belumSeimbang(BatchProduksi $batch): array<int,string>` keyed by `bahan_id`: `"{nama}: belum direkonsiliasi"` atau `"{nama}: selisih {qty} {satuan}"` (qty lewat `NumberHelper::formatQty`).
 - `kembali(BatchProduksi $batch): array<int,float>` hanya yang `qty_kembali > 0`.
+- `tidakTerpakai(BatchProduksi $batch): array<int,float>` = `qty_loss + qty_kembali`, hanya yang > 0.
 
 - [ ] **Step 1: Tulis test gagal**
 
@@ -145,6 +147,7 @@ class RekonsiliasiBahanTest extends TestCase
         $this->catat(['pemakaian_aktual' => 950, 'qty_loss' => 20, 'qty_kembali' => 30]);
         $this->assertSame([$this->alkohol->id => 'Alkohol Rek: selisih 10 ml'], $this->rek()->belumSeimbang($this->batch));
         $this->assertSame([$this->alkohol->id => 30.0], $this->rek()->kembali($this->batch));
+        $this->assertSame([$this->alkohol->id => 50.0], $this->rek()->tidakTerpakai($this->batch));
         $this->assertEqualsWithDelta(-30, $this->batch->opname()->first()->variance(), 0.001);
     }
 
@@ -347,7 +350,7 @@ Aturan: batch yang punya minimal satu baris `qty_loss IS NOT NULL` tidak menghas
 - Test: `RekonsiliasiBahanTest.php` dan semua test yang memanggil `batches.complete`
 
 **Interfaces:**
-- Consumes: `belumSeimbang()`, `kembali()`.
+- Consumes: `belumSeimbang()`, `kembali()` (mutasi stok), `tidakTerpakai()` (biaya).
 - Produces: `new RekonsiliasiBahanBelumSeimbangException(array $rincian)`, pesan `'Batch belum bisa diselesaikan, rekonsiliasi bahan belum seimbang. '.implode('; ', $rincian).'.'`. Trait `Tests\Support\MerekonsiliasiBatch::rekonsiliasiPas(BatchProduksi $batch): void`: hapus baris opname batch, lalu buat satu baris per `baris()` dengan `pemakaian_teoritis = resep`, `pemakaian_aktual = total`, `qty_loss = 0`, `qty_kembali = 0`.
 
 **Aturan:**
@@ -355,7 +358,7 @@ Aturan: batch yang punya minimal satu baris `qty_loss IS NOT NULL` tidak menghas
 - Di dalam transaksi: kunci baris batch (`lockForUpdate`) dan cek status `release` lagi.
 - `kembalikanSisa(BatchProduksi $batch): array` (private, bentuk perubahan audit sama dengan `potongBahanTambahan`): `StokService::masuk($bahanId, $gudangOpId, $qty, 'batch_produksi', $batch->id, "Sisa dikembalikan {$batch->no_batch}")`. Dipanggil **sebelum** `potongBahanTambahan`. Lewati bila batch tanpa gudang operasional.
 - Audit `complete`: bila satu bahan dikembalikan lalu dipotong, satu entri `Stok {bahan}` = [sebelum kembali, sesudah potong].
-- Biaya: per bahan, `kembali` mengurangi qty tambahan lebih dulu, sisanya mengurangi qty alokasi resep (tidak di bawah 0); harga tiap bagian tidak berubah.
+- Biaya: per bahan, `tidakTerpakai` (loss + kembali) mengurangi qty tambahan lebih dulu, sisanya mengurangi qty alokasi resep (tidak di bawah 0); harga tiap bagian tidak berubah.
 - View: bila `release` dan `belumSeimbang()` tidak kosong, tampilkan "Penyelesaian terkunci: rekonsiliasi bahan belum seimbang." beserta daftar, dan nonaktifkan kedua tombol Selesaikan (sama seperti `$tambahanBelum`). Controller `show` mengirim `$rekonsiliasiBelum`.
 
 - [ ] **Step 1: Tulis test gagal** (tambahkan ke `RekonsiliasiBahanTest`)
@@ -379,10 +382,23 @@ Aturan: batch yang punya minimal satu baris `qty_loss IS NOT NULL` tidak menghas
 
         $this->assertEqualsWithDelta(30, $this->saldo($this->alkohol), 0.001);
         $this->assertSame(1, \App\Models\KartuStok::where('catatan', 'Sisa dikembalikan B-REK-0001')->where('tipe', 'in')->count());
-        $this->assertEqualsWithDelta(9700, (float) $this->batch->fresh()->biaya_bahan_resep, 0.01);
+        $this->assertEqualsWithDelta(9500, (float) $this->batch->fresh()->biaya_bahan_resep, 0.01);
         $audit = $this->batch->operationalAudits()->where('event', 'complete')->firstOrFail();
         $this->assertSame('0 ml', $audit->old_values['Stok Alkohol Rek (RAW-REK)']);
         $this->assertSame('30 ml', $audit->new_values['Stok Alkohol Rek (RAW-REK)']);
+    }
+
+    public function test_loss_yang_diganti_bahan_tambahan_tidak_masuk_hpp(): void
+    {
+        $this->terimaTambahan($this->alkohol, 20);
+        app(\App\Services\StokService::class)->masuk($this->alkohol->id, $this->gudangOp->id, 20, 'mutasi_manual');
+        $this->simpan(['pemakaian_aktual' => 1000, 'qty_loss' => 20, 'alasan' => 'tumpah', 'keterangan' => 'Botol jatuh'])->assertSessionHas('success');
+
+        $this->selesaikan()->assertSessionHas('success');
+
+        $batch = $this->batch->fresh();
+        $this->assertEqualsWithDelta(10000, (float) $batch->biaya_bahan_resep, 0.01);
+        $this->assertEqualsWithDelta(0, (float) $batch->biaya_bahan_tambahan, 0.01);
     }
 
     public function test_selesai_ditolak_bila_belum_direkonsiliasi_atau_tambahan_datang_belakangan(): void
@@ -486,6 +502,6 @@ Aturan: batch yang punya minimal satu baris `qty_loss IS NOT NULL` tidak menghas
 
 - [ ] **Step 2:** `php artisan test --filter=RekonsiliasiBahanTest` → 2 test baru FAIL.
 - [ ] **Step 3:** Implementasi. Ganti `assertSee('Aktual Opname')` di `ProductionFlowTest` menjadi `assertSee('Terpakai')`.
-- [ ] **Step 4:** Perbarui `DOKUMENTASI_FLOW_BISNIS.md`: alur produksi butir 2-4 (~L343-362; rekonsiliasi, kunci selisih, stok kembali, terkunci setelah Selesai), 5.7 butir 4 (rumus), "Sumber Data Menu Barang Rusak" (aturan format baru vs lama), 5.9 biaya batch (qty kembali mengurangi biaya).
+- [ ] **Step 4:** Perbarui `DOKUMENTASI_FLOW_BISNIS.md`: alur produksi butir 2-4 (~L343-362; rekonsiliasi, kunci selisih, stok kembali, terkunci setelah Selesai), 5.7 butir 4 (rumus), "Sumber Data Menu Barang Rusak" (aturan format baru vs lama), 5.9 biaya batch (hanya bahan Terpakai; Loss dan Kembali tidak masuk HPP).
 - [ ] **Step 5:** `php -d memory_limit=1G vendor/bin/phpunit` → hanya 3 kegagalan baseline. `vendor/bin/pint --dirty`. `graphify update .`
 - [ ] **Step 6:** Commit `feat(produksi): laporan dan dokumentasi rekonsiliasi bahan`.
