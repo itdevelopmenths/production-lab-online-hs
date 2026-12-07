@@ -1,0 +1,242 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\BarangDatang;
+use App\Models\Gudang;
+use App\Models\Produk;
+use App\Models\PurchaseOrder;
+use App\Models\Supplier;
+use App\Models\User;
+use App\Services\Purchasing\RincianPenerimaanService;
+use App\Services\Purchasing\SupplierOtifService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+class SupplierOtifTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed();
+    }
+
+    private function supplier(string $nama): Supplier
+    {
+        return Supplier::create(['nama' => $nama, 'kategori' => 'lokal', 'is_active' => true]);
+    }
+
+    /** PO satu bahan qty 100 dengan satu penerimaan. $rincian: [[jenis, qty], ...] */
+    private function poDiterima(Supplier $supplier, array $opsi = []): PurchaseOrder
+    {
+        $o = $opsi + [
+            'eta' => '2026-11-10', 'terima' => '2026-11-10', 'rincian' => [], 'selisih' => null,
+            'posting' => 'diposting', 'status' => 'selesai', 'gudang' => 'GD-PUSAT', 'catat_item' => true,
+        ];
+        $user = User::where('email', 'purchasing@heavenscent.id')->firstOrFail();
+        $baris = array_map(fn ($r) => ['jenis' => $r[0], 'qty' => $r[1], 'catatan' => 'catatan '.$r[0]], $o['rincian']);
+        $fisik = app(RincianPenerimaanService::class)->qtyFisik(100, $baris);
+        $selisih = $o['selisih'] ?? $fisik - 100;
+
+        $po = PurchaseOrder::create([
+            'no_po' => 'PO-'.uniqid(), 'supplier_id' => $supplier->id,
+            'gudang_id' => Gudang::where('kode', $o['gudang'])->firstOrFail()->id,
+            'tanggal' => '2025-01-01', 'eta' => $o['eta'], 'status' => $o['status'],
+            'skema_bayar' => 'tempo', 'created_by' => $user->id,
+        ]);
+        $item = $po->items()->create([
+            'produk_id' => Produk::bahan()->active()->firstOrFail()->id,
+            'qty' => 100, 'harga_total' => 10000, 'hpp_per_satuan' => 100,
+        ]);
+        $bardat = BarangDatang::create([
+            'po_id' => $po->id, 'tanggal_terima' => $o['terima'], 'kondisi' => 'sesuai',
+            'status_posting' => $o['posting'], 'created_by' => $user->id,
+        ]);
+        if ($o['catat_item']) {
+            $bardat->items()->create([
+                'po_item_id' => $item->id, 'qty_fisik' => 100 + $selisih,
+                'qty_diterima' => 100 + $selisih, 'selisih' => $selisih,
+            ])->rincian()->createMany($baris);
+        }
+
+        return $po;
+    }
+
+    private function transaksi(string $dari = '2026-01-01', string $sampai = '2026-12-31', ?array $gudangIds = null): Collection
+    {
+        return app(SupplierOtifService::class)->transaksi(Carbon::parse($dari), Carbon::parse($sampai), null, $gudangIds);
+    }
+
+    private function ranking(): Collection
+    {
+        return app(SupplierOtifService::class)->ranking($this->transaksi());
+    }
+
+    public function test_rate_sesuai_contoh_sepuluh_po(): void
+    {
+        $s = $this->supplier('PT Aroma');
+        $telat = ['terima' => '2026-11-12'];
+        $kurang = ['rincian' => [['kurang_kirim', 10]]];
+        foreach (range(1, 6) as $i) {
+            $this->poDiterima($s);
+        }
+        $this->poDiterima($s, $kurang);
+        $this->poDiterima($s, $kurang);
+        $this->poDiterima($s, $telat);
+        $this->poDiterima($s, $telat + $kurang);
+
+        $baris = $this->ranking()->sole();
+
+        $this->assertSame(10, $baris['jumlah_po']);
+        $this->assertSame(['memenuhi' => 8, 'dinilai' => 10, 'rate' => 80.0], $baris['on_time']);
+        $this->assertSame(['memenuhi' => 7, 'dinilai' => 10, 'rate' => 70.0], $baris['in_full']);
+        $this->assertSame(['memenuhi' => 6, 'dinilai' => 10, 'rate' => 60.0], $baris['otif']);
+    }
+
+    public static function jenisProvider(): array
+    {
+        return [
+            'rusak' => [[['rusak', 10]], false],
+            'susut' => [[['susut', 10]], false],
+            'reject' => [[['reject', 10]], false],
+            'kurang kirim' => [[['kurang_kirim', 10]], false],
+            'free' => [[['free', 10]], true],
+            'lebih ditagih' => [[['lebih_ditagih', 10]], true],
+            'toleransi' => [[['toleransi', 10]], true],
+            'retur' => [[['retur', 10]], true],
+            'free tidak menutupi rusak' => [[['free', 10], ['rusak', 10]], false],
+        ];
+    }
+
+    #[DataProvider('jenisProvider')]
+    public function test_jenis_rincian_menentukan_in_full(array $rincian, bool $inFull): void
+    {
+        $this->poDiterima($this->supplier('A'), ['rincian' => $rincian]);
+
+        $this->assertSame($inFull, $this->transaksi()->sole()['in_full']);
+    }
+
+    public function test_on_time_memakai_eta_terakhir(): void
+    {
+        $po = $this->poDiterima($this->supplier('A'), ['eta' => '2026-11-10', 'terima' => '2026-11-12']);
+
+        $t = $this->transaksi()->sole();
+        $this->assertFalse($t['on_time']);
+        $this->assertSame(2, $t['hari_telat']);
+        $this->assertFalse($t['otif']);
+
+        $po->update(['eta' => '2026-11-12']);
+
+        $t = $this->transaksi()->sole();
+        $this->assertTrue($t['on_time']);
+        $this->assertSame(0, $t['hari_telat']);
+        $this->assertTrue($t['otif']);
+    }
+
+    public function test_po_tanpa_eta_hanya_dinilai_in_full(): void
+    {
+        $this->poDiterima($this->supplier('Tanpa ETA'), ['eta' => null]);
+        $this->poDiterima($this->supplier('Selalu Telat'), ['terima' => '2026-11-20']);
+
+        $ranking = $this->ranking();
+
+        $this->assertSame(['Selalu Telat', 'Tanpa ETA'], $ranking->pluck('supplier_nama')->all());
+        $this->assertSame(['memenuhi' => 0, 'dinilai' => 0, 'rate' => null], $ranking[1]['otif']);
+        $this->assertSame(['memenuhi' => 0, 'dinilai' => 0, 'rate' => null], $ranking[1]['on_time']);
+        $this->assertSame(['memenuhi' => 1, 'dinilai' => 1, 'rate' => 100.0], $ranking[1]['in_full']);
+    }
+
+    public function test_satu_bahan_gagal_membuat_po_tidak_in_full(): void
+    {
+        $po = $this->poDiterima($this->supplier('A'));
+        $item = $po->items()->create([
+            'produk_id' => Produk::bahan()->active()->skip(1)->firstOrFail()->id,
+            'qty' => 50, 'harga_total' => 5000, 'hpp_per_satuan' => 100,
+        ]);
+        $po->barangDatang()->firstOrFail()->items()->create([
+            'po_item_id' => $item->id, 'qty_fisik' => 45, 'qty_diterima' => 45, 'selisih' => -5,
+        ])->rincian()->create(['jenis' => 'rusak', 'qty' => 5, 'catatan' => 'pecah']);
+
+        $t = $this->transaksi()->sole();
+
+        $this->assertCount(2, $t['items']);
+        $this->assertFalse($t['in_full']);
+    }
+
+    public function test_penerimaan_lama_tanpa_rincian_menampilkan_qty_selisih(): void
+    {
+        $this->poDiterima($this->supplier('A'), ['selisih' => -10]);
+
+        $t = $this->transaksi()->sole();
+
+        $this->assertFalse($t['in_full']);
+        $this->assertSame(90.0, $t['items'][0]['qty_stok']);
+        $this->assertSame('Kurang/Rusak (data lama)', $t['items'][0]['rincian'][0]['label']);
+        $this->assertSame(10.0, $t['items'][0]['rincian'][0]['qty']);
+    }
+
+    public function test_bahan_tidak_tercatat_di_penerimaan_tidak_in_full(): void
+    {
+        $this->poDiterima($this->supplier('A'), ['catat_item' => false]);
+
+        $t = $this->transaksi()->sole();
+
+        $this->assertFalse($t['in_full']);
+        $this->assertSame(0.0, $t['items'][0]['qty_stok']);
+        $this->assertSame('Tidak tercatat di penerimaan', $t['items'][0]['rincian'][0]['label']);
+        $this->assertSame(100.0, $t['items'][0]['rincian'][0]['qty']);
+    }
+
+    public function test_po_batal_dan_belum_diposting_diabaikan(): void
+    {
+        $s = $this->supplier('A');
+        $this->poDiterima($s, ['status' => 'dibatalkan']);
+        $this->poDiterima($s, ['posting' => 'belum', 'status' => 'berjalan']);
+
+        $this->assertCount(0, $this->transaksi());
+    }
+
+    public function test_batas_periode_inklusif(): void
+    {
+        $s = $this->supplier('A');
+        foreach (['2026-10-31', '2026-11-01', '2026-11-30', '2026-12-01'] as $tgl) {
+            $this->poDiterima($s, ['terima' => $tgl]);
+        }
+
+        $this->assertSame(
+            ['2026-11-30', '2026-11-01'],
+            $this->transaksi('2026-11-01', '2026-11-30')->map(fn ($t) => $t['tanggal_terima']->toDateString())->all()
+        );
+    }
+
+    public function test_urutan_ranking(): void
+    {
+        // OTIF sama (0%) diurutkan In Full, lalu jumlah PO, lalu nama.
+        $telat = ['terima' => '2026-11-20'];
+        $this->poDiterima($this->supplier('D Kurang'), $telat + ['rincian' => [['kurang_kirim', 1]]]);
+        $this->poDiterima($this->supplier('C Satu'), $telat);
+        $this->poDiterima($this->supplier('B Satu'), $telat);
+        $dua = $this->supplier('E Dua');
+        $this->poDiterima($dua, $telat);
+        $this->poDiterima($dua, $telat);
+        $this->poDiterima($this->supplier('Z Sempurna'));
+
+        $this->assertSame(
+            ['Z Sempurna', 'E Dua', 'B Satu', 'C Satu', 'D Kurang'],
+            $this->ranking()->pluck('supplier_nama')->all()
+        );
+    }
+
+    public function test_dibatasi_gudang(): void
+    {
+        $po = $this->poDiterima($this->supplier('A'));
+
+        $this->assertCount(1, $this->transaksi(gudangIds: [$po->gudang_id]));
+        $this->assertCount(0, $this->transaksi(gudangIds: []));
+    }
+}
