@@ -361,6 +361,57 @@ class PurchaseOrder extends Model
         return $this->status !== 'draft' && ! $this->isFinal();
     }
 
+    /** Relasi yang disentuh dokumen cetak PO. Urutan item dikunci agar nomor baris sama di tiap cetakan. */
+    public static function relasiCetak(): array
+    {
+        return [
+            'supplier',
+            'gudang',
+            'items' => fn ($q) => $q->orderBy('created_at')->orderBy('id'),
+            'items.produk:id,sku,nama,satuan',
+            'creator:id,name',
+            'stages.picUser:id,name',
+            'termins',
+        ];
+    }
+
+    /** Baris approval selesai dari putaran terakhir. Membutuhkan relasi stages yang sudah dimuat. */
+    public function approvalSelesai(): ?PoStage
+    {
+        return $this->stages
+            ->where('stage', PoStage::STAGE_2)
+            ->where('status', 'selesai')
+            ->sortByDesc('putaran')
+            ->first();
+    }
+
+    public function alasanTidakBisaCetakPoLokal(): ?string
+    {
+        return match (true) {
+            $this->supplier?->kategori !== 'lokal' => 'Cetak PO hanya tersedia untuk supplier lokal.',
+            $this->isCancelled() => 'PO yang dibatalkan tidak dapat dicetak.',
+            $this->approvalSelesai() === null => 'PO belum disetujui Manager.',
+            default => null,
+        };
+    }
+
+    public function bisaDicetakPoLokal(): bool
+    {
+        return $this->alasanTidakBisaCetakPoLokal() === null;
+    }
+
+    public function labelTermOfPayment(): string
+    {
+        return match ($this->skema_bayar) {
+            'tempo' => $this->tanggal && $this->tanggal_tempo
+                ? 'TOP '.(int) abs($this->tanggal->diffInDays($this->tanggal_tempo)).' Hari'
+                : 'Tempo',
+            'termin' => 'Termin '.$this->termins->count().' kali',
+            'pelunasan' => 'Pelunasan',
+            default => 'Cash',
+        };
+    }
+
     public function refreshStatusPembayaran(): void
     {
         if ($this->isCancelled()) {

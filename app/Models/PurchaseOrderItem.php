@@ -65,6 +65,21 @@ class PurchaseOrderItem extends Model
         return "{$baseQtyFormatted} {$baseSatuan}";
     }
 
+    /** Qty dalam satuan beli (yang dipesan ke supplier); jatuh ke qty dasar bila tidak diisi. */
+    public function qtyBeli(): float
+    {
+        $qtyBeli = (float) $this->qty_satuan_beli;
+
+        return $qtyBeli > 0 ? $qtyBeli : (float) $this->qty;
+    }
+
+    public function hargaSatuanBeli(): float
+    {
+        $qty = $this->qtyBeli();
+
+        return $qty > 0 ? round((float) $this->harga_total / $qty) : 0.0;
+    }
+
     public function purchaseOrder(): BelongsTo
     {
         return $this->belongsTo(PurchaseOrder::class, 'po_id');
