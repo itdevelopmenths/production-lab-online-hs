@@ -105,4 +105,45 @@ class RekonsiliasiBahanTest extends TestCase
         $this->assertSame(0.0, $this->rek()->selisih(100.5, 100, 0, 0));
         $this->assertSame(1.0, $this->rek()->selisih(101, 100, 0, 0));
     }
+
+    private function barisRusak(): ?object
+    {
+        $manager = User::where('email', 'manager@heavenscent.id')->firstOrFail();
+
+        return $this->actingAs($manager)->get(route('barang-rusak.index'))->assertOk()
+            ->viewData('items')->first(fn ($i) => $i->produk_id === $this->alkohol->id);
+    }
+
+    public function test_loss_masuk_barang_rusak_walau_pemakaian_di_bawah_resep(): void
+    {
+        $this->catat(['pemakaian_aktual' => 950, 'qty_loss' => 20, 'qty_kembali' => 30, 'alasan' => 'tumpah', 'keterangan' => 'Botol jatuh', 'ditemukan_pada' => now()]);
+
+        $baris = $this->barisRusak();
+
+        $this->assertEqualsWithDelta(20, $baris->total_rusak, 0.001);
+        $this->assertEqualsWithDelta(1000, $baris->total_dikirim, 0.001);
+        $this->assertEqualsWithDelta(2, $baris->loss_rate, 0.001);
+        $this->assertSame('Tumpah (Rekonsiliasi Batch)', $baris->details->first()->jenis_label);
+        $this->assertSame('Botol jatuh', $baris->details->first()->keterangan);
+    }
+
+    public function test_penyesuaian_dan_loss_pada_batch_yang_sama_hanya_dihitung_sekali(): void
+    {
+        $this->actingAs($this->operasional)->post(route('batches.adjust-bahan', $this->batch), [
+            'alasan' => 'tumpah', 'catatan' => 'Tambah bahan', 'items' => [['bahan_id' => $this->alkohol->id, 'qty' => 20]],
+        ])->assertSessionHasNoErrors();
+        $this->assertEqualsWithDelta(20, $this->barisRusak()->total_rusak, 0.001);
+
+        $this->catat(['pemakaian_aktual' => 1000, 'qty_loss' => 20, 'qty_kembali' => 0, 'alasan' => 'tumpah']);
+
+        $this->assertEqualsWithDelta(20, $this->barisRusak()->total_rusak, 0.001);
+        $this->assertCount(1, $this->barisRusak()->details);
+    }
+
+    public function test_terpakai_di_atas_resep_tanpa_loss_tidak_masuk_barang_rusak(): void
+    {
+        $this->catat(['pemakaian_aktual' => 1010, 'qty_loss' => 0, 'qty_kembali' => 0]);
+
+        $this->assertNull($this->barisRusak());
+    }
 }
