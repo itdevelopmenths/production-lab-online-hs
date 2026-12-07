@@ -158,4 +158,41 @@ class PurchasingRincianBahanTest extends TestCase
 
         $this->lembar($po)->assertForbidden();
     }
+
+    private function aksiDaftar(PurchaseOrder $po): string
+    {
+        $rows = $this->getJson(route('purchasing.data'))->assertOk()->json('data');
+
+        return collect($rows)->firstWhere('id', $po->id)['action'];
+    }
+
+    public function test_tombol_di_detail_hanya_saat_konfirmasi_supplier(): void
+    {
+        $po = $this->poKonfirmasi();
+        $url = route('purchasing.rincian-bahan', $po);
+        $this->get(route('purchasing.show', $po))->assertOk()->assertSee($url);
+
+        $this->stages()->completeStage3($po, $this->purchasing);
+        $this->get(route('purchasing.show', $po))->assertOk()->assertDontSee($url);
+    }
+
+    public function test_tombol_di_daftar_hanya_setelah_disetujui(): void
+    {
+        $po = $this->poKonfirmasi();
+        $url = route('purchasing.rincian-bahan', $po);
+        $this->assertStringNotContainsString($url, $this->aksiDaftar($po));
+
+        $this->stages()->completeStage3($po, $this->purchasing);
+        $this->stages()->approveStage2($po->fresh(), $this->manager);
+        $this->assertStringContainsString($url, $this->aksiDaftar($po));
+    }
+
+    public function test_tombol_di_daftar_tidak_ada_tanpa_izin_edit(): void
+    {
+        $po = $this->poDisetujui();
+        $po->update(['status' => 'dikirim_ke_gudang']);
+        $this->actingAs(User::where('email', 'gudang@heavenscent.id')->firstOrFail());
+
+        $this->assertStringNotContainsString(route('purchasing.rincian-bahan', $po), $this->aksiDaftar($po));
+    }
 }

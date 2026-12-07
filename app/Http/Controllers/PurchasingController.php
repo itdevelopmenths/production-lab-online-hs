@@ -217,6 +217,10 @@ class PurchasingController extends Controller
                     UiTableHelper::actionLink(route('purchasing.show', $po), 'Detail', 'eye', 'default'),
                 ];
 
+                if ($canEditUser && $po->jenisRincianBahan() === 'pemesanan') {
+                    $buttons[] = UiTableHelper::actionLink(route('purchasing.rincian-bahan', $po), 'Rincian Bahan', 'printer', 'default', ['target' => '_blank']);
+                }
+
                 $canEdit = $canEditUser && in_array($po->status, ['draft', 'diajukan', 'disetujui'], true) && $po->barangDatang->isEmpty();
                 if ($canEdit) {
                     $buttons[] = UiTableHelper::actionLink(route('purchasing.edit', $po), 'Edit', 'pencil', 'default');
