@@ -611,8 +611,11 @@
                                 @php
                                     $op = $r->opname;
                                     $baru = (bool) $op?->formatBaru();
-                                    $terpakai = old("items.{$index}.pemakaian_aktual", $op ? (float) $op->pemakaian_aktual : $r->total);
-                                    $loss = old("items.{$index}.qty_loss", $baru ? (float) $op->qty_loss : 0);
+                                    // Belum direkonsiliasi: loss yang sudah tampil di Barang Rusak ikut terisi.
+                                    $tercatat = $baru ? null : ($lossTercatat[$r->bahan_id] ?? null);
+                                    $dasar = $op ? (float) $op->pemakaian_aktual : $r->total;
+                                    $terpakai = old("items.{$index}.pemakaian_aktual", max(0, $dasar - ($tercatat->qty ?? 0)));
+                                    $loss = old("items.{$index}.qty_loss", $baru ? (float) $op->qty_loss : ($tercatat->qty ?? 0));
                                     $kembali = old("items.{$index}.qty_kembali", $baru ? (float) $op->qty_kembali : 0);
                                     $selisihAwal = $bisaIsi ? $r->total - (float) $terpakai - (float) $loss - (float) $kembali : $r->selisih;
                                 @endphp
@@ -650,12 +653,12 @@
                                         <select name="items[{{ $index }}][alasan]" aria-label="Alasan {{ $r->bahan?->nama }}" class="{{ $teksKelas }}">
                                             <option value="">Pilih alasan</option>
                                             @foreach(\App\Services\BahanTambahanService::ALASAN as $val => $label)
-                                            <option value="{{ $val }}" @selected(old("items.{$index}.alasan", $op?->alasan) === $val)>{{ $label }}</option>
+                                            <option value="{{ $val }}" @selected(old("items.{$index}.alasan", $op?->alasan ?? $tercatat?->alasan) === $val)>{{ $label }}</option>
                                             @endforeach
                                         </select>
                                     </td>
                                     <td class="py-2.5 px-3">
-                                        <input type="text" name="items[{{ $index }}][keterangan]" value="{{ old("items.{$index}.keterangan", $op?->keterangan) }}" placeholder="Catatan" aria-label="Keterangan {{ $r->bahan?->nama }}" class="w-full min-w-32 {{ $teksKelas }}">
+                                        <input type="text" name="items[{{ $index }}][keterangan]" value="{{ old("items.{$index}.keterangan", $op?->keterangan ?? $tercatat?->keterangan) }}" placeholder="Catatan" aria-label="Keterangan {{ $r->bahan?->nama }}" class="w-full min-w-32 {{ $teksKelas }}">
                                     </td>
                                     @else
                                     <td class="py-2.5 px-2 text-right tabular-nums font-medium text-[#101828] dark:text-white">{{ $op ? $qty($op->pemakaian_aktual) : '-' }}</td>

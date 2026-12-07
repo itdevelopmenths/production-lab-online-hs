@@ -712,11 +712,12 @@ class TransferService
      * @param  array{0: CarbonInterface, 1: CarbonInterface}  $periode
      * @return Collection<int, object{audit: OperationalAudit, request: StockRequest}>
      */
-    private function penyesuaianBahan(array $periode): Collection
+    private function penyesuaianBahan(array $periode, ?string $batchId = null): Collection
     {
         $audits = OperationalAudit::query()
             ->where('event', 'adjust_bahan')
             ->where('auditable_type', BatchProduksi::class)
+            ->when($batchId !== null, fn ($q) => $q->where('auditable_id', $batchId))
             ->whereBetween('created_at', [
                 $periode[0]->copy()->startOfDay()->toDateTimeString(),
                 $periode[1]->copy()->endOfDay()->toDateTimeString(),
@@ -748,9 +749,9 @@ class TransferService
      * @param  array<int>|null  $gudangIds
      * @return Collection<int, object>
      */
-    private function barangRusakPenyesuaianRows(?array $gudangIds, CarbonInterface $start, CarbonInterface $end): Collection
+    private function barangRusakPenyesuaianRows(?array $gudangIds, CarbonInterface $start, CarbonInterface $end, ?string $batchId = null): Collection
     {
-        $penyesuaian = $this->penyesuaianBahan([$start, $end]);
+        $penyesuaian = $this->penyesuaianBahan([$start, $end], $batchId);
         if ($penyesuaian->isEmpty()) {
             return collect();
         }
@@ -795,10 +796,11 @@ class TransferService
      * @param  array<int>|null  $gudangIds
      * @return Collection<int, object>
      */
-    private function barangRusakOpnameRows(?array $gudangIds, CarbonInterface $start, CarbonInterface $end): Collection
+    private function barangRusakOpnameRows(?array $gudangIds, CarbonInterface $start, CarbonInterface $end, ?string $batchId = null): Collection
     {
         $opnames = StockOpname::with(['bahan:id,sku,nama,satuan', 'batch.gudangOperasional:id,nama'])
             ->whereNull('qty_loss')
+            ->when($batchId !== null, fn ($q) => $q->where('batch_id', $batchId))
             ->whereColumn('pemakaian_aktual', '>', 'pemakaian_teoritis')
             // Baris lama belum punya tanggal temuan: pakai tanggal simpan.
             ->whereBetween(DB::raw('COALESCE(ditemukan_pada, created_at)'), [
@@ -878,6 +880,28 @@ class TransferService
             $o->keterangan,
             ($o->ditemukan_pada ?? $o->created_at)->toDateTimeString(),
         ))->values();
+    }
+
+    /**
+     * Loss yang saat ini tampil di Barang Rusak untuk batch yang belum direkonsiliasi. Dipakai sebagai isian awal
+     * form rekonsiliasi, supaya menyimpannya tidak menghapus loss yang sudah tercatat.
+     *
+     * @return array<int, object{qty:float, alasan:?string, keterangan:?string}> keyed by bahan_id
+     */
+    public function lossTercatatBatch(BatchProduksi $batch): array
+    {
+        $awal = Carbon::create(2000);
+        $akhir = now();
+
+        return $this->barangRusakPenyesuaianRows(null, $awal, $akhir, $batch->id)
+            ->concat($this->barangRusakOpnameRows(null, $awal, $akhir, $batch->id))
+            ->groupBy('produk_id')
+            ->map(fn (Collection $rows) => (object) [
+                'qty' => (float) $rows->sum('qty_rusak'),
+                'alasan' => $rows->pluck('jenis')->first(fn ($jenis) => isset(BahanTambahanService::ALASAN[$jenis])),
+                'keterangan' => mb_substr($rows->pluck('keterangan')->filter()->unique()->implode(', '), 0, 255) ?: null,
+            ])
+            ->all();
     }
 
     private function barisBahanHilang(BatchProduksi $batch, ?Produk $bahan, ?string $alasan, string $sumber, float $diIssue, float $hilang, ?string $keterangan, string $tanggal): object

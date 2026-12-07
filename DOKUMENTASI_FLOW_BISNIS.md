@@ -363,6 +363,7 @@ flowchart LR
 4. **Rekonsiliasi Bahan Baku (diisi selama Release):**
    - Untuk setiap bahan: $\text{Total (resep + tambahan diterima)} = \text{Terpakai} + \text{Loss} + \text{Kembali}$.
    - **Terpakai** = yang masuk produk. **Loss** = yang hilang atau rusak, wajib beralasan dan berketerangan, masuk menu Barang Rusak. **Kembali** = sisa bagus yang dikembalikan ke Gudang Operasional.
+   - Loss yang sudah tercatat sebelum rekonsiliasi pertama (Penyesuaian Bahan atau opname lama) terisi otomatis di kolom Loss.
    - Menyimpan rekonsiliasi **tidak menggerakkan stok**; stok bergerak sekali saat batch diselesaikan.
    - Contoh: resep alkohol 1.000 ml = Terpakai 950 + Loss 20 (tumpah) + Kembali 30.
 5. **Kirim Produk Jadi ke Fulfillment:**

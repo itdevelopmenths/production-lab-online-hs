@@ -67,6 +67,7 @@ Alkohol  1.000  -         1.000  950       20    30       0        Tumpah  Botol
 
 - Baris = bahan resep ditambah bahan tambahan diterima yang tidak ada di resep (Total = tambahan saja).
 - Isian awal: Terpakai = Total, Loss = 0, Kembali = 0. Selisih dihitung langsung di layar.
+- Bila batch sudah punya loss yang tampil di Barang Rusak (Penyesuaian Bahan atau opname lama), Loss, alasan, dan keterangan terisi dari situ dan Terpakai dikurangi sebesar itu, supaya menyimpan tidak menghapusnya.
 - Alasan dipilih **per baris** (daftar `BahanTambahanService::ALASAN`), menggantikan satu dropdown untuk semua.
 - Alasan dan keterangan wajib bila Loss > 0, atau bila Terpakai + Loss melebihi Total.
 - Qty bilangan bulat (`QtyBulat`). Bila Total pecahan (data lama), selisih di bawah 1 dianggap 0.

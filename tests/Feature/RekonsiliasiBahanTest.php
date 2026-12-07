@@ -66,10 +66,10 @@ class RekonsiliasiBahanTest extends TestCase
         ));
     }
 
-    private function terimaTambahan(Produk $bahan, float $qty): void
+    private function terimaTambahan(Produk $bahan, float $qty, ?StockRequest $req = null): void
     {
         $pusat = Gudang::where('kode', 'GD-PUSAT')->firstOrFail();
-        $req = StockRequest::create([
+        $req ??= StockRequest::create([
             'no_request' => 'REQ-REK-'.random_int(10000, 99999), 'jenis' => 'request_bahan',
             'referensi_batch_id' => $this->batch->id, 'gudang_asal_id' => $this->gudangOp->id,
             'gudang_tujuan_id' => $pusat->id, 'status' => 'selesai', 'is_bahan_tambahan' => true,
@@ -306,5 +306,42 @@ class RekonsiliasiBahanTest extends TestCase
         $manager = User::where('email', 'manager@heavenscent.id')->firstOrFail();
         $this->actingAs($manager)->get(route('reports.low-stock'))->assertOk()
             ->assertSeeTextInOrder(['Loss', 'Kembali', 'Alkohol Rek', '950', '20', '30']);
+    }
+
+    private function penyesuaianDiterima(): StockRequest
+    {
+        $this->actingAs($this->operasional)->post(route('batches.adjust-bahan', $this->batch), [
+            'alasan' => 'penguapan', 'catatan' => 'Suhu panas', 'items' => [['bahan_id' => $this->alkohol->id, 'qty' => 20]],
+        ])->assertSessionHasNoErrors();
+        $req = StockRequest::firstOrFail();
+        StockRequest::whereKey($req->id)->update(['status' => 'selesai']);
+        $this->terimaTambahan($this->alkohol, 20, $req);
+
+        return $req;
+    }
+
+    private function assertIsianAwalMemuatLoss(): void
+    {
+        $this->actingAs($this->operasional)->get(route('batches.show', $this->batch))->assertOk()
+            ->assertSee('name="items[0][pemakaian_aktual]" value="1000"', false)
+            ->assertSee('name="items[0][qty_loss]" value="20"', false)
+            ->assertSee('value="penguapan" selected', false)
+            ->assertSee('value="Suhu panas', false);
+    }
+
+    public function test_isian_awal_membawa_loss_dari_penyesuaian_bahan(): void
+    {
+        $this->penyesuaianDiterima();
+
+        $this->assertIsianAwalMemuatLoss();
+    }
+
+    public function test_isian_awal_batch_berjalan_dengan_opname_lama_tidak_menghapus_loss(): void
+    {
+        $this->penyesuaianDiterima();
+        $this->catat(['pemakaian_aktual' => 1020, 'alasan' => 'penguapan']);
+        $this->assertEqualsWithDelta(20, $this->barisRusak()->total_rusak, 0.001);
+
+        $this->assertIsianAwalMemuatLoss();
     }
 }

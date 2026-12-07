@@ -340,6 +340,9 @@ class BatchController extends Controller
         $tambahanDiterima = $sudahDiissue ? $this->bahanTambahan->diterima($batch) : [];
         $tambahanMenunggu = $batch->status === 'release' ? $this->bahanTambahan->menunggu($batch) : [];
         $barisRekonsiliasi = $sudahDiissue ? $this->rekonsiliasi->baris($batch) : collect();
+        $lossTercatat = $batch->status === 'release' && ! $barisRekonsiliasi->contains(fn ($r) => $r->opname?->formatBaru())
+            ? app(TransferService::class)->lossTercatatBatch($batch)
+            : [];
 
         $readinessSummary = $this->buildReadinessSummary($batch, $hasDeficitFisik, $hasDeficitRencana);
         $selesaiAudits = $batch->status === 'selesai'
@@ -395,6 +398,7 @@ class BatchController extends Controller
             'tambahanDiterima',
             'tambahanMenunggu',
             'barisRekonsiliasi',
+            'lossTercatat',
             'earlyWarnings',
             'hasDeficitFisik',
             'hasDeficitRencana',
