@@ -218,6 +218,10 @@ class BatchBahanTambahanTest extends TestCase
             ['bahan_id' => $this->alkohol->id, 'pemakaian_aktual' => '410', 'alasan' => 'penguapan', 'keterangan' => 'Panas'],
         ]])->assertSessionHas('success');
         $this->assertSame(1, $this->batch->opname()->count());
+
+        $this->actingAs($staf)->get(route('batches.show', $this->batch))->assertOk()
+            ->assertSee('minta rekan yang berizin')
+            ->assertDontSee('batch-adjust-form', false);
     }
 
     public function test_permintaan_berlebih_harus_dikembalikan_sebelum_selesai(): void
@@ -252,6 +256,7 @@ class BatchBahanTambahanTest extends TestCase
         ])->assertSessionHas('success');
         $this->penuhi(StockRequest::firstOrFail());
 
+        $this->halamanBatch()->assertSee('aria-label="Tambahan Fiksatif"', false);
         $this->minta($fiksatif->id, '3')->assertSessionHasNoErrors();
         $this->assertSame(2, StockRequest::count());
     }
@@ -368,7 +373,7 @@ class BatchBahanTambahanTest extends TestCase
         $this->assertSame($this->alkohol->id, $items[0]['produk_id']);
         $this->assertEqualsWithDelta(10, $items[0]['qty_diminta'], 0.0001);
         $this->assertTrue($this->halamanBatch()->viewData('showProgresPemenuhan'));
-        $this->halamanBatch()->assertSee('Buat Request Bahan (Kekurangan Stok)');
+        $this->halamanBatch()->assertDontSee('Buat Request Bahan (Kekurangan Stok)');
     }
 
     public function test_request_dari_form_untuk_batch_release_dihitung_tambahan_dan_diaudit(): void
@@ -430,6 +435,29 @@ class BatchBahanTambahanTest extends TestCase
         $this->opname('405', null, null);
         $this->halamanBatch()
             ->assertSee('name="items[0][pemakaian_aktual]" value="405"', false);
+    }
+
+    public function test_form_penyesuaian_menunjukkan_sisa_kekurangan(): void
+    {
+        $this->release();
+        $this->opname('410');
+        $this->halamanBatch()
+            ->assertSee('data-kurang="'.$this->alkohol->id.'"', false)
+            ->assertDontSee('data-kurang="'.$this->oil->id.'"', false)
+            ->assertSee('Kurang 10 ml')
+            ->assertSee('Buat Request Bahan lewat tombol Penyesuaian Bahan.')
+            ->assertDontSee('Buat Request Bahan (Kekurangan Stok)');
+
+        $this->minta($this->alkohol->id, '4');
+        $this->halamanBatch()->assertSee('Kurang 6 ml');
+
+        $this->minta($this->alkohol->id, '6');
+        $this->halamanBatch()
+            ->assertDontSee('data-kurang="', false)
+            ->assertDontSee('Buat Request Bahan lewat tombol Penyesuaian Bahan.');
+
+        $this->sebagai('manager')->post(route('requests.reject', StockRequest::latest('no_request')->firstOrFail()), ['alasan' => 'Cek']);
+        $this->halamanBatch()->assertSee('Kurang 6 ml');
     }
 
     public function test_penyesuaian_bahan_juga_mengunci_dan_terbuka_bila_request_ditolak(): void

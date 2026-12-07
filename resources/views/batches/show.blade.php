@@ -595,7 +595,7 @@
                         <p class="font-semibold text-text-active">Yang terjadi bila angka tidak pas</p>
                         <ul class="mt-1 list-disc pl-4 space-y-0.5">
                             <li><span class="font-medium text-text-active">Selisih lebih dari 0:</span> boleh disimpan, tetapi batch belum bisa diselesaikan.</li>
-                            <li><span class="font-medium text-text-active">Terpakai + Loss melebihi Total:</span> saat disimpan, Request Bahan otomatis dibuat sebesar kekurangannya dan diajukan ke Manajer. Batch terkunci sampai bahan diterima.</li>
+                            <li><span class="font-medium text-text-active">Terpakai + Loss melebihi Total:</span> boleh disimpan, tetapi batch terkunci sampai Anda membuat Request Bahan lewat Penyesuaian Bahan dan bahannya diterima.</li>
                             <li><span class="font-medium text-text-active">Loss:</span> wajib alasan dan keterangan, tercatat di Barang Rusak saat disimpan, dan tidak masuk HPP.</li>
                             <li><span class="font-medium text-text-active">Kembali:</span> stok Gudang Operasional baru bertambah saat batch diselesaikan. Tidak boleh membuat jumlahnya melebihi Total.</li>
                         </ul>
@@ -701,13 +701,13 @@
                                         </p>
                                         <p class="pb-2 text-amber-600 dark:text-amber-400" x-show="selisih < 0 && ! Number(kembali) && -selisih > menunggu" data-info="request"{!! $sembunyi($kurang > $menunggu) !!}>
                                             @can('request.bahan.create')
-                                            Saat disimpan, Request Bahan <span x-text="angka(-selisih - menunggu)">{{ $qty(max(0, $kurang - $menunggu)) }}</span> {{ $satuanBahan }} dibuat otomatis dan diajukan ke Manajer. Isi alasan dan keterangan.
+                                            Kurang <span x-text="angka(-selisih - menunggu)">{{ $qty(max(0, $kurang - $menunggu)) }}</span> {{ $satuanBahan }}. Simpan dulu, lalu buat Request Bahan lewat tombol Penyesuaian Bahan. Isi alasan dan keterangan.
                                             @else
-                                            Kurang <span x-text="angka(-selisih - menunggu)">{{ $qty(max(0, $kurang - $menunggu)) }}</span> {{ $satuanBahan }} perlu Request Bahan, tetapi akun Anda tidak berizin membuatnya sehingga penyimpanan akan ditolak.
+                                            Kurang <span x-text="angka(-selisih - menunggu)">{{ $qty(max(0, $kurang - $menunggu)) }}</span> {{ $satuanBahan }}. Simpan dulu, lalu minta rekan yang berizin membuat Request lewat Penyesuaian Bahan.
                                             @endcan
                                         </p>
                                         <p class="pb-2 text-amber-600 dark:text-amber-400" x-show="selisih < 0 && ! Number(kembali) && -selisih <= menunggu" data-info="menunggu"{!! $sembunyi($kurang > 0 && $kurang <= $menunggu) !!}>
-                                            Kekurangan sudah diminta ({{ $qty($menunggu) }} {{ $satuanBahan }} menunggu diterima). Tidak ada Request baru; batch terkunci sampai bahan diterima.
+                                            Kekurangan sudah diminta ({{ $qty($menunggu) }} {{ $satuanBahan }} menunggu diterima). Batch terkunci sampai bahan diterima.
                                         </p>
                                         <p class="pb-2 text-text-muted" x-show="Number(loss) > 0" data-info="loss"{!! $sembunyi((float) $loss > 0) !!}>
                                             Loss <span x-text="angka(loss)">{{ $qty($loss) }}</span> {{ $satuanBahan }} tercatat di Barang Rusak setelah disimpan.
@@ -751,6 +751,9 @@
                             <li>{{ $baris }}</li>
                             @endforeach
                         </ul>
+                        @if($perluDiminta)
+                        <p class="mt-1 font-medium">Buat Request Bahan lewat tombol Penyesuaian Bahan.</p>
+                        @endif
                     </div>
                     @endif
                     @if($rekonsiliasiBelum)
@@ -1084,24 +1087,6 @@
                 @endif
 
                 @if($batch->status === 'release')
-                    @php
-                        // Hanya bila ada tambahan yang belum diminta, supaya tidak dobel request.
-                        $hasKekuranganRelease = $hasDeficitFisik || collect($rekapBahan)->contains(fn ($rb) => ($rb['kebutuhan'] - $rb['diminta']) > 0.0001);
-                    @endphp
-                    @if($hasKekuranganRelease)
-                    @can('request.bahan.create')
-                    <div class="mt-2.5 mb-2.5">
-                        <x-button href="{{ route('requests.create', ['batch_id' => $batch->id]) }}" variant="warning" size="sm" class="w-full">
-                            <x-slot:icon>
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-                            </x-slot:icon>
-                            Buat Request Bahan (Kekurangan Stok)
-                        </x-button>
-                        <p class="text-[10px] text-foreground text-center mt-1 font-medium">Bahan belum lengkap saat produksi berlangsung.</p>
-                    </div>
-                    @endcan
-                    @endif
-
                     @can('request.bahan.create')
                     @php
                         $adjustOldQty = collect(old('items', []))->mapWithKeys(fn ($row) => [(int) ($row['bahan_id'] ?? 0) => $row['qty'] ?? ''])->all();
@@ -1110,7 +1095,7 @@
                     <div x-data="{
                             adjustOpen: {{ $adjustHasErrors ? 'true' : 'false' }},
                             submitting: false,
-                            qty: @js((object) collect($batch->alokasi)->mapWithKeys(fn ($a) => [$a->bahan_id => $adjustOldQty[$a->bahan_id] ?? ''])->all()),
+                            qty: @js((object) $barisRekonsiliasi->mapWithKeys(fn ($r) => [$r->bahan_id => $adjustOldQty[$r->bahan_id] ?? ''])->all()),
                             get filled() { return Object.values(this.qty).filter(v => parseFloat(v) > 0).length; }
                          }"
                          @keydown.escape.window="adjustOpen = false"
@@ -1121,7 +1106,7 @@
                             </x-slot:icon>
                             Penyesuaian Bahan
                         </x-button>
-                        <p class="text-[10px] text-text-muted text-center mt-1">Bahan terpakai lebih dari resep? Catat di sini, Request Bahan dibuat otomatis.</p>
+                        <p class="text-[10px] text-text-muted text-center mt-1">Bahan kurang atau terpakai lebih? Simpan rekonsiliasi dulu, lalu buat Request Bahan di sini.</p>
 
                         <template x-teleport="body">
                             <div x-effect="if (adjustOpen) $nextTick(() => document.getElementById('adjust-alasan')?.focus())">
@@ -1157,31 +1142,34 @@
                                                 <thead class="bg-[#f8fafb] dark:bg-gray-800/95 border-b border-[#e8e8e8] dark:border-border text-text-muted">
                                                     <tr>
                                                         <th scope="col" class="py-2 px-3 font-normal">Bahan Baku</th>
-                                                        <th scope="col" class="py-2 px-3 text-right font-normal whitespace-nowrap">Di-Issue</th>
+                                                        <th scope="col" class="py-2 px-3 text-right font-normal whitespace-nowrap">Total Bahan</th>
                                                         <th scope="col" class="py-2 px-3 text-right font-normal w-40">Tambahan Dibutuhkan</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody class="divide-y divide-[#e8e8e8] dark:divide-gray-800/60">
-                                                    @foreach($batch->alokasi as $i => $a)
+                                                    @foreach($barisRekonsiliasi->values() as $i => $r)
                                                     <tr>
                                                         <td class="py-2 px-3">
-                                                            <input type="hidden" name="items[{{ $i }}][bahan_id]" value="{{ $a->bahan_id }}">
-                                                            <div class="font-medium text-text-active">{{ $a->bahan->nama }}</div>
-                                                            <div class="tabular-nums text-[11px] text-text-muted">{{ $a->bahan->sku }}</div>
+                                                            <input type="hidden" name="items[{{ $i }}][bahan_id]" value="{{ $r->bahan_id }}">
+                                                            <div class="font-medium text-text-active">{{ $r->bahan?->nama }}</div>
+                                                            <div class="tabular-nums text-[11px] text-text-muted">{{ $r->bahan?->sku }}</div>
                                                         </td>
                                                         <td class="py-2 px-3 text-right tabular-nums text-text-muted whitespace-nowrap">
-                                                            {{ \App\Helpers\NumberHelper::formatQty($a->qty_dialokasikan) }} {{ $a->bahan->satuan }}
+                                                            {{ \App\Helpers\NumberHelper::formatQty($r->total) }} {{ $r->bahan?->satuan }}
                                                         </td>
                                                         <td class="py-2 px-3">
                                                             <div class="flex items-center gap-1.5">
                                                                 <input type="number" step="1" min="0" inputmode="decimal"
                                                                        name="items[{{ $i }}][qty]"
-                                                                       x-model="qty[{{ $a->bahan_id }}]"
+                                                                       x-model="qty[{{ $r->bahan_id }}]"
                                                                        placeholder="0"
-                                                                       aria-label="Tambahan {{ $a->bahan->nama }}"
+                                                                       aria-label="Tambahan {{ $r->bahan?->nama }}"
                                                                        class="w-full h-8 text-right border border-[#E8E8E8] dark:border-border bg-white dark:bg-gray-900 text-text-active text-xs px-2 focus:outline-none focus:border-[#111111] dark:focus:border-white tabular-nums rounded-[6px]">
-                                                                <span class="text-text-muted w-8 shrink-0">{{ $a->bahan->satuan }}</span>
+                                                                <span class="text-text-muted w-8 shrink-0">{{ $r->bahan?->satuan }}</span>
                                                             </div>
+                                                            @isset($perluDiminta[$r->bahan_id])
+                                                            <p data-kurang="{{ $r->bahan_id }}" class="mt-1 text-right text-[11px] font-medium text-amber-600 dark:text-amber-400">Kurang {{ \App\Helpers\NumberHelper::formatQty($perluDiminta[$r->bahan_id]) }} {{ $r->bahan?->satuan }}</p>
+                                                            @endisset
                                                         </td>
                                                     </tr>
                                                     @endforeach
