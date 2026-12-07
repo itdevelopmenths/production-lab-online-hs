@@ -18,7 +18,7 @@ class PurchasingInvoiceEtaEditTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const PERMISSION = 'purchasing.edit_invoice_eta';
+    private const PERMISSION = 'purchasing.edit';
 
     protected User $purchasing;
 
@@ -107,6 +107,9 @@ class PurchasingInvoiceEtaEditTest extends TestCase
 
     public function test_permission_is_in_catalog_and_defaults_to_purchasing_role(): void
     {
+        $this->assertNotContains('purchasing.edit_invoice_eta', app(PermissionCatalogService::class)->getAllPermissionKeys());
+        $this->assertDatabaseMissing('permissions', ['name' => 'purchasing.edit_invoice_eta']);
+
         $this->assertContains(self::PERMISSION, app(PermissionCatalogService::class)->getAllPermissionKeys());
 
         $this->assertTrue($this->purchasing->can(self::PERMISSION));
@@ -208,7 +211,7 @@ class PurchasingInvoiceEtaEditTest extends TestCase
 
     public function test_custom_role_granted_the_permission_can_update(): void
     {
-        // Route group purchasing mensyaratkan purchasing.view; permission baru hanya menambah hak ubah.
+        // Route group purchasing mensyaratkan purchasing.view; purchasing.edit menambah hak ubah.
         $user = $this->userWithPermissions('admin_pembelian', ['purchasing.view', self::PERMISSION]);
 
         $po = $this->createPo();

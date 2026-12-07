@@ -735,7 +735,7 @@ class PurchasingController extends Controller
      */
     public function updateInvoiceEta(Request $request, PurchaseOrder $purchaseOrder): RedirectResponse
     {
-        $this->authorize('purchasing.edit_invoice_eta');
+        $this->authorize('purchasing.edit');
 
         if (! $purchaseOrder->canEditInvoiceEta()) {
             throw ValidationException::withMessages([

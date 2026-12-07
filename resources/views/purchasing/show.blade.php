@@ -89,7 +89,7 @@
 
                 @endcan
 
-                @can('purchasing.edit_invoice_eta')
+                @can('purchasing.edit')
                     @if($po->canEditInvoiceEta())
                         <x-button type="button" variant="outline" size="xs" @click="openInvoiceEtaModal = true">
                             <x-slot:icon>
@@ -2272,7 +2272,7 @@
         @endif
 
         {{-- MODAL UBAH NO. INVOICE & ETA (sejak keluar dari draft sampai PO final) --}}
-        @can('purchasing.edit_invoice_eta')
+        @can('purchasing.edit')
         @if($po->canEditInvoiceEta())
         <x-modal name="openInvoiceEtaModal" title="Ubah No. Invoice &amp; ETA" :subtitle="e($po->no_po) . ' · Perubahan tercatat di riwayat audit PO.'" maxWidth="md">
             <form id="form-invoice-eta" method="POST" action="{{ route('purchasing.invoice-eta', $po) }}" class="flex flex-col gap-3.5">

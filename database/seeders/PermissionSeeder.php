@@ -26,7 +26,7 @@ class PermissionSeeder extends Seeder
 
             // Purchasing
             'purchasing.view', 'purchasing.price.view', 'purchasing.create', 'purchasing.edit',
-            'purchasing.edit_invoice_eta', 'purchasing.adjustment_negatif',
+            'purchasing.adjustment_negatif',
             'purchasing.submit', 'purchasing.approve', 'purchasing.receive',
             'purchasing.pay', 'purchasing.cancel', 'purchasing.audit',
 
@@ -87,7 +87,6 @@ class PermissionSeeder extends Seeder
             'bom.view',
             'stok.view', 'stok.mutasi', 'stok.ledger.view',
             'purchasing.view', 'purchasing.price.view', 'purchasing.create', 'purchasing.edit',
-            'purchasing.edit_invoice_eta',
             'purchasing.submit', 'purchasing.pay', 'purchasing.cancel', 'purchasing.audit',
             'analisa.view', 'analisa.manage', 'analisa.snapshot', 'analisa.create_po',
             'report.view', 'report.otif',
