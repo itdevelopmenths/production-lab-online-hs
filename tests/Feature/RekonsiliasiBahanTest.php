@@ -1,0 +1,108 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\BatchProduksi;
+use App\Models\Bom;
+use App\Models\Gudang;
+use App\Models\Produk;
+use App\Models\StockRequest;
+use App\Models\Transfer;
+use App\Models\TransferItem;
+use App\Models\User;
+use App\Services\RekonsiliasiBahanService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/** Total bahan batch = Terpakai + Loss + Kembali. */
+class RekonsiliasiBahanTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const CONTOH = ['pemakaian_aktual' => 950, 'qty_loss' => 20, 'qty_kembali' => 30, 'alasan' => 'tumpah', 'keterangan' => 'Botol jatuh'];
+
+    private User $operasional;
+    private Gudang $gudangOp;
+    private Produk $alkohol;
+    private BatchProduksi $batch;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed();
+
+        $this->operasional = User::where('email', 'operasional@heavenscent.id')->firstOrFail();
+        $this->gudangOp = Gudang::where('kode', 'GD-OPS')->firstOrFail();
+        $this->alkohol = Produk::create(['sku' => 'RAW-REK', 'nama' => 'Alkohol Rek', 'tipe' => 'bahan', 'satuan' => 'ml', 'is_active' => true]);
+        $pj = Produk::create(['sku' => 'PJ-REK', 'nama' => 'Parfum Rek', 'tipe' => 'produk_jadi', 'satuan' => 'pcs', 'is_active' => true]);
+        Bom::create(['produk_jadi_id' => $pj->id, 'bahan_id' => $this->alkohol->id, 'qty_per_unit' => 100]);
+
+        // Batch sudah Release: stok resep sudah keluar dari GD-OPS.
+        $this->batch = BatchProduksi::create([
+            'no_batch' => 'B-REK-0001', 'produk_id' => $pj->id, 'qty_rencana' => 10,
+            'gudang_operasional_id' => $this->gudangOp->id, 'status' => 'release',
+            'tanggal' => now()->toDateString(), 'created_by' => $this->operasional->id,
+        ]);
+        $this->batch->alokasi()->create(['bahan_id' => $this->alkohol->id, 'qty_dialokasikan' => 1000, 'status' => 'dilepas', 'hpp_satuan' => 10]);
+    }
+
+    private function rek(): RekonsiliasiBahanService
+    {
+        return app(RekonsiliasiBahanService::class);
+    }
+
+    private function catat(array $nilai, ?Produk $bahan = null, float $teoritis = 1000): void
+    {
+        $this->batch->opname()->create(array_merge(
+            ['bahan_id' => ($bahan ?? $this->alkohol)->id, 'pemakaian_teoritis' => $teoritis],
+            $nilai,
+        ));
+    }
+
+    private function terimaTambahan(Produk $bahan, float $qty): void
+    {
+        $pusat = Gudang::where('kode', 'GD-PUSAT')->firstOrFail();
+        $req = StockRequest::create([
+            'no_request' => 'REQ-REK-'.random_int(10000, 99999), 'jenis' => 'request_bahan',
+            'referensi_batch_id' => $this->batch->id, 'gudang_asal_id' => $this->gudangOp->id,
+            'gudang_tujuan_id' => $pusat->id, 'status' => 'selesai', 'is_bahan_tambahan' => true,
+            'created_by' => $this->operasional->id,
+        ]);
+        $trf = Transfer::create([
+            'no_transaksi' => 'TRF-REK-'.random_int(10000, 99999), 'jenis' => 'pemenuhan_request_bahan',
+            'gudang_asal_id' => $pusat->id, 'gudang_tujuan_id' => $this->gudangOp->id,
+            'request_id' => $req->id, 'referensi_batch_id' => $this->batch->id, 'status' => 'selesai',
+            'created_by' => $this->operasional->id,
+        ]);
+        TransferItem::create(['transfer_id' => $trf->id, 'produk_id' => $bahan->id, 'qty_dikirim' => $qty, 'qty_diterima' => $qty, 'qty_baik' => $qty, 'qty_rusak' => 0]);
+    }
+
+    public function test_baris_dan_selisih_mengikuti_rumus(): void
+    {
+        $this->terimaTambahan($this->alkohol, 10);
+        $baris = $this->rek()->baris($this->batch)->get($this->alkohol->id);
+        $this->assertSame([1000.0, 10.0, 1010.0], [$baris->resep, $baris->tambahan, $baris->total]);
+        $this->assertNull($baris->selisih);
+        $this->assertSame([$this->alkohol->id => 'Alkohol Rek: belum direkonsiliasi'], $this->rek()->belumSeimbang($this->batch));
+
+        $this->catat(['pemakaian_aktual' => 950, 'qty_loss' => 20, 'qty_kembali' => 30]);
+        $this->assertSame([$this->alkohol->id => 'Alkohol Rek: selisih 10 ml'], $this->rek()->belumSeimbang($this->batch));
+        $this->assertSame([$this->alkohol->id => 30.0], $this->rek()->kembali($this->batch));
+        $this->assertSame([$this->alkohol->id => 50.0], $this->rek()->tidakTerpakai($this->batch));
+        $this->assertEqualsWithDelta(-30, $this->batch->opname()->first()->variance(), 0.001);
+    }
+
+    public function test_baris_format_lama_dianggap_belum_direkonsiliasi(): void
+    {
+        $this->catat(['pemakaian_aktual' => 1000]);
+
+        $this->assertFalse($this->batch->opname()->first()->formatBaru());
+        $this->assertSame('Alkohol Rek: belum direkonsiliasi', $this->rek()->belumSeimbang($this->batch)[$this->alkohol->id]);
+    }
+
+    public function test_total_pecahan_data_lama_menoleransi_selisih_di_bawah_satu(): void
+    {
+        $this->assertSame(0.0, $this->rek()->selisih(100.5, 100, 0, 0));
+        $this->assertSame(1.0, $this->rek()->selisih(101, 100, 0, 0));
+    }
+}

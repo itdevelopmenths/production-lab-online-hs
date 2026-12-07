@@ -17,6 +17,8 @@ class StockOpname extends Model
         'bahan_id',
         'pemakaian_teoritis',
         'pemakaian_aktual',
+        'qty_loss',
+        'qty_kembali',
         'keterangan',
         'alasan',
         'ditemukan_pada',
@@ -25,6 +27,8 @@ class StockOpname extends Model
     protected $casts = [
         'pemakaian_teoritis' => 'decimal:2',
         'pemakaian_aktual' => 'decimal:2',
+        'qty_loss' => 'decimal:2',
+        'qty_kembali' => 'decimal:2',
         'ditemukan_pada' => 'datetime',
     ];
 
@@ -38,9 +42,15 @@ class StockOpname extends Model
         return $this->belongsTo(Produk::class, 'bahan_id');
     }
 
-    /** Variance = aktual - teoritis (positif = boros). */
+    /** Baris rekonsiliasi: pemakaian_aktual = Terpakai, loss dicatat terpisah. */
+    public function formatBaru(): bool
+    {
+        return $this->qty_loss !== null;
+    }
+
+    /** Variance = (terpakai + loss) - teoritis (positif = boros). Baris lama: loss sudah di dalam aktual. */
     public function variance(): float
     {
-        return (float) $this->pemakaian_aktual - (float) $this->pemakaian_teoritis;
+        return (float) $this->pemakaian_aktual + (float) $this->qty_loss - (float) $this->pemakaian_teoritis;
     }
 }
