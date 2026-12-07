@@ -1190,6 +1190,8 @@ class BatchController extends Controller
                 'released_at' => $kartu?->created_at ?? ($a->status === 'dilepas' ? $a->updated_at : null),
                 'opname_aktual' => $op ? (float) $op->pemakaian_aktual : null,
                 'opname_variance' => $op ? $op->variance() : null,
+                'qty_loss' => $op?->formatBaru() ? (float) $op->qty_loss : null,
+                'qty_kembali' => $op?->formatBaru() ? (float) $op->qty_kembali : null,
                 'has_opname' => $op !== null,
             ];
         }

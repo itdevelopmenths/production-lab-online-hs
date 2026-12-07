@@ -32,6 +32,8 @@
                         <th class="px-4 py-3">Nama Bahan / Material</th>
                         <th class="px-4 py-3 text-right">Teoritis (BOM)</th>
                         <th class="px-4 py-3 text-right">Realisasi Aktual</th>
+                        <th class="px-4 py-3 text-right">Loss</th>
+                        <th class="px-4 py-3 text-right">Kembali</th>
                         <th class="px-4 py-3 text-right">Deviasi Variance</th>
                         <th class="px-4 py-3">Keterangan</th>
                     </tr>
@@ -54,6 +56,12 @@
                         <td class="px-4 py-3 text-right tabular-nums text-[#101828] dark:text-white font-medium">
                             {{ \App\Helpers\NumberHelper::formatQty($o->pemakaian_aktual) }}
                         </td>
+                        <td class="px-4 py-3 text-right tabular-nums text-[#667085] dark:text-gray-400">
+                            {{ $o->formatBaru() ? \App\Helpers\NumberHelper::formatQty($o->qty_loss) : '-' }}
+                        </td>
+                        <td class="px-4 py-3 text-right tabular-nums text-[#667085] dark:text-gray-400">
+                            {{ $o->formatBaru() ? \App\Helpers\NumberHelper::formatQty($o->qty_kembali) : '-' }}
+                        </td>
                         <td class="px-4 py-3 text-right tabular-nums font-medium">
                             @if($var > 0)
                                 <span class="text-rose-600 dark:text-rose-400 font-medium">+{{ \App\Helpers\NumberHelper::formatQty($var) }}</span>
@@ -69,7 +77,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="6" class="px-4 py-12 text-center text-xs text-[#667085] dark:text-gray-400">
+                        <td colspan="8" class="px-4 py-12 text-center text-xs text-[#667085] dark:text-gray-400">
                             <svg class="mx-auto h-8 w-8 text-gray-400 dark:text-gray-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
                             Belum ada catatan audit variance opname.
                         </td>

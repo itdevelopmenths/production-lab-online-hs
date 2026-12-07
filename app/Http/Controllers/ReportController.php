@@ -55,11 +55,14 @@ class ReportController extends Controller
     public function material()
     {
         $this->authorize('report.view');
-        // Pemakaian bahan = mutasi keluar bereferensi batch_produksi.
+        // Pemakaian bahan = mutasi keluar bereferensi batch_produksi dikurangi sisa yang dikembalikan.
+        // Produk jadi dikecualikan: mutasi masuknya adalah hasil produksi, bukan pengembalian.
         $rows = KartuStok::with(['produk:id,sku,nama,satuan'])
-            ->where('referensi_tipe', 'batch_produksi')->where('tipe', 'out')
-            ->select('produk_id', DB::raw('SUM(qty) as total_keluar'))
-            ->groupBy('produk_id')->get();
+            ->where('referensi_tipe', 'batch_produksi')
+            ->whereHas('produk', fn ($q) => $q->where('tipe', '!=', 'produk_jadi'))
+            ->select('produk_id', DB::raw("SUM(CASE WHEN tipe = 'out' THEN qty ELSE -qty END) as total_keluar"))
+            ->groupBy('produk_id')->get()
+            ->each(fn ($row) => $row->total_keluar = max(0.0, (float) $row->total_keluar));
 
         return view('reports.material', compact('rows'));
     }

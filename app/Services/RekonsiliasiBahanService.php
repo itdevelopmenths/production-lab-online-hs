@@ -13,9 +13,7 @@ class RekonsiliasiBahanService
 {
     private const EPS = 0.0001;
 
-    public function __construct(private readonly BahanTambahanService $bahanTambahan)
-    {
-    }
+    public function __construct(private readonly BahanTambahanService $bahanTambahan) {}
 
     /**
      * Satu baris per bahan resep, lalu bahan tambahan diterima yang tidak ada di resep.

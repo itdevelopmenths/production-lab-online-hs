@@ -185,7 +185,7 @@
                     $isBatchRelease => 'Di-Issue = resep yang dipotong saat Release. Tambahan = bahan susulan yang sudah diterima. Stok Fisik Ops = saldo gudang saat ini.',
                     default => 'Formula resep × target kuantitas. Stok fisik dipotong saat Release & Issue.',
                 };
-                $jumlahKolom = $isBatchSelesai ? 9 : ($isBatchRelease ? 8 : 6);
+                $jumlahKolom = $isBatchSelesai ? 11 : ($isBatchRelease ? 8 : 6);
             @endphp
             <x-card class="tbl-modern" variant="elevated" title="Alokasi Bahan Baku (BOM Explode)" :subtitle="$alokasiSubtitle" :noPadding="true">
                 <x-slot:tools>
@@ -204,7 +204,9 @@
                                 @if($isBatchSelesai)
                                 <th scope="col" class="py-2.5 px-3 text-right whitespace-nowrap font-normal">Saldo Pasca-Issue</th>
                                 <th scope="col" class="py-2.5 px-3 whitespace-nowrap font-normal">Waktu Dilepas</th>
-                                <th scope="col" class="py-2.5 px-3 text-right whitespace-nowrap font-normal">Aktual Opname</th>
+                                <th scope="col" class="py-2.5 px-3 text-right whitespace-nowrap font-normal">Terpakai</th>
+                                <th scope="col" class="py-2.5 px-3 text-right whitespace-nowrap font-normal">Loss</th>
+                                <th scope="col" class="py-2.5 px-3 text-right whitespace-nowrap font-normal">Kembali</th>
                                 @else
                                 <th scope="col" class="py-2.5 px-3 text-right whitespace-nowrap font-normal">Stok Fisik Ops</th>
                                 <th scope="col" class="py-2.5 px-3 text-right whitespace-nowrap font-normal" title="Stok fisik di {{ $gudangPusat?->nama ?? 'Gudang Bahan Baku Pusat' }}">Stok GD BB Pusat</th>
@@ -292,6 +294,16 @@
                                         <span class="text-text-muted">Belum opname</span>
                                     @endif
                                 </td>
+                                @foreach(['qty_loss', 'qty_kembali'] as $kolom)
+                                <td class="py-2.5 px-3 text-right font-medium text-text-active whitespace-nowrap tabular-nums">
+                                    @if(($audit[$kolom] ?? null) !== null)
+                                        {{ \App\Helpers\NumberHelper::formatQty($audit[$kolom]) }}
+                                        <span class="text-text-muted font-sans font-normal">{{ $satuan }}</span>
+                                    @else
+                                        <span class="text-text-muted">-</span>
+                                    @endif
+                                </td>
+                                @endforeach
                                 @else
                                 <td class="py-2.5 px-3 text-right font-medium text-text-active whitespace-nowrap tabular-nums">
                                     {{ \App\Helpers\NumberHelper::formatQty($w['stok_fisik_op'] ?? 0) }}

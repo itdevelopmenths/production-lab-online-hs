@@ -113,7 +113,7 @@ class DemandAduService
     }
 
     /**
-     * Total qty bahan keluar untuk batch produksi dalam jendela.
+     * Total qty bahan terpakai batch produksi dalam jendela: keluar dikurangi sisa yang dikembalikan.
      *
      * @param  array<int, int>|null  $produkIds
      * @param  array{start: Carbon, end: Carbon, days: int}  $w
@@ -124,14 +124,14 @@ class DemandAduService
         return DB::table('kartu_stok as ks')
             ->join('produk as p', 'p.id', '=', 'ks.produk_id')
             ->where('ks.referensi_tipe', 'batch_produksi')
-            ->where('ks.tipe', 'out')
+            ->whereIn('ks.tipe', ['out', 'in'])
             ->where('p.tipe', '!=', 'produk_jadi')
             // Batas pakai datetime: kolom date bisa tersimpan sebagai 'Y-m-d H:i:s' (cast Eloquent / SQLite).
             ->whereBetween('ks.tanggal', [$w['start']->toDateTimeString(), $w['end']->toDateTimeString()])
             ->when($produkIds !== null, fn ($q) => $q->whereIn('ks.produk_id', $produkIds))
             ->groupBy('ks.produk_id')
-            ->get(['ks.produk_id', DB::raw('SUM(ks.qty) as total')])
-            ->mapWithKeys(fn ($r) => [(int) $r->produk_id => (float) $r->total])
+            ->get(['ks.produk_id', DB::raw("SUM(CASE WHEN ks.tipe = 'out' THEN ks.qty ELSE -ks.qty END) as total")])
+            ->mapWithKeys(fn ($r) => [(int) $r->produk_id => max(0.0, (float) $r->total)])
             ->all();
     }
 

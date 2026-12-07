@@ -806,7 +806,7 @@ class ProductionFlowTest extends TestCase
         $doneRes->assertSee('Di-Issue (BOM)');
         $doneRes->assertSee('Saldo Pasca-Issue');
         $doneRes->assertSee('Waktu Dilepas');
-        $doneRes->assertSee('Aktual Opname');
+        $doneRes->assertSee('Terpakai');
         $doneRes->assertSee('Dilepas · Selesai');
         $doneRes->assertSee('Sesuai BOM');
     }

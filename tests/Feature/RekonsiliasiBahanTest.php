@@ -5,13 +5,17 @@ namespace Tests\Feature;
 use App\Models\BatchProduksi;
 use App\Models\Bom;
 use App\Models\Gudang;
+use App\Models\KartuStok;
 use App\Models\Produk;
 use App\Models\StockRequest;
 use App\Models\Transfer;
 use App\Models\TransferItem;
 use App\Models\User;
+use App\Services\DemandAduService;
 use App\Services\RekonsiliasiBahanService;
+use App\Services\StokService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /** Total bahan batch = Terpakai + Loss + Kembali. */
@@ -22,8 +26,11 @@ class RekonsiliasiBahanTest extends TestCase
     private const CONTOH = ['pemakaian_aktual' => 950, 'qty_loss' => 20, 'qty_kembali' => 30, 'alasan' => 'tumpah', 'keterangan' => 'Botol jatuh'];
 
     private User $operasional;
+
     private Gudang $gudangOp;
+
     private Produk $alkohol;
+
     private BatchProduksi $batch;
 
     protected function setUp(): void
@@ -161,7 +168,7 @@ class RekonsiliasiBahanTest extends TestCase
         $op = $this->batch->opname()->firstOrFail();
         $this->assertEquals([950, 20, 30], [(float) $op->pemakaian_aktual, (float) $op->qty_loss, (float) $op->qty_kembali]);
         $this->assertSame('tumpah', $op->alasan);
-        $this->assertSame(0, \App\Models\KartuStok::where('referensi_id', $this->batch->id)->count());
+        $this->assertSame(0, KartuStok::where('referensi_id', $this->batch->id)->count());
         $this->assertSame(0, StockRequest::count());
         $this->actingAs($this->operasional)->get(route('batches.show', $this->batch))->assertOk()
             ->assertSeeTextInOrder(['Rekonsiliasi Bahan Baku', 'Terpakai', 'Loss', 'Kembali', 'Selisih', 'Simpan Rekonsiliasi', 'Selesaikan Batch Produksi']);
@@ -200,7 +207,7 @@ class RekonsiliasiBahanTest extends TestCase
 
     private function saldo(Produk $bahan): float
     {
-        return app(\App\Services\StokService::class)->saldo($bahan->id, $this->gudangOp->id);
+        return app(StokService::class)->saldo($bahan->id, $this->gudangOp->id);
     }
 
     public function test_selesai_mengembalikan_sisa_dan_mengurangi_biaya(): void
@@ -210,7 +217,7 @@ class RekonsiliasiBahanTest extends TestCase
         $this->selesaikan()->assertSessionHas('success');
 
         $this->assertEqualsWithDelta(30, $this->saldo($this->alkohol), 0.001);
-        $this->assertSame(1, \App\Models\KartuStok::where('catatan', 'Sisa dikembalikan B-REK-0001')->where('tipe', 'in')->count());
+        $this->assertSame(1, KartuStok::where('catatan', 'Sisa dikembalikan B-REK-0001')->where('tipe', 'in')->count());
         $this->assertEqualsWithDelta(9500, (float) $this->batch->fresh()->biaya_bahan_resep, 0.01);
         $audit = $this->batch->operationalAudits()->where('event', 'complete')->firstOrFail();
         $this->assertSame('0 ml', $audit->old_values['Stok Alkohol Rek (RAW-REK)']);
@@ -219,9 +226,9 @@ class RekonsiliasiBahanTest extends TestCase
 
     public function test_loss_yang_diganti_bahan_tambahan_tidak_masuk_hpp(): void
     {
-        \Illuminate\Support\Facades\DB::table('produk')->where('id', $this->alkohol->id)->update(['harga_hpp' => 20]);
+        DB::table('produk')->where('id', $this->alkohol->id)->update(['harga_hpp' => 20]);
         $this->terimaTambahan($this->alkohol, 20);
-        app(\App\Services\StokService::class)->masuk($this->alkohol->id, $this->gudangOp->id, 20, 'mutasi_manual');
+        app(StokService::class)->masuk($this->alkohol->id, $this->gudangOp->id, 20, 'mutasi_manual');
         $this->simpan(['pemakaian_aktual' => 1000, 'qty_loss' => 20, 'alasan' => 'tumpah', 'keterangan' => 'Botol jatuh'])->assertSessionHas('success');
 
         $this->selesaikan()->assertSessionHas('success');
@@ -248,9 +255,9 @@ class RekonsiliasiBahanTest extends TestCase
     public function test_tambahan_di_luar_resep_bisa_dikembalikan_dan_biayanya_berkurang(): void
     {
         $oil = Produk::create(['sku' => 'RAW-OIL-R', 'nama' => 'Oil Rek', 'tipe' => 'bahan', 'satuan' => 'ml', 'is_active' => true]);
-        \Illuminate\Support\Facades\DB::table('produk')->where('id', $oil->id)->update(['harga_hpp' => 20]);
+        DB::table('produk')->where('id', $oil->id)->update(['harga_hpp' => 20]);
         $this->terimaTambahan($oil, 10);
-        app(\App\Services\StokService::class)->masuk($oil->id, $this->gudangOp->id, 10, 'mutasi_manual');
+        app(StokService::class)->masuk($oil->id, $this->gudangOp->id, 10, 'mutasi_manual');
 
         $this->simpan(self::CONTOH, [['bahan_id' => $oil->id, 'pemakaian_aktual' => 6, 'qty_kembali' => 4]])->assertSessionHas('success');
         $this->selesaikan()->assertSessionHas('success');
@@ -269,5 +276,35 @@ class RekonsiliasiBahanTest extends TestCase
 
         $this->assertEqualsWithDelta(30, $this->saldo($this->alkohol), 0.001);
         $this->assertEqualsWithDelta(30, (float) $this->batch->opname()->firstOrFail()->qty_kembali, 0.001);
+    }
+
+    public function test_adu_dan_laporan_pemakaian_dikurangi_sisa_yang_kembali(): void
+    {
+        $stok = app(StokService::class);
+        $stok->masuk($this->alkohol->id, $this->gudangOp->id, 1000, 'mutasi_manual');
+        $stok->keluar($this->alkohol->id, $this->gudangOp->id, 1000, 'batch_produksi', $this->batch->id);
+        $this->simpan(self::CONTOH);
+        $this->selesaikan()->assertSessionHas('success');
+
+        $adu = app(DemandAduService::class)->aduBahanPusat([$this->alkohol->id]);
+        $this->assertEqualsWithDelta(970, $adu[$this->alkohol->id]['total'], 0.001);
+
+        $manager = User::where('email', 'manager@heavenscent.id')->firstOrFail();
+        $row = $this->actingAs($manager)->get(route('reports.material'))->assertOk()
+            ->viewData('rows')->firstWhere('produk_id', $this->alkohol->id);
+        $this->assertEqualsWithDelta(970, (float) $row->total_keluar, 0.001);
+    }
+
+    public function test_batch_selesai_dan_laporan_selisih_menampilkan_loss_dan_kembali(): void
+    {
+        $this->simpan(self::CONTOH);
+        $this->selesaikan();
+
+        $this->actingAs($this->operasional)->get(route('batches.show', $this->batch))->assertOk()
+            ->assertSeeTextInOrder(['Terpakai', 'Loss', 'Kembali', 'Alkohol Rek', '950', '20', '30'])
+            ->assertDontSee('Aktual Opname');
+        $manager = User::where('email', 'manager@heavenscent.id')->firstOrFail();
+        $this->actingAs($manager)->get(route('reports.low-stock'))->assertOk()
+            ->assertSeeTextInOrder(['Loss', 'Kembali', 'Alkohol Rek', '950', '20', '30']);
     }
 }
