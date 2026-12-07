@@ -8,6 +8,7 @@ use App\Models\Supplier;
 use App\Models\User;
 use App\Services\Purchasing\PurchasingStageService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class PurchasingRincianBahanTest extends TestCase
@@ -149,6 +150,22 @@ class PurchasingRincianBahanTest extends TestCase
         $item->update(['qty_satuan_beli' => 2, 'satuan_beli' => 'drum', 'faktor_konversi' => 50]);
 
         $this->lembar($po)->assertOk()->assertSee('2 drum (100 '.$item->produk->satuan.')');
+    }
+
+    public function test_urutan_bahan_mengikuti_urutan_input_walau_database_mengembalikan_acak(): void
+    {
+        $po = $this->poKonfirmasi();
+        $sku = Produk::bahan()->active()->take(2)->pluck('sku')->all();
+
+        // SQLite membalik hasil query tanpa ORDER BY, meniru PostgreSQL yang tidak menjamin urutan.
+        // Koneksi SQLite dipakai ulang antar test, jadi pragma wajib dimatikan lagi.
+        DB::statement('PRAGMA reverse_unordered_selects = ON');
+
+        try {
+            $this->lembar($po)->assertOk()->assertSeeInOrder($sku);
+        } finally {
+            DB::statement('PRAGMA reverse_unordered_selects = OFF');
+        }
     }
 
     public function test_tanpa_izin_edit_ditolak(): void

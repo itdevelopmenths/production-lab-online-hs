@@ -635,6 +635,8 @@ class PurchasingController extends Controller
 
         $purchaseOrder->load([
             'supplier',
+            // Urutan dikunci agar nomor baris sama di setiap cetakan (id berurutan waktu).
+            'items' => fn ($q) => $q->orderBy('created_at')->orderBy('id'),
             'items.produk:id,sku,nama,satuan',
             'stages.picUser:id,name',
         ]);
