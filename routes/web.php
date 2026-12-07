@@ -13,6 +13,7 @@ use App\Http\Controllers\KategoriController;
 use App\Http\Controllers\KlasifikasiAbcController;
 use App\Http\Controllers\ProdukController;
 use App\Http\Controllers\QaToolsController;
+use App\Http\Controllers\PurchasingCetakController;
 use App\Http\Controllers\PurchasingController;
 use App\Http\Controllers\VarianController;
 use App\Http\Controllers\ReportController;
@@ -174,6 +175,8 @@ Route::middleware('auth')->group(function () {
             ->middleware('can:purchasing.edit')->name('quick-dates');
         Route::put('{purchaseOrder}/invoice-eta', [PurchasingController::class, 'updateInvoiceEta'])
             ->middleware('can:purchasing.edit')->name('invoice-eta');
+        Route::get('{purchaseOrder}/cetak', PurchasingCetakController::class)
+            ->middleware('can:purchasing.price.view')->name('cetak');
         Route::post('{purchaseOrder}/submit', [PurchasingController::class, 'submit'])
             ->middleware('can:purchasing.submit')->name('submit');
         Route::post('{purchaseOrder}/approve', [PurchasingController::class, 'approve'])
