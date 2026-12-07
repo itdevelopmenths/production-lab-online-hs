@@ -118,10 +118,10 @@ Migration menambah kolom nullable pada tabel `gudang`:
 
 - Qty = `qty_satuan_beli` bila terisi, selain itu `qty`.
 - Satuan = `satuanBeliLabel()`.
-- Harga Satuan = `harga_total / Qty`, dibulatkan ke rupiah.
+- Harga Satuan = `harga_total / Qty`, dibulatkan ke 2 desimal.
 - Total Harga = `harga_total`, nilai kotor sebelum alokasi diskon dan biaya global, sehingga jumlah kolom ini sama dengan Subtotal.
 
-**Format angka.** Rupiah tanpa desimal, pemisah ribuan titik (format Indonesia). Qty memakai `NumberHelper::formatQty`.
+**Format angka.** Format Indonesia, pemisah ribuan titik. Total Harga dan blok total tanpa desimal. Qty dan Harga Satuan sampai 2 desimal dengan nol di belakang koma dibuang, supaya qty pecahan pada PO lama dan harga kecil per ml/gram tidak berubah karena pembulatan.
 
 **Baris kosong.** Tabel diisi baris kosong sampai minimal 5 baris, seperti template.
 

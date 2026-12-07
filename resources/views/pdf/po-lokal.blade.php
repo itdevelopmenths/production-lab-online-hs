@@ -9,6 +9,8 @@
         $gudang = $po->gudang;
         $upGudang = implode(' / ', array_filter([$gudang?->pic_nama, $gudang?->pic_telepon]));
         $rupiah = fn ($nilai) => number_format((float) $nilai, 0, ',', '.');
+        // Qty dan harga satuan: sampai 2 desimal, nol di belakang koma dibuang.
+        $desimal = fn ($nilai) => rtrim(rtrim(number_format((float) $nilai, 2, ',', '.'), '0'), ',');
         // Baris selain Subtotal dan Grand Total hanya dicetak bila nilainya tidak nol.
         $biaya = array_filter([
             'Diskon' => -abs((float) $po->diskon_total),
@@ -90,9 +92,9 @@
                     <td class="tengah">{{ $loop->iteration }}</td>
                     <td>{{ $item->produk?->sku ?? '-' }}</td>
                     <td>{{ $item->produk?->nama ?? '-' }}</td>
-                    <td class="angka">{{ \App\Helpers\NumberHelper::formatQty($item->qtyBeli()) }}</td>
+                    <td class="angka">{{ $desimal($item->qtyBeli()) }}</td>
                     <td class="tengah">{{ $item->satuanBeliLabel() }}</td>
-                    <td class="angka">{{ $rupiah($item->hargaSatuanBeli()) }}</td>
+                    <td class="angka">{{ $desimal($item->hargaSatuanBeli()) }}</td>
                     <td class="angka">{{ $rupiah($item->harga_total) }}</td>
                 </tr>
             @endforeach

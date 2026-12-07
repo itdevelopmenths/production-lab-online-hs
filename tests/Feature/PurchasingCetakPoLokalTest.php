@@ -161,6 +161,28 @@ class PurchasingCetakPoLokalTest extends TestCase
         $this->assertStringContainsString('50.000', $html);
     }
 
+    public function test_fractional_quantity_is_not_rounded(): void
+    {
+        $po = $this->createPo();
+        $po->items()->update(['qty' => 2.5, 'harga_total' => 250000]);
+
+        $html = $this->renderPo($po);
+
+        $this->assertStringContainsString('<td class="angka">2,5</td>', $html);
+        $this->assertStringContainsString('<td class="angka">100.000</td>', $html);
+    }
+
+    public function test_fractional_unit_price_matches_line_total(): void
+    {
+        $po = $this->createPo();
+        $po->items()->update(['qty' => 200000, 'harga_total' => 5100000]);
+
+        $html = $this->renderPo($po);
+
+        $this->assertStringContainsString('<td class="angka">200.000</td>', $html);
+        $this->assertStringContainsString('<td class="angka">25,5</td>', $html);
+    }
+
     public function test_empty_contact_lines_are_not_printed(): void
     {
         Supplier::where('kategori', 'lokal')->update(['kontak' => null, 'alamat' => null]);

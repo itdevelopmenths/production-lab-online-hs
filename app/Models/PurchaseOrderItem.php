@@ -73,11 +73,12 @@ class PurchaseOrderItem extends Model
         return $qtyBeli > 0 ? $qtyBeli : (float) $this->qty;
     }
 
+    /** Dibulatkan ke 2 desimal agar harga kecil per ml/gram tetap cocok dengan total baris. */
     public function hargaSatuanBeli(): float
     {
         $qty = $this->qtyBeli();
 
-        return $qty > 0 ? round((float) $this->harga_total / $qty) : 0.0;
+        return $qty > 0 ? round((float) $this->harga_total / $qty, 2) : 0.0;
     }
 
     public function purchaseOrder(): BelongsTo
