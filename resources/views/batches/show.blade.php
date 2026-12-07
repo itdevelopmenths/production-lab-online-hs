@@ -590,6 +590,17 @@
                 @else
                 <div class="p-3.5">
                 @endif
+                    @if($bisaIsi)
+                    <div class="mb-3 p-3 rounded-[8px] bg-[#f8fafb] dark:bg-gray-800/60 border border-[#e8e8e8] dark:border-border text-xs text-text-muted">
+                        <p class="font-semibold text-text-active">Yang terjadi bila angka tidak pas</p>
+                        <ul class="mt-1 list-disc pl-4 space-y-0.5">
+                            <li><span class="font-medium text-text-active">Selisih lebih dari 0:</span> boleh disimpan, tetapi batch belum bisa diselesaikan.</li>
+                            <li><span class="font-medium text-text-active">Terpakai + Loss melebihi Total:</span> saat disimpan, Request Bahan otomatis dibuat sebesar kekurangannya dan diajukan ke Manajer. Batch terkunci sampai bahan diterima.</li>
+                            <li><span class="font-medium text-text-active">Loss:</span> wajib alasan dan keterangan, tercatat di Barang Rusak saat disimpan, dan tidak masuk HPP.</li>
+                            <li><span class="font-medium text-text-active">Kembali:</span> stok Gudang Operasional baru bertambah saat batch diselesaikan. Tidak boleh membuat jumlahnya melebihi Total.</li>
+                        </ul>
+                    </div>
+                    @endif
                     <div class="overflow-x-auto mb-3" tabindex="0" role="region" aria-label="Tabel Rekonsiliasi Bahan Baku">
                         <table class="w-full text-left text-xs">
                             <thead class="bg-[#f8fafb] dark:bg-gray-800/95 border-y border-[#e8e8e8] dark:border-border text-text-muted">
@@ -606,7 +617,6 @@
                                     <th scope="col" class="py-2.5 px-3 font-normal">Keterangan</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-[#e8e8e8] dark:divide-gray-800/60 bg-white dark:bg-gray-900">
                                 @forelse($barisRekonsiliasi->values() as $index => $r)
                                 @php
                                     $op = $r->opname;
@@ -617,9 +627,14 @@
                                     $terpakai = old("items.{$index}.pemakaian_aktual", max(0, $dasar - ($tercatat->qty ?? 0)));
                                     $loss = old("items.{$index}.qty_loss", $baru ? (float) $op->qty_loss : ($tercatat->qty ?? 0));
                                     $kembali = old("items.{$index}.qty_kembali", $baru ? (float) $op->qty_kembali : 0);
-                                    $selisihAwal = $bisaIsi ? $r->total - (float) $terpakai - (float) $loss - (float) $kembali : $r->selisih;
+                                    $selisihAwal = $bisaIsi
+                                        ? app(\App\Services\RekonsiliasiBahanService::class)->selisih($r->total, (float) $terpakai, (float) $loss, (float) $kembali)
+                                        : $r->selisih;
+                                    $menunggu = (float) ($tambahanMenunggu[$r->bahan_id] ?? 0);
+                                    $satuanBahan = $r->bahan?->satuan;
                                 @endphp
-                                <tr @if($bisaIsi) x-data="{
+                                <tbody class="border-b border-[#e8e8e8] dark:border-gray-800/60 bg-white dark:bg-gray-900" @if($bisaIsi) x-data="{
+                                        menunggu: {{ $menunggu }},
                                         total: {{ $r->total }},
                                         terpakai: {{ (float) $terpakai }},
                                         loss: {{ (float) $loss }},
@@ -627,8 +642,10 @@
                                         get selisih() {
                                             const s = this.total - (Number(this.terpakai) || 0) - (Number(this.loss) || 0) - (Number(this.kembali) || 0);
                                             return Math.abs(s) < (Number.isInteger(this.total) ? 0.0001 : 1) ? 0 : s;
-                                        }
+                                        },
+                                        angka(v) { return Number(v || 0).toLocaleString('id-ID'); }
                                     }" @endif>
+                                <tr>
                                     <td class="py-2.5 px-3 font-medium text-[#101828] dark:text-white">
                                         {{ $r->bahan?->nama }} <span class="text-text-muted font-normal">{{ $r->bahan?->satuan }}</span>
                                     </td>
@@ -669,10 +686,42 @@
                                     <td class="py-2.5 px-3 text-text-muted">{{ $op?->keterangan ?? '-' }}</td>
                                     @endif
                                 </tr>
+                                @if($bisaIsi)
+                                @php
+                                    $kurang = (float) $kembali <= 0 && $selisihAwal < 0 ? -$selisihAwal : 0;
+                                    $sembunyi = fn (bool $tampil) => $tampil ? '' : ' style="display: none"';
+                                @endphp
+                                <tr>
+                                    <td colspan="10" class="px-3 text-[11px] leading-relaxed" aria-live="polite">
+                                        <p class="pb-2 text-rose-600 dark:text-rose-400" x-show="selisih > 0" data-info="sisa"{!! $sembunyi($selisihAwal > 0) !!}>
+                                            <span x-text="angka(selisih)">{{ $qty(max(0, $selisihAwal)) }}</span> {{ $satuanBahan }} belum jelas ke mana. Masukkan ke Terpakai, Loss, atau Kembali; batch belum bisa diselesaikan.
+                                        </p>
+                                        <p class="pb-2 text-rose-600 dark:text-rose-400" x-show="selisih < 0 && Number(kembali) > 0" data-info="lebih"{!! $sembunyi($selisihAwal < 0 && (float) $kembali > 0) !!}>
+                                            Terpakai + Loss + Kembali melebihi total <span x-text="angka(-selisih)">{{ $qty(max(0, -$selisihAwal)) }}</span> {{ $satuanBahan }}. Tidak bisa disimpan; kurangi Kembali.
+                                        </p>
+                                        <p class="pb-2 text-amber-600 dark:text-amber-400" x-show="selisih < 0 && ! Number(kembali) && -selisih > menunggu" data-info="request"{!! $sembunyi($kurang > $menunggu) !!}>
+                                            @can('request.bahan.create')
+                                            Saat disimpan, Request Bahan <span x-text="angka(-selisih - menunggu)">{{ $qty(max(0, $kurang - $menunggu)) }}</span> {{ $satuanBahan }} dibuat otomatis dan diajukan ke Manajer. Isi alasan dan keterangan.
+                                            @else
+                                            Kurang <span x-text="angka(-selisih - menunggu)">{{ $qty(max(0, $kurang - $menunggu)) }}</span> {{ $satuanBahan }} perlu Request Bahan, tetapi akun Anda tidak berizin membuatnya sehingga penyimpanan akan ditolak.
+                                            @endcan
+                                        </p>
+                                        <p class="pb-2 text-amber-600 dark:text-amber-400" x-show="selisih < 0 && ! Number(kembali) && -selisih <= menunggu" data-info="menunggu"{!! $sembunyi($kurang > 0 && $kurang <= $menunggu) !!}>
+                                            Kekurangan sudah diminta ({{ $qty($menunggu) }} {{ $satuanBahan }} menunggu diterima). Tidak ada Request baru; batch terkunci sampai bahan diterima.
+                                        </p>
+                                        <p class="pb-2 text-text-muted" x-show="Number(loss) > 0" data-info="loss"{!! $sembunyi((float) $loss > 0) !!}>
+                                            Loss <span x-text="angka(loss)">{{ $qty($loss) }}</span> {{ $satuanBahan }} tercatat di Barang Rusak setelah disimpan.
+                                        </p>
+                                        <p class="pb-2 text-text-muted" x-show="Number(kembali) > 0 && selisih >= 0" data-info="kembali"{!! $sembunyi((float) $kembali > 0 && $selisihAwal >= 0) !!}>
+                                            <span x-text="angka(kembali)">{{ $qty($kembali) }}</span> {{ $satuanBahan }} masuk stok Gudang Operasional saat batch diselesaikan.
+                                        </p>
+                                    </td>
+                                </tr>
+                                @endif
+                                </tbody>
                                 @empty
-                                <tr><td colspan="10" class="py-3 text-center text-text-muted">Tidak ada bahan pada batch ini.</td></tr>
+                                <tbody><tr><td colspan="10" class="py-3 text-center text-text-muted">Tidak ada bahan pada batch ini.</td></tr></tbody>
                                 @endforelse
-                            </tbody>
                         </table>
                     </div>
                 @if($bisaIsi)

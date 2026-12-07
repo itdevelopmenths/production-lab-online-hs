@@ -344,4 +344,28 @@ class RekonsiliasiBahanTest extends TestCase
 
         $this->assertIsianAwalMemuatLoss();
     }
+
+    public function test_form_menjelaskan_akibat_selisih_dan_request(): void
+    {
+        $halaman = fn () => $this->actingAs($this->operasional)->get(route('batches.show', $this->batch))->assertOk();
+        $manager = User::where('email', 'manager@heavenscent.id')->firstOrFail();
+
+        // Isian awal seimbang: hanya ringkasan aturan, tanpa pesan per bahan.
+        $halaman()->assertSee('Request Bahan otomatis dibuat')
+            ->assertDontSee('data-info="sisa">', false)
+            ->assertDontSee('data-info="request">', false);
+
+        $this->simpan(['pemakaian_aktual' => 950]);
+        $halaman()->assertSee('data-info="sisa">', false)->assertSee('belum jelas ke mana');
+
+        $this->simpan(self::CONTOH);
+        $halaman()->assertSee('data-info="loss">', false)->assertSee('data-info="kembali">', false)
+            ->assertDontSee('data-info="sisa">', false);
+
+        $this->simpan(['pemakaian_aktual' => 1010, 'alasan' => 'lainnya', 'keterangan' => 'Kurang takar']);
+        $halaman()->assertSee('data-info="menunggu">', false)->assertDontSee('data-info="request">', false);
+
+        $this->actingAs($manager)->post(route('requests.reject', StockRequest::firstOrFail()), ['alasan' => 'Cek ulang']);
+        $halaman()->assertSee('data-info="request">', false)->assertDontSee('data-info="menunggu">', false);
+    }
 }
