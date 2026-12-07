@@ -351,7 +351,7 @@ class RekonsiliasiBahanTest extends TestCase
         $manager = User::where('email', 'manager@heavenscent.id')->firstOrFail();
 
         // Isian awal seimbang: hanya ringkasan aturan, tanpa pesan per bahan.
-        $halaman()->assertSee('terkunci sampai Anda membuat Request Bahan')
+        $halaman()->assertSee('terkunci sampai Request Bahan dibuat')
             ->assertDontSee('dibuat otomatis')
             ->assertDontSee('data-info="sisa">', false)
             ->assertDontSee('data-info="request">', false);

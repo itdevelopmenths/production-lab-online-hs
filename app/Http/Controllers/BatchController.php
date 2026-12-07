@@ -791,8 +791,11 @@ class BatchController extends Controller
             );
         });
 
+        // Tombol Penyesuaian Bahan hanya tampil untuk yang berizin membuat Request.
+        $cara = $request->user()->can('request.bahan.create') ? 'buat' : 'minta rekan yang berizin membuat';
+
         return back()->with('success', $this->bahanTambahan->perluDiminta($batch) !== []
-            ? 'Rekonsiliasi bahan dicatat. Masih ada bahan kurang: buat Request lewat Penyesuaian Bahan. Batch terkunci sampai bahan diterima.'
+            ? "Rekonsiliasi bahan dicatat. Masih ada bahan kurang: {$cara} Request lewat Penyesuaian Bahan. Batch terkunci sampai bahan diterima."
             : 'Rekonsiliasi bahan batch dicatat.');
     }
 

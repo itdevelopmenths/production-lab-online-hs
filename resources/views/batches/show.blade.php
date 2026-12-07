@@ -595,7 +595,7 @@
                         <p class="font-semibold text-text-active">Yang terjadi bila angka tidak pas</p>
                         <ul class="mt-1 list-disc pl-4 space-y-0.5">
                             <li><span class="font-medium text-text-active">Selisih lebih dari 0:</span> boleh disimpan, tetapi batch belum bisa diselesaikan.</li>
-                            <li><span class="font-medium text-text-active">Terpakai + Loss melebihi Total:</span> boleh disimpan, tetapi batch terkunci sampai Anda membuat Request Bahan lewat Penyesuaian Bahan dan bahannya diterima.</li>
+                            <li><span class="font-medium text-text-active">Terpakai + Loss melebihi Total:</span> boleh disimpan, tetapi batch terkunci sampai Request Bahan dibuat lewat Penyesuaian Bahan dan bahannya diterima.</li>
                             <li><span class="font-medium text-text-active">Loss:</span> wajib alasan dan keterangan, tercatat di Barang Rusak saat disimpan, dan tidak masuk HPP.</li>
                             <li><span class="font-medium text-text-active">Kembali:</span> stok Gudang Operasional baru bertambah saat batch diselesaikan. Tidak boleh membuat jumlahnya melebihi Total.</li>
                         </ul>
@@ -752,7 +752,13 @@
                             @endforeach
                         </ul>
                         @if($perluDiminta)
-                        <p class="mt-1 font-medium">Buat Request Bahan lewat tombol Penyesuaian Bahan.</p>
+                        <p class="mt-1 font-medium">
+                            @can('request.bahan.create')
+                            Buat Request Bahan lewat tombol Penyesuaian Bahan.
+                            @else
+                            Minta rekan yang berizin membuat Request lewat Penyesuaian Bahan.
+                            @endcan
+                        </p>
                         @endif
                     </div>
                     @endif

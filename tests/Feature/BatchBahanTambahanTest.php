@@ -212,15 +212,18 @@ class BatchBahanTambahanTest extends TestCase
     {
         $this->release();
         $staf = User::factory()->create();
-        $staf->givePermissionTo(['batch.view', 'batch.opname']);
+        $staf->givePermissionTo(['batch.view', 'batch.opname', 'batch.complete']);
 
         $this->actingAs($staf)->post(route('batches.opname', $this->batch), ['items' => [
             ['bahan_id' => $this->alkohol->id, 'pemakaian_aktual' => '410', 'alasan' => 'penguapan', 'keterangan' => 'Panas'],
         ]])->assertSessionHas('success');
+        $this->assertStringContainsString('minta rekan yang berizin', session('success'));
         $this->assertSame(1, $this->batch->opname()->count());
 
         $this->actingAs($staf)->get(route('batches.show', $this->batch))->assertOk()
-            ->assertSee('minta rekan yang berizin')
+            ->assertSee('Minta rekan yang berizin membuat Request lewat Penyesuaian Bahan.')
+            ->assertDontSee('Buat Request Bahan lewat tombol Penyesuaian Bahan.')
+            ->assertDontSee('sampai Anda membuat')
             ->assertDontSee('batch-adjust-form', false);
     }
 
