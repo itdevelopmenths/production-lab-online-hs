@@ -169,7 +169,7 @@ class BarangRusakBahanLossTest extends TestCase
         $this->batch->update(['status' => 'selesai']);
     }
 
-    public function test_opname_release_beralasan_penguapan_masuk_lewat_request_otomatis_tanpa_dobel(): void
+    public function test_opname_release_beralasan_penguapan_masuk_tanpa_membuat_request(): void
     {
         $this->opname(400, 'penguapan', 'Ruang panas', loss: 20)->assertSessionHasNoErrors();
 
@@ -179,7 +179,7 @@ class BarangRusakBahanLossTest extends TestCase
         $this->assertEqualsWithDelta(20, $baris->total_rusak, 0.001);
         $this->assertEqualsWithDelta(400, $baris->total_dikirim, 0.001);
         $this->assertCount(1, $baris->details);
-        $this->assertSame(1, StockRequest::count());
+        $this->assertSame(0, StockRequest::count());
         $response->assertSee('Ruang panas')->assertSee('Penguapan (Rekonsiliasi Batch)');
     }
 
@@ -258,6 +258,7 @@ class BarangRusakBahanLossTest extends TestCase
     public function test_request_opname_yang_ditolak_tetap_tercatat_sebagai_selisih_opname(): void
     {
         $this->opname(400, 'penguapan', loss: 20);
+        $this->sesuaikan('penguapan', 20, 'Tambah bahan');
         StockRequest::query()->update(['status' => 'ditolak']);
 
         $baris = $this->baris($this->halaman());

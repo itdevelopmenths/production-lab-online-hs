@@ -363,6 +363,11 @@ class RekonsiliasiBahanTest extends TestCase
             ->assertDontSee('data-info="sisa">', false);
 
         $this->simpan(['pemakaian_aktual' => 1010, 'alasan' => 'lainnya', 'keterangan' => 'Kurang takar']);
+        $halaman()->assertSee('data-info="request">', false)->assertDontSee('data-info="menunggu">', false);
+
+        $this->actingAs($this->operasional)->post(route('batches.adjust-bahan', $this->batch), [
+            'alasan' => 'lainnya', 'catatan' => 'Kurang takar', 'items' => [['bahan_id' => $this->alkohol->id, 'qty' => 10]],
+        ])->assertSessionHasNoErrors();
         $halaman()->assertSee('data-info="menunggu">', false)->assertDontSee('data-info="request">', false);
 
         $this->actingAs($manager)->post(route('requests.reject', StockRequest::firstOrFail()), ['alasan' => 'Cek ulang']);

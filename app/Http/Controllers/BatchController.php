@@ -26,7 +26,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Yajra\DataTables\Facades\DataTables;
@@ -670,14 +669,10 @@ class BatchController extends Controller
 
     /**
      * Simpan rekonsiliasi bahan batch Release: Terpakai, Loss, dan Kembali per bahan. Stok tidak bergerak di sini;
-     * sisa baru dikembalikan saat batch diselesaikan. Kekurangan tetap otomatis dibuatkan Request Bahan.
+     * sisa baru dikembalikan saat batch diselesaikan. Kekurangan diminta pengguna lewat Penyesuaian Bahan.
      */
-    public function opname(
-        Request $request,
-        BatchProduksi $batch,
-        RequestService $requestService,
-        InventoryTransferAuthorizationService $authz
-    ) {
+    public function opname(Request $request, BatchProduksi $batch)
+    {
         $this->authorize('batch.opname');
         $hanyaRelease = 'Rekonsiliasi bahan hanya untuk batch berstatus Release.';
         abort_unless($batch->status === 'release', 422, $hanyaRelease);
@@ -737,7 +732,7 @@ class BatchController extends Controller
             throw ValidationException::withMessages($errors);
         }
 
-        $stockRequest = DB::transaction(function () use ($batch, $items, $hanyaRelease, $requestService, $authz) {
+        DB::transaction(function () use ($batch, $items, $hanyaRelease) {
             // Cegah simpan bersamaan dengan penyelesaian batch.
             abort_unless(BatchProduksi::whereKey($batch->id)->lockForUpdate()->value('status') === 'release', 422, $hanyaRelease);
 
@@ -792,29 +787,10 @@ class BatchController extends Controller
                     'alasan' => $alasanTercatat,
                 ])
             );
-
-            $perlu = $this->bahanTambahan->perluDiminta($batch);
-            if ($perlu === []) {
-                return null;
-            }
-
-            $this->authorize('request.bahan.create');
-            $kurang = collect($items)->filter(fn ($item) => isset($perlu[$item['info']->bahan_id]));
-            $permintaan = [];
-            foreach ($perlu as $bahanId => $qty) {
-                $item = $kurang->first(fn ($i) => $i['info']->bahan_id === $bahanId);
-                $permintaan[] = ['produk_id' => $bahanId, 'qty_diminta' => $qty, 'keterangan' => $item['keterangan'] ?? null];
-            }
-
-            return $this->buatRequestTambahan(
-                $batch, $permintaan, $kurang->first()['alasan'] ?? 'lainnya',
-                Str::limit($kurang->pluck('keterangan')->filter()->unique()->implode(', '), 300), 'Opname pemakaian',
-                $requestService, $authz
-            );
         });
 
-        return back()->with('success', $stockRequest
-            ? "Rekonsiliasi bahan dicatat. Request {$stockRequest->no_request} dibuat untuk bahan tambahan; batch terkunci sampai bahan diterima."
+        return back()->with('success', $this->bahanTambahan->perluDiminta($batch) !== []
+            ? 'Rekonsiliasi bahan dicatat. Masih ada bahan kurang: buat Request lewat Penyesuaian Bahan. Batch terkunci sampai bahan diterima.'
             : 'Rekonsiliasi bahan batch dicatat.');
     }
 
@@ -849,8 +825,8 @@ class BatchController extends Controller
             'evidence.max' => 'Ukuran evidence maksimal 5 MB.',
         ]);
 
-        $batch->loadMissing('alokasi.bahan');
-        $allowedBahanIds = $batch->alokasi->pluck('bahan_id')->map(fn ($id) => (int) $id)->all();
+        // Bahan resep dan bahan tambahan di luar resep yang sudah diterima.
+        $allowedBahanIds = $this->rekonsiliasi->baris($batch)->keys()->all();
 
         $items = collect($data['items'])
             ->filter(fn ($row) => (float) ($row['qty'] ?? 0) > 0)
@@ -858,7 +834,7 @@ class BatchController extends Controller
                 $bahanId = (int) $row['bahan_id'];
                 if (! in_array($bahanId, $allowedBahanIds, true)) {
                     throw ValidationException::withMessages([
-                        'items' => 'Bahan yang dipilih bukan bagian dari resep batch ini.',
+                        'items' => 'Bahan yang dipilih bukan bagian dari batch ini.',
                     ]);
                 }
 
@@ -942,8 +918,7 @@ class BatchController extends Controller
             'items' => $items,
         ], $user);
 
-        $catatanPerBahan = collect($items)->pluck('keterangan', 'produk_id')->filter()->all();
-        $this->bahanTambahan->tandaiDanCatat($batch, $stockRequest, $alasan, $catatan, $sumber, $catatanPerBahan);
+        $this->bahanTambahan->tandaiDanCatat($batch, $stockRequest, $alasan, $catatan, $sumber);
         $requestService->submit($stockRequest, $user);
 
         return $stockRequest;
