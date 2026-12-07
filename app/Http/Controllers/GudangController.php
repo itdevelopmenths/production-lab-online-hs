@@ -176,11 +176,19 @@ class GudangController extends Controller
             'status' => ['required', Rule::in(['aktif', 'nonaktif'])],
             'is_pusat' => ['sometimes', 'boolean'],
             'allow_negative_stock' => ['sometimes', 'boolean'],
+            'alamat' => ['nullable', 'string', 'max:500'],
+            'pic_nama' => ['nullable', 'string', 'max:100'],
+            'pic_telepon' => ['nullable', 'string', 'max:30'],
+            'jam_bongkar' => ['nullable', 'string', 'max:100'],
         ], [], [
             'kode' => 'Kode',
             'nama' => 'Nama',
             'tipe' => 'Tipe',
             'parent_gudang_id' => 'Gudang Induk',
+            'alamat' => 'Alamat',
+            'pic_nama' => 'Nama PIC',
+            'pic_telepon' => 'Telepon PIC',
+            'jam_bongkar' => 'Jam Bongkar',
         ]);
 
         $validated['is_pusat'] = $request->boolean('is_pusat');

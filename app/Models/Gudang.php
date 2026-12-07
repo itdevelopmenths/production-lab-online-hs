@@ -20,6 +20,10 @@ class Gudang extends Model
         'parent_gudang_id',
         'status',
         'allow_negative_stock',
+        'alamat',
+        'pic_nama',
+        'pic_telepon',
+        'jam_bongkar',
     ];
 
     protected $casts = [

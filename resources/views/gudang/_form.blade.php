@@ -39,6 +39,28 @@
         </div>
     </x-form-section>
 
+    <x-form-section card title="Alamat Pengiriman" subtitle="Dicetak di blok Ship To pada PO">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-3">
+            <div class="md:col-span-2">
+                <x-form-field name="alamat" label="Alamat Lengkap" align="top">
+                    <x-textarea name="alamat" rows="2" variant="seamless" placeholder="Alamat lengkap gudang..." :value="old('alamat', $g?->alamat)" />
+                </x-form-field>
+            </div>
+
+            <x-form-field name="pic_nama" label="Nama PIC (UP)">
+                <x-input name="pic_nama" variant="seamless" value="{{ old('pic_nama', $g?->pic_nama) }}" placeholder="Nama penerima barang" />
+            </x-form-field>
+
+            <x-form-field name="pic_telepon" label="Telepon PIC">
+                <x-input name="pic_telepon" variant="seamless" value="{{ old('pic_telepon', $g?->pic_telepon) }}" placeholder="+62 ..." />
+            </x-form-field>
+
+            <x-form-field name="jam_bongkar" label="Jam Bongkar" help="Jam operasional penerimaan barang">
+                <x-input name="jam_bongkar" variant="seamless" value="{{ old('jam_bongkar', $g?->jam_bongkar) }}" placeholder="Senin–Sabtu (08.00–14.00 WIB)" />
+            </x-form-field>
+        </div>
+    </x-form-section>
+
     <x-form-section card title="Kebijakan Operasional" subtitle="Central hub dan toleransi saldo negatif">
         <div class="space-y-3.5">
             <x-checkbox 
