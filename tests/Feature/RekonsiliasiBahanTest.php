@@ -146,4 +146,50 @@ class RekonsiliasiBahanTest extends TestCase
 
         $this->assertNull($this->barisRusak());
     }
+
+    private function simpan(array $nilai, array $itemLain = [])
+    {
+        return $this->actingAs($this->operasional)->post(route('batches.opname', $this->batch), [
+            'items' => array_merge([array_merge(['bahan_id' => $this->alkohol->id], $nilai)], $itemLain),
+        ]);
+    }
+
+    public function test_simpan_mencatat_tiga_angka_tanpa_menggerakkan_stok(): void
+    {
+        $this->simpan(self::CONTOH)->assertSessionHas('success');
+
+        $op = $this->batch->opname()->firstOrFail();
+        $this->assertEquals([950, 20, 30], [(float) $op->pemakaian_aktual, (float) $op->qty_loss, (float) $op->qty_kembali]);
+        $this->assertSame('tumpah', $op->alasan);
+        $this->assertSame(0, \App\Models\KartuStok::where('referensi_id', $this->batch->id)->count());
+        $this->assertSame(0, StockRequest::count());
+        $this->actingAs($this->operasional)->get(route('batches.show', $this->batch))->assertOk()
+            ->assertSeeTextInOrder(['Rekonsiliasi Bahan Baku', 'Terpakai', 'Loss', 'Kembali', 'Selisih', 'Simpan Rekonsiliasi', 'Selesaikan Batch Produksi']);
+    }
+
+    public function test_loss_wajib_alasan_dan_keterangan_serta_kembali_tidak_boleh_melebihi_total(): void
+    {
+        $this->simpan(['pemakaian_aktual' => 950, 'qty_loss' => 20])->assertSessionHasErrors(['items.0.alasan', 'items.0.keterangan']);
+        $this->simpan(['pemakaian_aktual' => 990, 'qty_kembali' => 30])->assertSessionHasErrors('items.0.qty_kembali');
+        $this->assertSame(0, $this->batch->opname()->count());
+    }
+
+    public function test_angka_negatif_desimal_bahan_asing_dan_ganda_ditolak(): void
+    {
+        $this->simpan(['pemakaian_aktual' => 1000, 'qty_loss' => -1])->assertSessionHasErrors('items.0.qty_loss');
+        $this->simpan(['pemakaian_aktual' => 999, 'qty_kembali' => '0.5'])->assertSessionHasErrors('items.0.qty_kembali');
+
+        $asing = Produk::create(['sku' => 'RAW-ASG', 'nama' => 'Bahan Asing', 'tipe' => 'bahan', 'satuan' => 'ml', 'is_active' => true]);
+        $this->simpan(['pemakaian_aktual' => 1000], [['bahan_id' => $asing->id, 'pemakaian_aktual' => 1]])->assertSessionHasErrors('items');
+        $this->simpan(['pemakaian_aktual' => 1000], [['bahan_id' => $this->alkohol->id, 'pemakaian_aktual' => 1]])->assertSessionHasErrors();
+        $this->assertSame(0, $this->batch->opname()->count());
+    }
+
+    public function test_simpan_ditolak_pada_batch_selesai(): void
+    {
+        $this->batch->update(['status' => 'selesai']);
+
+        $this->simpan(self::CONTOH)->assertStatus(422);
+        $this->assertSame(0, $this->batch->opname()->count());
+    }
 }

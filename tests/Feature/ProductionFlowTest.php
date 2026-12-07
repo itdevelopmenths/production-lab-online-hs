@@ -103,7 +103,23 @@ class ProductionFlowTest extends TestCase
             $this->assertEquals((float) $alok->qty_dialokasikan, (float) $kartu->qty);
         }
 
-        // 3. Complete Batch (Hasil Produksi)
+        // 3. Rekonsiliasi bahan (saat Release): bahan pertama ada loss 5
+        $firstBahan = $batch->alokasi->first();
+        $items = $batch->alokasi->values()->map(fn ($a, $i) => [
+            'bahan_id' => $a->bahan_id,
+            'pemakaian_aktual' => (float) $a->qty_dialokasikan - ($i === 0 ? 5 : 0),
+            'qty_loss' => $i === 0 ? 5 : 0,
+            'alasan' => $i === 0 ? 'tumpah' : null,
+            'keterangan' => $i === 0 ? 'Tumpah sedikit saat mixing' : null,
+        ])->all();
+        $this->post(route('batches.opname', $batch), ['items' => $items])->assertSessionHas('success');
+
+        $opname = $batch->opname()->where('bahan_id', $firstBahan->bahan_id)->firstOrFail();
+        $this->assertCount(count($items), $batch->opname()->get());
+        $this->assertEquals((float) $firstBahan->qty_dialokasikan, (float) $opname->pemakaian_teoritis);
+        $this->assertEquals((float) $firstBahan->qty_dialokasikan - 5, (float) $opname->pemakaian_aktual);
+
+        // 4. Complete Batch (Hasil Produksi)
         $initialFgStock = $stokService->saldo($produk->id, $gudangOp->id);
         $qtyBaik = 98;
         $qtyRusak = 2;
@@ -123,22 +139,6 @@ class ProductionFlowTest extends TestCase
         // Finished goods deposited into operational warehouse stock
         $newFgStock = $stokService->saldo($produk->id, $gudangOp->id);
         $this->assertEquals($initialFgStock + $qtyBaik, $newFgStock);
-
-        // 4. Stock Opname
-        $firstBahan = $batch->alokasi->first();
-        $this->post(route('batches.opname', $batch), [
-            'items' => [
-                [
-                    'bahan_id' => $firstBahan->bahan_id,
-                    'pemakaian_aktual' => (float) $firstBahan->qty_dialokasikan + 5,
-                    'keterangan' => 'Tumpah sedikit saat mixing',
-                ],
-            ],
-        ])->assertSessionHas('success');
-
-        $this->assertCount(1, $batch->opname);
-        $this->assertEquals((float) $firstBahan->qty_dialokasikan, (float) $batch->opname->first()->pemakaian_teoritis);
-        $this->assertEquals((float) $firstBahan->qty_dialokasikan + 5, (float) $batch->opname->first()->pemakaian_aktual);
 
         // 5. Send Finished Goods to Fulfillment
         $this->post(route('batches.kirim', $batch))->assertSessionHas('success');
@@ -777,34 +777,19 @@ class ProductionFlowTest extends TestCase
         $releaseRes->assertSee('Stok Fisik Ops');
         $releaseRes->assertDontSee('Kolom Rencana');
 
-        // 2. State Selesai + variasi opname (boros + sesuai BOM; jika >=3 bahan sisakan 1 belum opname)
+        // 2. State Selesai: rekonsiliasi disimpan saat masih Release
+        $opnameItems = $batch->alokasi()->get()->values()->map(fn ($a, $i) => [
+            'bahan_id' => $a->bahan_id,
+            'pemakaian_aktual' => (float) $a->qty_dialokasikan - ($i === 0 ? 5 : 0),
+            'qty_loss' => $i === 0 ? 5 : 0,
+            'alasan' => $i === 0 ? 'tumpah' : null,
+            'keterangan' => $i === 0 ? 'Selisih boros uji' : 'Sesuai takaran',
+        ])->all();
+        $this->post(route('batches.opname', $batch), ['items' => $opnameItems])->assertSessionHas('success');
         $this->post(route('batches.complete', $batch), [
             'qty_baik' => 10,
             'qty_rusak' => 0,
         ])->assertSessionHas('success');
-
-        $alokasiRows = $batch->alokasi()->get()->values();
-        $opnameItems = [];
-        $first = $alokasiRows->get(0);
-        if ($first) {
-            $opnameItems[] = [
-                'bahan_id' => $first->bahan_id,
-                'pemakaian_aktual' => (float) $first->qty_dialokasikan + 5,
-                'keterangan' => 'Selisih boros uji',
-            ];
-        }
-        $second = $alokasiRows->get(1);
-        if ($second) {
-            $opnameItems[] = [
-                'bahan_id' => $second->bahan_id,
-                'pemakaian_aktual' => (float) $second->qty_dialokasikan,
-                'keterangan' => 'Sesuai takaran',
-            ];
-        }
-        if (! empty($opnameItems)) {
-            $this->post(route('batches.opname', $batch), ['items' => $opnameItems])
-                ->assertSessionHas('success');
-        }
 
         $doneRes = $this->get(route('batches.show', $batch));
         $doneRes->assertOk();
@@ -817,12 +802,7 @@ class ProductionFlowTest extends TestCase
         $doneRes->assertSee('Waktu Dilepas');
         $doneRes->assertSee('Aktual Opname');
         $doneRes->assertSee('Dilepas · Selesai');
-        if ($second) {
-            $doneRes->assertSee('Sesuai BOM');
-        }
-        if ($alokasiRows->count() >= 3) {
-            $doneRes->assertSee('Belum opname');
-        }
+        $doneRes->assertSee('Sesuai BOM');
     }
 
     public function test_completed_batch_without_kartu_stok_and_cancelled_batch_render_safely_without_shortage_alert(): void

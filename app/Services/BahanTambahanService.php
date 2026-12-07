@@ -6,7 +6,6 @@ use App\Helpers\NumberHelper;
 use App\Models\BatchProduksi;
 use App\Models\Produk;
 use App\Models\StockRequest;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -187,31 +186,6 @@ class BahanTambahanService
                     'diterima' => (float) ($diterima[$bahan->id] ?? 0),
                 ];
             })
-            ->all();
-    }
-
-    /**
-     * Waktu penerimaan tambahan terakhir per bahan, untuk tahu apakah angka opname sudah ketinggalan.
-     *
-     * @return array<int,\Illuminate\Support\Carbon> keyed by bahan_id
-     */
-    public function terakhirDiterima(BatchProduksi $batch): array
-    {
-        $ids = $this->requestIds($batch);
-        if ($ids === []) {
-            return [];
-        }
-
-        return DB::table('transfers as t')
-            ->join('transfer_items as ti', 'ti.transfer_id', '=', 't.id')
-            ->whereIn('t.request_id', $ids)
-            ->where('t.jenis', 'pemenuhan_request_bahan')
-            ->where('t.status', 'selesai')
-            ->whereNotNull('t.waktu_diterima')
-            ->groupBy('ti.produk_id')
-            ->select('ti.produk_id', DB::raw('MAX(t.waktu_diterima) as waktu'))
-            ->get()
-            ->mapWithKeys(fn ($r) => [(int) $r->produk_id => Carbon::parse($r->waktu)])
             ->all();
     }
 

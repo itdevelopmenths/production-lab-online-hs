@@ -79,9 +79,10 @@ class UjiOpnameBatchSeederTest extends TestCase
         $items = $batch->alokasi()->get()->map(fn ($a) => [
             'bahan_id' => $a->bahan_id,
             'pemakaian_aktual' => $a->bahan_id === $alkohol->id ? 1010 : (float) $a->qty_dialokasikan,
+            'alasan' => $a->bahan_id === $alkohol->id ? 'penguapan' : null,
             'keterangan' => $a->bahan_id === $alkohol->id ? '10 ml menguap' : null,
         ])->all();
-        $this->sebagai('operasional')->post(route('batches.opname', $batch), ['alasan' => 'penguapan', 'items' => $items])
+        $this->sebagai('operasional')->post(route('batches.opname', $batch), ['items' => $items])
             ->assertSessionHas('success');
         $request = StockRequest::with('items')->where('referensi_batch_id', $batch->id)->firstOrFail();
 

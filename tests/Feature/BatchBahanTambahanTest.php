@@ -79,9 +79,8 @@ class BatchBahanTambahanTest extends TestCase
     private function opname(string $alkohol, ?string $alasan = 'penguapan', ?string $keterangan = 'Suhu ruang tinggi')
     {
         return $this->sebagai('operasional')->post(route('batches.opname', $this->batch), [
-            'alasan' => $alasan,
             'items' => [
-                ['bahan_id' => $this->alkohol->id, 'pemakaian_aktual' => $alkohol, 'keterangan' => $keterangan],
+                ['bahan_id' => $this->alkohol->id, 'pemakaian_aktual' => $alkohol, 'alasan' => $alasan, 'keterangan' => $keterangan],
                 ['bahan_id' => $this->oil->id, 'pemakaian_aktual' => '100'],
             ],
         ]);
@@ -156,8 +155,8 @@ class BatchBahanTambahanTest extends TestCase
     {
         $this->release();
 
-        $this->opname('410', null)->assertSessionHasErrors('alasan');
-        $this->opname('410', 'penguapan', '')->assertSessionHasErrors('items');
+        $this->opname('410', null)->assertSessionHasErrors('items.0.alasan');
+        $this->opname('410', 'penguapan', '')->assertSessionHasErrors('items.0.keterangan');
 
         $this->assertSame(0, $this->batch->opname()->count());
         $this->assertSame(0, StockRequest::count());
@@ -356,9 +355,9 @@ class BatchBahanTambahanTest extends TestCase
         $this->penuhi(StockRequest::firstOrFail());
 
         $this->halamanBatch()
-            ->assertSeeTextInOrder(['Stock Opname Pemakaian Bahan', 'Teoritis (BOM)', 'Tambahan', 'Total Bahan', 'Pemakaian Aktual', '400', '+10', '410'])
-            ->assertSee('name="items[0][pemakaian_aktual]" value="410"', false)
-            ->assertSee('Tersimpan 400 ml');
+            ->assertSeeTextInOrder(['Rekonsiliasi Bahan Baku', 'Resep', 'Tambahan', 'Total', 'Terpakai', '400', '+10', '410'])
+            ->assertSee('name="items[0][pemakaian_aktual]" value="400"', false)
+            ->assertDontSee('Tersimpan 400 ml');
 
         // Pemakaian yang sudah tercakup tambahan tidak minta alasan lagi dan tidak membuat request baru.
         $this->travel(1)->minutes();
@@ -369,8 +368,7 @@ class BatchBahanTambahanTest extends TestCase
         $this->travel(1)->minutes();
         $this->opname('405', null, null);
         $this->halamanBatch()
-            ->assertSee('name="items[0][pemakaian_aktual]" value="405.00"', false)
-            ->assertDontSee('Tersimpan 405');
+            ->assertSee('name="items[0][pemakaian_aktual]" value="405"', false);
     }
 
     public function test_penyesuaian_bahan_juga_mengunci_dan_terbuka_bila_request_ditolak(): void
