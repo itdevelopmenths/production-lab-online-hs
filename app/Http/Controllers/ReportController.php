@@ -6,18 +6,21 @@ use App\Models\BatchProduksi;
 use App\Models\Gudang;
 use App\Models\KartuStok;
 use App\Models\PoLeadTime;
-use App\Models\PoStage;
 use App\Models\PurchaseOrder;
 use App\Models\StockOpname;
 use App\Models\Supplier;
 use App\Models\SupplierLtStageSummary;
 use App\Models\SupplierLtSummary;
 use App\Models\SupplierProdukLtSummary;
+use App\Services\Authorization\LocationScopeService;
 use App\Services\Purchasing\SupplierLeadTimeService;
+use App\Services\Purchasing\SupplierOtifService;
 use App\Services\TransferService;
 use App\Traits\ResolvesGudangOnlyUser;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ReportController extends Controller
 {
@@ -235,6 +238,32 @@ class ReportController extends Controller
             'totalValid',
             'totalInvalid'
         ));
+    }
+
+    public function otif(Request $request, SupplierOtifService $otif, LocationScopeService $scope)
+    {
+        $this->authorize('report.otif');
+
+        // Default 12 bulan terakhir, juga untuk parameter yang dikirim kosong.
+        $sampai = $request->filled('sampai') ? $request->input('sampai') : now()->toDateString();
+        $request->merge(['sampai' => $sampai]);
+        $data = $request->validate([
+            'sampai' => ['required', 'date'],
+            'dari' => ['nullable', 'date'],
+            'supplier_id' => ['nullable', 'integer'],
+        ]);
+
+        $sampai = Carbon::parse($data['sampai']);
+        $dari = isset($data['dari']) ? Carbon::parse($data['dari']) : $sampai->copy()->subMonthsNoOverflow(12);
+        if ($dari->gt($sampai)) {
+            throw ValidationException::withMessages(['sampai' => 'Tanggal akhir tidak boleh sebelum tanggal awal.']);
+        }
+        $supplierId = isset($data['supplier_id']) ? (int) $data['supplier_id'] : null;
+
+        $ranking = $otif->ranking($otif->transaksi($dari, $sampai, $supplierId, $scope->getAccessibleWarehouseIds($request->user())));
+        $suppliers = Supplier::orderBy('nama')->get(['id', 'nama']);
+
+        return view('reports.otif', compact('ranking', 'suppliers', 'dari', 'sampai', 'supplierId'));
     }
 
     public function fulfillment()

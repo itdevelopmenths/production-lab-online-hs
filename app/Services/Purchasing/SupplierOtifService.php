@@ -10,7 +10,7 @@ use Illuminate\Support\Collection;
 
 /**
  * On Time / In Full / OTIF per supplier, dihitung langsung dari penerimaan PO yang sudah diposting.
- * Hanya membaca data. Aturan: bagian 5.10 DOKUMENTASI_FLOW_BISNIS.md.
+ * Hanya membaca data. Aturan: bagian 5.11 DOKUMENTASI_FLOW_BISNIS.md.
  */
 class SupplierOtifService
 {

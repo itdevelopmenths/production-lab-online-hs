@@ -706,6 +706,30 @@ Qty stok, PO, penerimaan, request, transfer, produksi, resep BOM, opname, penyes
 
 ---
 
+### 5.11 Performa Supplier (OTIF)
+
+Menu **Laporan → Performa Supplier (OTIF)** meranking supplier dari penerimaan PO. Hanya PO yang penerimaannya sudah diposting ke stok dan tidak dibatalkan yang dihitung. Satu PO = satu transaksi = satu invoice. Periode memakai tanggal terima (default 12 bulan terakhir).
+
+| Ukuran | Aturan |
+| :--- | :--- |
+| **On Time** | Tanggal terima sama dengan atau sebelum ETA. Dipakai ETA **terakhir** yang tersimpan di PO. |
+| **In Full** | Tidak ada bahan di PO yang punya rincian rusak, susut, reject, atau kurang kirim. |
+| **OTIF** | On Time dan In Full. |
+
+- Satu bahan gagal membuat seluruh PO tidak In Full.
+- Kelebihan kirim (free, lebih ditagih, toleransi, retur) tetap In Full. Barang free tidak menutupi bahan yang rusak atau kurang.
+- PO tanpa ETA tidak ikut On Time dan OTIF, tetapi tetap ikut In Full.
+- Penerimaan lama tanpa rincian tidak In Full bila qty yang diterima kurang dari qty PO.
+- Bahan PO yang tidak tercatat di penerimaan dianggap tidak In Full.
+- Rate = jumlah PO yang memenuhi ÷ jumlah PO yang bisa dinilai × 100%, satu angka desimal.
+- Tanggal terima pada PO bertahap adalah tanggal unloading selesai dicatat.
+
+Contoh: dari 10 PO, 8 tepat waktu, 7 lengkap, dan 6 memenuhi keduanya, maka On Time 80%, In Full 70%, OTIF 60%.
+
+Ranking diurutkan dari OTIF tertinggi, lalu In Full, jumlah PO, dan nama. Tidak ada minimum jumlah PO.
+
+---
+
 ## 6. Aturan Keamanan, Anti-Selisih & Pengendalian Operasional
 
 Untuk menjaga ketertiban stok dan keuangan, sistem menerapkan 7 aturan pengendalian otomatis:
@@ -746,6 +770,7 @@ Untuk menjaga ketertiban stok dan keuangan, sistem menerapkan 7 aturan pengendal
 | **Mutasi Stok Manual** | ✅ | ✅ | ❌ | ✅ | ✅ |
 | **Opname Fisik Gudang** | ❌ | ❌ | ✅ | ❌ | ✅ |
 | **Lihat Kartu Stok & Log Pergerakan** | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Lihat Performa Supplier (OTIF)** | ✅ | ❌ | ❌ | ❌ | ✅ |
 | **Lihat Laporan Kerusakan (Defect) & Menu Barang Rusak** | ❌ | ✅ | ✅ | ✅ | ✅ |
 | **Kelola Akun Pengguna & Wewenang Jabatan** | ❌ | ❌ | ❌ | ❌ | ✅ |
 

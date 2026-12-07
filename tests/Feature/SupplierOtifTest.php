@@ -239,4 +239,65 @@ class SupplierOtifTest extends TestCase
         $this->assertCount(1, $this->transaksi(gudangIds: [$po->gudang_id]));
         $this->assertCount(0, $this->transaksi(gudangIds: []));
     }
+
+    public static function aksesProvider(): array
+    {
+        return [
+            ['manager', 200], ['purchasing', 200],
+            ['gudang', 403], ['operasional', 403], ['fulfillment', 403],
+        ];
+    }
+
+    #[DataProvider('aksesProvider')]
+    public function test_akses_per_role(string $role, int $status): void
+    {
+        $user = User::where('email', "{$role}@heavenscent.id")->firstOrFail();
+
+        $this->actingAs($user)->get(route('reports.otif'))->assertStatus($status);
+
+        $menu = $this->actingAs($user)->get(route('reports.index'));
+        $status === 200
+            ? $menu->assertSee(route('reports.otif'))
+            : $menu->assertDontSee(route('reports.otif'));
+    }
+
+    public function test_halaman_menampilkan_ranking_dan_rincian_invoice(): void
+    {
+        $this->travelTo('2026-12-05');
+        $s = $this->supplier('PT Aroma');
+        $this->poDiterima($s);
+        $this->poDiterima($s);
+        $po = $this->poDiterima($s, ['terima' => '2026-11-12', 'rincian' => [['rusak', 10]]]);
+
+        $this->actingAs(User::where('email', 'purchasing@heavenscent.id')->firstOrFail())
+            ->get(route('reports.otif'))
+            ->assertOk()
+            ->assertSee('PT Aroma')
+            ->assertSee('66,7%')
+            ->assertSee('(2/3)')
+            ->assertSee(route('purchasing.show', $po))
+            ->assertSee('Telat 2 hari')
+            ->assertSee('Tidak In Full')
+            ->assertSee('catatan rusak');
+    }
+
+    public function test_periode_default_dua_belas_bulan_dan_parameter_kosong(): void
+    {
+        $this->travelTo('2026-12-05');
+        $this->poDiterima($this->supplier('Baru'), ['terima' => '2025-12-05']);
+        $this->poDiterima($this->supplier('Lama'), ['terima' => '2025-12-04']);
+        $this->actingAs(User::where('email', 'purchasing@heavenscent.id')->firstOrFail());
+
+        foreach ([[], ['dari' => '', 'sampai' => '', 'supplier_id' => '']] as $query) {
+            $ranking = $this->get(route('reports.otif', $query))->assertOk()->viewData('ranking');
+            $this->assertSame(['Baru'], $ranking->pluck('supplier_nama')->all());
+        }
+    }
+
+    public function test_rentang_tanggal_terbalik_ditolak(): void
+    {
+        $this->actingAs(User::where('email', 'purchasing@heavenscent.id')->firstOrFail())
+            ->get(route('reports.otif', ['dari' => '2026-11-30', 'sampai' => '2026-11-01']))
+            ->assertSessionHasErrors('sampai');
+    }
 }

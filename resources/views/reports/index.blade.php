@@ -121,6 +121,21 @@
                         <p class="text-xs text-[#667085] dark:text-gray-400 mt-1 leading-relaxed">Analisis performa durasi pengiriman supplier 9-stage, deviasi per produk, dan histori PO.</p>
                     </div>
                 </a>
+
+                @can('report.otif')
+                <a href="{{ route('reports.otif') }}" class="group relative rounded-[12px] border border-[#E8E8E8] dark:border-gray-800 bg-white dark:bg-gray-900 p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] hover:border-[#111111]/40 dark:hover:border-gray-600 transition flex items-start gap-3.5">
+                    <div class="size-[42px] rounded-[10px] border border-[#E8E8E8] dark:border-gray-800 bg-[#fafafa] dark:bg-gray-800 text-[#111111] dark:text-white group-hover:bg-[#111111] group-hover:text-white dark:group-hover:bg-white dark:group-hover:text-[#111111] transition flex items-center justify-center shrink-0">
+                        <svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center justify-between gap-2">
+                            <h5 class="text-sm font-semibold text-[#101828] dark:text-white">Performa Supplier (OTIF)</h5>
+                            <span class="text-[#667085] dark:text-gray-400 group-hover:text-[#101828] dark:group-hover:text-white group-hover:translate-x-0.5 transition text-xs font-medium">&rarr;</span>
+                        </div>
+                        <p class="text-xs text-[#667085] dark:text-gray-400 mt-1 leading-relaxed">Ranking supplier berdasarkan ketepatan waktu dan kelengkapan penerimaan PO, per invoice.</p>
+                    </div>
+                </a>
+                @endcan
             </div>
         </div>
     </div>
