@@ -268,6 +268,14 @@ Penerimaan lama tanpa rincian tetap memakai aturan lama (selisih kurang dihitung
 
 User Gudang hanya dapat melihat PO mulai tahap PO Terbit; PO pada tahap sebelumnya tidak muncul di daftar dan tidak dapat dibuka lewat tautan langsung.
 
+**Lembar Rincian Bahan untuk Supplier.** Purchasing dapat mencetak daftar bahan dan qty sebuah PO (dari browser, bisa "Save as PDF"). Lembar tidak memuat harga maupun catatan internal PO, dan hanya untuk user dengan izin `purchasing.edit`.
+
+| Kondisi PO | Letak tombol | Judul lembar |
+|---|---|---|
+| Konfirmasi Supplier (termasuk setelah ditolak Manager) | Panel tahap aktif di detail PO | Rincian Permintaan Bahan, "Bukan PO resmi, menunggu konfirmasi" |
+| Sudah disetujui Manager, termasuk selesai | Kolom aksi daftar Purchasing | Rincian Pemesanan Bahan, nama dan tanggal Manager penyetuju |
+| Perencanaan, menunggu approval, atau dibatalkan | Tidak ada | Lembar tidak dapat dibuka |
+
 #### B. PO Terkunci Setelah Approval (Tidak Ada Direct Edit maupun Revisi)
 - Seluruh data PO (barang, jumlah, harga, diskon, PPN, ongkos kirim, ETA, dan sebagainya) hanya dapat diubah pada tahap **Perencanaan** dan **Konfirmasi Supplier**, yaitu sebelum approval Manager.
 - Setelah Manager menyetujui, tidak ada lagi edit data, direct edit, maupun pengajuan revisi komitmen.

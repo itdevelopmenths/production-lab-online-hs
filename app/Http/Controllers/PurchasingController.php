@@ -217,6 +217,10 @@ class PurchasingController extends Controller
                     UiTableHelper::actionLink(route('purchasing.show', $po), 'Detail', 'eye', 'default'),
                 ];
 
+                if ($canEditUser && $po->jenisRincianBahan() === 'pemesanan') {
+                    $buttons[] = UiTableHelper::actionLink(route('purchasing.rincian-bahan', $po), 'Rincian Bahan', 'printer', 'default', ['target' => '_blank']);
+                }
+
                 $canEdit = $canEditUser && in_array($po->status, ['draft', 'diajukan', 'disetujui'], true) && $po->barangDatang->isEmpty();
                 if ($canEdit) {
                     $buttons[] = UiTableHelper::actionLink(route('purchasing.edit', $po), 'Edit', 'pencil', 'default');
@@ -623,6 +627,32 @@ class PurchasingController extends Controller
 
         return redirect()->route('purchasing.show', $purchaseOrder)
             ->with('success', "PO {$purchaseOrder->no_po} berhasil diperbarui.");
+    }
+
+    public function rincianBahan(PurchaseOrder $purchaseOrder)
+    {
+        $this->authorize('purchasing.edit');
+
+        $purchaseOrder->load([
+            'supplier',
+            // Urutan dikunci agar nomor baris sama di setiap cetakan (id berurutan waktu).
+            'items' => fn ($q) => $q->orderBy('created_at')->orderBy('id'),
+            'items.produk:id,sku,nama,satuan',
+            'stages.picUser:id,name',
+        ]);
+
+        $jenis = $purchaseOrder->jenisRincianBahan();
+        abort_if($jenis === null, 403, 'Rincian bahan belum tersedia pada tahap ini.');
+
+        $approval = $jenis === 'pemesanan'
+            ? $purchaseOrder->stages
+                ->where('stage', PoStage::STAGE_2)
+                ->where('status', 'selesai')
+                ->sortByDesc('putaran')
+                ->first()
+            : null;
+
+        return view('purchasing.rincian-bahan', ['po' => $purchaseOrder, 'jenis' => $jenis, 'approval' => $approval]);
     }
 
     public function show(PurchaseOrder $purchaseOrder)
