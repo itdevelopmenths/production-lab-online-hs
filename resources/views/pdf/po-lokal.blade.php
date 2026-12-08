@@ -8,8 +8,7 @@
         $supplier = $po->supplier;
         $gudang = $po->gudang;
         $upGudang = implode(' / ', array_filter([$gudang?->pic_nama, $gudang?->pic_telepon]));
-        $rupiah = fn ($nilai) => number_format((float) $nilai, 0, ',', '.');
-        // Qty dan harga satuan: sampai 2 desimal, nol di belakang koma dibuang.
+        // Qty dan uang: sampai 2 desimal, nol di belakang koma dibuang, agar jumlah baris sama dengan subtotal.
         $desimal = fn ($nilai) => rtrim(rtrim(number_format((float) $nilai, 2, ',', '.'), '0'), ',');
         // Baris selain Subtotal dan Grand Total hanya dicetak bila nilainya tidak nol.
         $biaya = array_filter([
@@ -51,7 +50,7 @@
                         <div>UP: {{ $supplier->kontak }}</div>
                     @endif
                     @if($supplier?->alamat)
-                        <div>Alamat: {{ $supplier->alamat }}</div>
+                        <div>Alamat: {!! nl2br(e($supplier->alamat)) !!}</div>
                     @endif
                 </div>
             </td>
@@ -64,7 +63,7 @@
                         <div>UP: {{ $upGudang }}</div>
                     @endif
                     @if($gudang?->alamat)
-                        <div>Alamat: {{ $gudang->alamat }}</div>
+                        <div>Alamat: {!! nl2br(e($gudang->alamat)) !!}</div>
                     @endif
                     @if($gudang?->jam_bongkar)
                         <div style="margin-top: 4px;">Jam Operasional Bongkar: {{ $gudang->jam_bongkar }}</div>
@@ -95,7 +94,7 @@
                     <td class="angka">{{ $desimal($item->qtyBeli()) }}</td>
                     <td class="tengah">{{ $item->satuanBeliLabel() }}</td>
                     <td class="angka">{{ $desimal($item->hargaSatuanBeli()) }}</td>
-                    <td class="angka">{{ $rupiah($item->harga_total) }}</td>
+                    <td class="angka">{{ $desimal($item->harga_total) }}</td>
                 </tr>
             @endforeach
             {{-- Template menyediakan minimal lima baris. --}}
@@ -120,17 +119,17 @@
                     <table>
                         <tr>
                             <td class="kanan tebal" style="padding: 3px 6px;">Subtotal (DPP)</td>
-                            <td class="angka tebal" style="padding: 3px 5px; width: 90px;">{{ $rupiah($po->subtotal_produk) }}</td>
+                            <td class="angka tebal" style="padding: 3px 5px; width: 90px;">{{ $desimal($po->subtotal_produk) }}</td>
                         </tr>
                         @foreach($biaya as $label => $nilai)
                             <tr>
                                 <td class="kanan tebal" style="padding: 3px 6px;">{{ $label }}</td>
-                                <td class="angka tebal" style="padding: 3px 5px;">{{ $nilai < 0 ? '-' : '' }}{{ $rupiah(abs($nilai)) }}</td>
+                                <td class="angka tebal" style="padding: 3px 5px;">{{ $nilai < 0 ? '-' : '' }}{{ $desimal(abs($nilai)) }}</td>
                             </tr>
                         @endforeach
                         <tr style="background: #E5E7EB;">
                             <td class="kanan tebal" style="padding: 4px 6px;">GRAND TOTAL</td>
-                            <td class="angka tebal" style="padding: 4px 5px; border-top: 1px solid #1F3864; border-bottom: 2px solid #1F3864;">{{ $rupiah($po->grand_total) }}</td>
+                            <td class="angka tebal" style="padding: 4px 5px; border-top: 1px solid #1F3864; border-bottom: 2px solid #1F3864;">{{ $desimal($po->grand_total) }}</td>
                         </tr>
                     </table>
                 </td>

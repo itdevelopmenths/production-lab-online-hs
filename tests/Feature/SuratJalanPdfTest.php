@@ -90,4 +90,13 @@ class SuratJalanPdfTest extends TestCase
             ->get(route('transfers.surat-jalan', $this->transfer))
             ->assertForbidden();
     }
+
+    public function test_alamat_multi_baris(): void
+    {
+        Gudang::query()->update(['alamat' => "Baris Satu\nBaris Dua"]);
+
+        $html = view('pdf.surat-jalan', ['transfer' => $this->transfer->fresh()->load(TransferController::RELASI_SURAT_JALAN)])->render();
+
+        $this->assertStringContainsString('Baris Satu<br />', $html);
+    }
 }

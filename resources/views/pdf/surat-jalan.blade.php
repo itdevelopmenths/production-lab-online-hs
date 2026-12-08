@@ -35,7 +35,7 @@
                         <div class="tebal">{{ $gudang?->nama ?? '—' }}</div>
                         <div>{{ ucwords(str_replace('_', ' ', (string) $gudang?->tipe)) }} ({{ $gudang?->kode }})</div>
                         @if($gudang?->alamat)
-                            <div>Alamat: {{ $gudang->alamat }}</div>
+                            <div>Alamat: {!! nl2br(e($gudang->alamat)) !!}</div>
                         @endif
                     </div>
                 </td>

@@ -103,7 +103,7 @@ class PurchasingCetakPoLokalTest extends TestCase
         foreach ([
             [$this->createPo('impor'), 'Cetak PO hanya tersedia untuk supplier lokal.'],
             [$this->createPo(status: 'dibatalkan'), 'PO yang dibatalkan tidak dapat dicetak.'],
-            [$this->createPo(approved: false), 'PO belum disetujui Manager.'],
+            [$this->createPo(approved: false), 'Belum ada catatan persetujuan Manager untuk PO ini.'],
         ] as [$po, $pesan]) {
             $this->actingAs($this->purchasing)
                 ->getJson(route('purchasing.cetak', $po))
@@ -254,5 +254,28 @@ class PurchasingCetakPoLokalTest extends TestCase
         unlink($file);
 
         $this->assertStringContainsString('1.234.567', $teks);
+    }
+
+    public function test_alamat_multi_baris_dicetak_per_baris(): void
+    {
+        $po = $this->createPo();
+        $po->supplier->update(['alamat' => "Jl. Satu\nBlok Dua"]);
+        $this->gudang->update(['alamat' => "Gudang Satu\nLantai Dua"]);
+
+        $html = $this->renderPo($po);
+
+        $this->assertStringContainsString('Jl. Satu<br />', $html);
+        $this->assertStringContainsString('Gudang Satu<br />', $html);
+    }
+
+    public function test_jumlah_baris_sama_dengan_subtotal_bila_ada_pecahan(): void
+    {
+        $po = $this->createPo(override: ['subtotal_produk' => 2001, 'ppn_nominal' => 0, 'grand_total' => 2001], jumlahItem: 2);
+        $po->items()->update(['harga_total' => 1000.5]);
+
+        $html = $this->renderPo($po);
+
+        $this->assertSame(2, substr_count($html, '>1.000,5<'));
+        $this->assertStringContainsString('>2.001<', $html);
     }
 }

@@ -90,7 +90,7 @@ class PurchaseOrderCetakRulesTest extends TestCase
     {
         $po = $this->createPo(approved: false);
 
-        $this->assertSame('PO belum disetujui Manager.', $po->alasanTidakBisaCetakPoLokal());
+        $this->assertSame('Belum ada catatan persetujuan Manager untuk PO ini.', $po->alasanTidakBisaCetakPoLokal());
     }
 
     public function test_latest_approval_round_wins(): void

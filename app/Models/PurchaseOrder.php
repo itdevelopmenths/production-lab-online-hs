@@ -390,7 +390,7 @@ class PurchaseOrder extends Model
         return match (true) {
             $this->supplier?->kategori !== 'lokal' => 'Cetak PO hanya tersedia untuk supplier lokal.',
             $this->isCancelled() => 'PO yang dibatalkan tidak dapat dicetak.',
-            $this->approvalSelesai() === null => 'PO belum disetujui Manager.',
+            $this->approvalSelesai() === null => 'Belum ada catatan persetujuan Manager untuk PO ini.',
             default => null,
         };
     }
