@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class TransferItem extends Model
 {
@@ -17,6 +18,7 @@ class TransferItem extends Model
         'produk_id',
         'request_item_id',
         'qty_dikirim',
+        'qty_diminta',
         'qty_diterima',
         'qty_baik',
         'qty_rusak',
@@ -25,10 +27,16 @@ class TransferItem extends Model
 
     protected $casts = [
         'qty_dikirim' => 'decimal:2',
+        'qty_diminta' => 'decimal:2',
         'qty_diterima' => 'decimal:2',
         'qty_baik' => 'decimal:2',
         'qty_rusak' => 'decimal:2',
     ];
+
+    public function pickingItems(): HasMany
+    {
+        return $this->hasMany(PickingListItem::class, 'transfer_item_id');
+    }
 
     public function transfer(): BelongsTo
     {

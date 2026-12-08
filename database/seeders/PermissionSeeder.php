@@ -24,6 +24,7 @@ class PermissionSeeder extends Seeder
             'stok.view', 'stok.view.all', 'stok.mutasi', 'stok.opname', 'stok.ledger.view',
             'stok.hpp_produk_jadi.view',
             'lokasi.kelola', 'lokasi.mutasi', 'lokasi.koreksi',
+            'picking.kelola', 'picking.override', 'picking.cetak',
 
             // Purchasing
             'purchasing.view', 'purchasing.price.view', 'purchasing.create', 'purchasing.edit',
@@ -103,6 +104,7 @@ class PermissionSeeder extends Seeder
             'produk.view', 'gudang.view', 'supplier.view', 'uom.view', 'bom.view',
             'stok.view', 'stok.mutasi', 'stok.ledger.view',
             'lokasi.kelola', 'lokasi.mutasi',
+            'picking.kelola', 'picking.override', 'picking.cetak',
             'purchasing.view', 'purchasing.receive',
             'request.view',
             'transfer.view',

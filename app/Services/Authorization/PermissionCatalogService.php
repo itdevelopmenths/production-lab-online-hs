@@ -215,6 +215,15 @@ class PermissionCatalogService
                         'lokasi.koreksi' => 'Aktivasi Lokasi Rak & Koreksi ke Area Penerimaan',
                     ],
                 ],
+                'picking' => [
+                    'label' => 'Picking List',
+                    'icon' => 'circle-stack',
+                    'actions' => [
+                        'picking.kelola' => 'Buat & Ubah Picking List',
+                        'picking.override' => 'Pilih Lot di Luar Urutan FIFO',
+                        'picking.cetak' => 'Cetak Picking List',
+                    ],
+                ],
                 'analisa' => [
                     'label' => 'Analisa Kebutuhan Stok',
                     'icon' => 'chart-bar',

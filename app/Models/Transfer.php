@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Transfer extends Model
 {
@@ -56,6 +57,11 @@ class Transfer extends Model
     public function items(): HasMany
     {
         return $this->hasMany(TransferItem::class, 'transfer_id');
+    }
+
+    public function pickingList(): HasOne
+    {
+        return $this->hasOne(PickingList::class, 'transfer_id');
     }
 
     public function request(): BelongsTo
