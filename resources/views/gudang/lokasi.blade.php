@@ -22,7 +22,7 @@
                     <x-button type="submit" variant="primary" size="sm" :disabled="! $aktivasiDibuka || $selisih->isNotEmpty()">Aktifkan</x-button>
                 </form>
                 @unless ($aktivasiDibuka)
-                    <p class="mt-1 text-xs text-text-muted">Menunggu fitur Picking List. Tanpa itu, semua pengiriman barang rak dari gudang ini akan ditolak.</p>
+                    <p class="mt-1 text-xs text-text-muted">Aktivasi lokasi rak sedang dikunci oleh pengaturan sistem.</p>
                 @endunless
             @endif
         </div>

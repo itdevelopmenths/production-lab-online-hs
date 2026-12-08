@@ -69,7 +69,11 @@ class SaldoAwalLokasiService
         $lots = $this->bacaFile($gudangId, $path);
 
         return DB::transaction(function () use ($gudangId, $lots) {
-            // Bagian D: bila picking_list_items kelak merujuk lot, penghapusan ini harus disesuaikan.
+            // Dikunci dan diperiksa ulang: gudang bisa diaktifkan selagi file dibaca.
+            Gudang::lockForUpdate()->findOrFail($gudangId);
+            $this->pastikanBelumAktif($gudangId);
+
+            // Baris Picking List lama tetap ada: stok_lokasi_id-nya nullOnDelete.
             StokLokasi::where('gudang_id', $gudangId)->delete();
 
             foreach ($lots as $lot) {
@@ -121,7 +125,7 @@ class SaldoAwalLokasiService
     public function aktifkan(int $gudangId): void
     {
         if (! config('lokasi.aktivasi_dibuka')) {
-            throw new LokasiException('Aktivasi lokasi rak belum dibuka. Menunggu fitur Picking List.');
+            throw new LokasiException('Aktivasi lokasi rak sedang dikunci.');
         }
 
         DB::transaction(function () use ($gudangId) {
@@ -252,6 +256,7 @@ class SaldoAwalLokasiService
                 ! $lokasiId => "lokasi \"{$data['lokasi']}\" tidak dikenal atau nonaktif",
                 $qty === null => "qty \"{$data['sisa stok fifo']}\" tidak terbaca (titik = ribuan, koma = desimal)",
                 $qty < 0 => "qty {$data['sisa stok fifo']} negatif",
+                floor($qty) != $qty => "qty {$data['sisa stok fifo']} harus bulat",
                 $tanggal === null => "tanggal FIFO \"{$data['tanggal fifo']}\" kosong atau tidak terbaca",
                 $tanggal >= $besok => "tanggal FIFO {$data['tanggal fifo']} di masa depan",
                 default => null,

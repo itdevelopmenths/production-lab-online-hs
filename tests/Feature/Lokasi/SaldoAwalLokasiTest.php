@@ -12,6 +12,7 @@ use App\Services\Lokasi\SaldoAwalLokasiService;
 use App\Services\StokService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -61,6 +62,36 @@ class SaldoAwalLokasiTest extends TestCase
             return $e->getMessage();
         }
         $this->fail('Seharusnya ditolak.');
+    }
+
+    public function test_aktivasi_dibuka_secara_bawaan(): void
+    {
+        $this->assertTrue((require config_path('lokasi.php'))['aktivasi_dibuka']);
+    }
+
+    public function test_qty_desimal_ditolak_dan_tidak_menyimpan_apa_pun(): void
+    {
+        $pesan = $this->ditolak(fn () => $this->muat("B-RAK-1,01/11/2026,x,RB01-L01-B01,10\nB-RAK-1,02/11/2026,x,RB01-L01-B01,\"12,5\"\n"));
+
+        $this->assertStringContainsString('harus bulat', $pesan);
+        $this->assertSame(0, StokLokasi::count());
+    }
+
+    public function test_muat_memeriksa_ulang_status_aktif_di_dalam_transaksi(): void
+    {
+        // Meniru aktivasi yang terjadi selagi file dibaca.
+        $diaktifkan = false;
+        DB::listen(function ($query) use (&$diaktifkan) {
+            if (! $diaktifkan && str_contains($query->sql, 'from "produk"')) {
+                $diaktifkan = true;
+                DB::table('gudang')->where('id', $this->pusat->id)->update(['pakai_lokasi_rak' => true]);
+            }
+        });
+
+        $this->ditolak(fn () => $this->muat("B-RAK-1,01/11/2026,x,RB01-L01-B01,10\n"));
+
+        $this->assertTrue($diaktifkan);
+        $this->assertSame(0, StokLokasi::count());
     }
 
     public function test_parse_qty_dan_tanggal(): void
@@ -149,7 +180,7 @@ class SaldoAwalLokasiTest extends TestCase
 
         $this->pusat->forceFill(['allow_negative_stock' => false])->save();
         config(['lokasi.aktivasi_dibuka' => false]);
-        $this->assertStringContainsString('Picking List', $this->ditolak(fn () => $this->saldoAwal->aktifkan($this->pusat->id)));
+        $this->assertStringContainsString('dikunci', $this->ditolak(fn () => $this->saldoAwal->aktifkan($this->pusat->id)));
 
         $this->assertFalse((bool) $this->pusat->fresh()->pakai_lokasi_rak);
     }
@@ -191,7 +222,7 @@ class SaldoAwalLokasiTest extends TestCase
         $this->get(route('gudang.lokasi.show', $this->pusat))
             ->assertOk()
             ->assertSee('B-RAK-1')
-            ->assertSee('Menunggu fitur Picking List');
+            ->assertSee('sedang dikunci');
 
         $this->get(route('lokasi-rak.index', ['gudang_id' => $this->pusat->id]))->assertSee(route('gudang.lokasi.show', $this->pusat));
     }

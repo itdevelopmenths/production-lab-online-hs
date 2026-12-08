@@ -1,6 +1,6 @@
 <?php
 
 return [
-    // Dibuka bersama fitur Picking List. Tanpa Picking List, pengiriman barang rak ditolak.
-    'aktivasi_dibuka' => false,
+    // Saklar pengaman: false mengunci tombol Aktifkan lokasi rak di semua gudang.
+    'aktivasi_dibuka' => true,
 ];

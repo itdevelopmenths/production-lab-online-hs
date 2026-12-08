@@ -48,6 +48,6 @@ class SkemaLokasiTest extends TestCase
     {
         $this->seed();
         $this->assertSame(0, (int) Gudang::where('kode', 'GD-PUSAT')->value('pakai_lokasi_rak'));
-        $this->assertFalse(config('lokasi.aktivasi_dibuka'));
+        $this->assertTrue(config('lokasi.aktivasi_dibuka'));
     }
 }

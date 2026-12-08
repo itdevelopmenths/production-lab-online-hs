@@ -74,6 +74,8 @@ class UbahPickingListTest extends TestCase
         $this->ditolak(fn () => $this->picking->nonFifo($t1->pickingList, $t2->items[0], [$lot->id => 5], 'uji'));
         $this->ditolak(fn () => $this->picking->kembaliFifo($t1->pickingList, $t2->items[0]));
         $this->ditolak(fn () => $this->picking->ubahQty($t1->pickingList, [$t2->pickingList->items[0]->id => 5], 'uji'));
+
+        $this->assertSame([10.0, 10.0], [$t1->pickingList->items()->sole()->qty_ambil, $t2->pickingList->items()->sole()->qty_ambil]);
     }
 
     public function test_turunkan_qty_menurunkan_qty_kirim_dan_melepas_cadangan(): void
