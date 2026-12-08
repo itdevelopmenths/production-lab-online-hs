@@ -89,7 +89,8 @@
     </div>
 
     <!-- Teleported Dropdown Panel (Never Clipped by Overflow-Hidden Modals or Table Wrappers) -->
-    <template x-teleport="body">
+    {{-- @product-selected di sini meneruskan event dari <body> kembali ke form pemakai komponen. --}}
+    <template x-teleport="body" @product-selected="">
         <div
             x-show="open"
             x-cloak

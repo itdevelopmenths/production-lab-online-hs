@@ -124,4 +124,10 @@ class MutasiManualRakTest extends TestCase
         $this->assertSame(['RB01-L01-B01', '2026-11-01'], [$info['lot'][0]['kode'], $info['lot'][0]['tanggal_fifo']]);
         $this->assertEquals(5, $info['lot'][0]['qty']);
     }
+
+    public function test_pilihan_produk_di_dropdown_sampai_ke_form_mutasi(): void
+    {
+        // Dropdown dipindah ke <body>; tanpa penerusan event, form tidak pernah tahu barang mana yang dipilih.
+        $this->get(route('stok.index'))->assertSee('<template x-teleport="body" @product-selected', false);
+    }
 }
