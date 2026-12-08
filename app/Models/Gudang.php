@@ -24,11 +24,13 @@ class Gudang extends Model
         'pic_nama',
         'pic_telepon',
         'jam_bongkar',
+        'pakai_lokasi_rak',
     ];
 
     protected $casts = [
         'is_pusat' => 'boolean',
         'allow_negative_stock' => 'boolean',
+        'pakai_lokasi_rak' => 'boolean',
     ];
 
     /**

@@ -23,6 +23,7 @@ class PermissionSeeder extends Seeder
             // Stok & Mutasi
             'stok.view', 'stok.view.all', 'stok.mutasi', 'stok.opname', 'stok.ledger.view',
             'stok.hpp_produk_jadi.view',
+            'lokasi.kelola', 'lokasi.mutasi', 'lokasi.koreksi',
 
             // Purchasing
             'purchasing.view', 'purchasing.price.view', 'purchasing.create', 'purchasing.edit',
@@ -101,6 +102,7 @@ class PermissionSeeder extends Seeder
         self::sinkronAwal($gudang, self::denganIzinGranular([
             'produk.view', 'gudang.view', 'supplier.view', 'uom.view', 'bom.view',
             'stok.view', 'stok.mutasi', 'stok.ledger.view',
+            'lokasi.kelola', 'lokasi.mutasi',
             'purchasing.view', 'purchasing.receive',
             'request.view',
             'transfer.view',

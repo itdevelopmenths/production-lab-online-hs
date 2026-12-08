@@ -14,6 +14,11 @@ class Kategori extends Model
 
     protected $fillable = [
         'nama',
+        'dicatat_di_rak',
+    ];
+
+    protected $casts = [
+        'dicatat_di_rak' => 'boolean',
     ];
 
     public function varians(): HasMany

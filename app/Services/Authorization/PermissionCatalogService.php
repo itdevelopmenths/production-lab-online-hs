@@ -206,6 +206,15 @@ class PermissionCatalogService
                         'stok.hpp_produk_jadi.view' => 'Lihat HPP Produk Jadi (Snapshot Batch & FIFO)',
                     ],
                 ],
+                'lokasi' => [
+                    'label' => 'Lokasi Rak',
+                    'icon' => 'circle-stack',
+                    'actions' => [
+                        'lokasi.kelola' => 'Kelola Master Lokasi Rak & Saldo Awal',
+                        'lokasi.mutasi' => 'Penempatan & Pindah Lokasi',
+                        'lokasi.koreksi' => 'Aktivasi Lokasi Rak & Koreksi ke Area Penerimaan',
+                    ],
+                ],
                 'analisa' => [
                     'label' => 'Analisa Kebutuhan Stok',
                     'icon' => 'chart-bar',
