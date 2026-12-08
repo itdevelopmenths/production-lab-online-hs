@@ -14,6 +14,7 @@ use App\Models\TransferItem;
 use App\Models\User;
 use App\Services\Purchasing\RincianPenerimaanService;
 use App\Services\Lokasi\LokasiKonteks;
+use App\Services\Picking\PickingListService;
 use App\Services\Stok\LapisanKonteks;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -27,7 +28,7 @@ class TransferService
 {
     protected StokService $stokService;
 
-    public function __construct(StokService $stokService)
+    public function __construct(StokService $stokService, private readonly PickingListService $picking)
     {
         $this->stokService = $stokService;
     }
@@ -141,6 +142,7 @@ class TransferService
                     'produk_id' => $item['produk_id'],
                     'request_item_id' => $requestId ? ($item['request_item_id'] ?? null) : null,
                     'qty_dikirim' => $qty,
+                    'qty_diminta' => $qty,
                     'qty_rusak' => 0,
                 ]);
             }
@@ -149,6 +151,9 @@ class TransferService
             if ($requestId) {
                 StockRequest::where('id', $requestId)->update(['status' => 'diproses']);
             }
+
+            // Gudang asal berlokasi: rekomendasi lot dan cadangannya dibuat sekarang.
+            $this->picking->buat($transfer);
 
             return $transfer;
         });
