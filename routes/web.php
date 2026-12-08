@@ -259,6 +259,13 @@ Route::middleware('auth')->group(function () {
             ->middleware('can:transfer.create')->name('store');
         Route::get('{transfer}', [\App\Http\Controllers\TransferController::class, 'show'])->name('show');
         Route::get('{transfer}/surat-jalan', [\App\Http\Controllers\TransferController::class, 'suratJalan'])->name('surat-jalan');
+        Route::middleware('can:picking.kelola')->prefix('{transfer}/picking')->name('picking.')->group(function () {
+            Route::post('/', [\App\Http\Controllers\PickingListController::class, 'buat'])->name('buat');
+            Route::put('pic', [\App\Http\Controllers\PickingListController::class, 'pic'])->name('pic');
+            Route::post('siap-ambil', [\App\Http\Controllers\PickingListController::class, 'siapAmbil'])->name('siap-ambil');
+            Route::put('item/{item}', [\App\Http\Controllers\PickingListController::class, 'item'])->name('item');
+            Route::put('qty', [\App\Http\Controllers\PickingListController::class, 'qty'])->name('qty');
+        });
         Route::post('{transfer}/ship', [\App\Http\Controllers\TransferController::class, 'ship'])
             ->middleware('can:transfer.ship')->name('ship');
         Route::post('{transfer}/receive', [\App\Http\Controllers\TransferController::class, 'receive'])

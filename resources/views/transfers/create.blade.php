@@ -108,6 +108,7 @@
                 items: @js($initialItems),
                 products: @js($products),
                 activeRow: null,
+                gudangBerlokasi: @js($gudangBerlokasi->values()),
                 submitAction: 'save_draft',
                 submittedAttempt: false,
                 submitting: false,
@@ -757,7 +758,8 @@
                         <button type="submit" name="action" value="save_draft" @click="submitAction = 'save_draft'" :disabled="submitting" class="px-4 py-2 text-xs font-medium border border-border bg-card hover:bg-muted text-foreground transition cursor-pointer disabled:opacity-50 rounded-[6px]">
                             Simpan Sebagai Draft
                         </button>
-                        <button type="submit" name="action" value="ship" @click="submitAction = 'ship'" :disabled="submitting" class="px-4 py-2 text-xs font-medium bg-primary hover:bg-primary/90 text-primary-foreground transition shadow-xs cursor-pointer disabled:opacity-50 rounded-[6px]">
+                        <span x-show="gudangBerlokasi.includes(String(gudangAsalId))" x-cloak class="text-[11px] text-muted-foreground">Kirim setelah Picking List Siap Ambil.</span>
+                        <button x-show="!gudangBerlokasi.includes(String(gudangAsalId))" type="submit" name="action" value="ship" @click="submitAction = 'ship'" :disabled="submitting" class="px-4 py-2 text-xs font-medium bg-primary hover:bg-primary/90 text-primary-foreground transition shadow-xs cursor-pointer disabled:opacity-50 rounded-[6px]">
                             Kirim Sekarang (In Transit - Potong Stok)
                         </button>
                     </div>

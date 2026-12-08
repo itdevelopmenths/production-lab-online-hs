@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\BatchProduksi;
 use App\Models\Gudang;
+use App\Models\PickingList;
 use App\Models\Produk;
 use App\Models\StockRequest;
 use App\Models\Transfer;
 use App\Rules\QtyBulat;
 use App\Services\Authorization\InventoryTransferAuthorizationService;
 use App\Services\Authorization\LocationScopeService;
+use App\Services\Picking\PickingListService;
 use App\Services\StokService;
 use App\Services\TransferService;
 use App\Support\UiTableHelper;
@@ -284,7 +286,10 @@ class TransferController extends Controller
                 ->get()
             : collect();
 
+        $gudangBerlokasi = Gudang::where('pakai_lokasi_rak', true)->pluck('id')->map(fn ($id) => (string) $id);
+
         return view('transfers.create', compact(
+            'gudangBerlokasi',
             'requestOptions',
             'stockRequest',
             'batch',
@@ -438,7 +443,29 @@ class TransferController extends Controller
                 : 'Akun Anda tidak memiliki izin menerima transfer kategori ini. Hubungi manager untuk pengaturan izin.';
         }
 
-        return view('transfers.show', compact('transfer', 'canShip', 'canReceive', 'canCancel', 'isManager', 'receiveBlockReason'));
+        $layananPicking = app(PickingListService::class);
+        $picking = PickingList::with(['items.lokasi', 'pic'])->where('transfer_id', $transfer->id)->first();
+        $perluPicking = $transfer->status === 'draft' && $layananPicking->perlu($transfer);
+
+        // Gudang berlokasi baru bisa mengirim setelah Picking List Siap Ambil.
+        if ($perluPicking && $picking?->status !== 'siap_ambil') {
+            $canShip = false;
+        }
+
+        $bolehKelolaPicking = $transfer->status === 'draft'
+            && $user->can('picking.kelola')
+            && $this->locationScope->canAccessWarehouse($user, (int) $transfer->gudang_asal_id);
+        $ubahPicking = $bolehKelolaPicking && $picking?->bisaDiubah();
+        $rincianPicking = $picking ? $layananPicking->rincian($transfer, $picking) : collect();
+        $lotPilihan = $ubahPicking && $user->can('picking.override')
+            ? $rincianPicking->mapWithKeys(fn (array $r) => [$r['item']->id => $layananPicking->lotPilihan($picking, $r['item'])])
+            : collect();
+        $calonPic = $ubahPicking ? $layananPicking->calonPic((int) $picking->gudang_id) : collect();
+
+        return view('transfers.show', compact(
+            'transfer', 'canShip', 'canReceive', 'canCancel', 'isManager', 'receiveBlockReason',
+            'picking', 'perluPicking', 'bolehKelolaPicking', 'ubahPicking', 'rincianPicking', 'lotPilihan', 'calonPic'
+        ));
     }
 
     public function ship(Request $request, Transfer $transfer): RedirectResponse

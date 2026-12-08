@@ -274,11 +274,62 @@ class PickingListService
     }
 
     /**
+     * Data panel di detail Transfer: satu baris per barang rak beserta lot yang diambil.
+     *
+     * @return Collection<int, array{item: TransferItem, baris: Collection, cukup: bool}>
+     */
+    public function rincian(Transfer $transfer, PickingList $picking): Collection
+    {
+        $baris = $picking->items->groupBy('transfer_item_id');
+
+        return $transfer->items
+            ->filter(fn (TransferItem $item) => $baris->has($item->id) || $this->lokasiRak->berlaku((int) $item->produk_id, (int) $picking->gudang_id))
+            ->map(fn (TransferItem $item) => [
+                'item' => $item,
+                'baris' => $baris->get($item->id, collect())->sortBy('urutan')->values(),
+                'cukup' => (float) $item->qty_dikirim >= (float) ($item->qty_diminta ?? $item->qty_dikirim),
+            ])
+            ->values();
+    }
+
+    /**
+     * Lot yang bisa dipilih untuk NON FIFO. Cadangan milik item ini sendiri dihitung bebas.
+     *
+     * @return Collection<int, array{id: int, kode: string, tanggal_fifo: string, bebas: float, dipilih: float}>
+     */
+    public function lotPilihan(PickingList $picking, TransferItem $item): Collection
+    {
+        $lots = $this->lotCalon((int) $picking->gudang_id, (int) $item->produk_id, kunci: false);
+        $dicadangkan = $this->cadangan->perLot($lots->pluck('id')->all());
+        $milik = $picking->items()->where('transfer_item_id', $item->id)->pluck('qty_ambil', 'stok_lokasi_id');
+
+        return $lots->map(function (StokLokasi $lot) use ($dicadangkan, $milik) {
+            $dipilih = (float) ($milik[$lot->id] ?? 0);
+
+            return [
+                'id' => $lot->id,
+                'kode' => $lot->lokasi->kode,
+                'tanggal_fifo' => $lot->tanggal_fifo->format('d/m/Y'),
+                'bebas' => (float) floor(round($lot->qty_sisa - ($dicadangkan[$lot->id] ?? 0) + $dipilih, 2)),
+                'dipilih' => $dipilih,
+            ];
+        })->filter(fn (array $lot) => $lot['bebas'] > 0)->values();
+    }
+
+    /** @return Collection<int, User> user yang boleh menjadi PIC di gudang ini */
+    public function calonPic(int $gudangId): Collection
+    {
+        return User::with(['roles.permissions', 'permissions'])->orderBy('name')->get()
+            ->filter(fn (User $orang) => $this->akses->canAccessWarehouse($orang, $gudangId))
+            ->values();
+    }
+
+    /**
      * Lot yang boleh diambil, terkunci, urut tanggal FIFO, kode lokasi, lalu waktu lot dibuat.
      *
      * @return Collection<int, StokLokasi>
      */
-    private function lotCalon(int $gudangId, int $produkId): Collection
+    private function lotCalon(int $gudangId, int $produkId, bool $kunci = true): Collection
     {
         return StokLokasi::with('lokasi')
             ->where('gudang_id', $gudangId)
@@ -286,7 +337,7 @@ class PickingListService
             ->where('qty_sisa', '>', 0)
             ->whereHas('lokasi', fn ($q) => $q->where('is_active', true)->where('tipe', '<>', LokasiRak::TIPE_KARANTINA))
             ->orderBy('id')
-            ->lockForUpdate()
+            ->when($kunci, fn ($q) => $q->lockForUpdate())
             ->get()
             ->sortBy(fn (StokLokasi $lot) => [$lot->tanggal_fifo->toDateString(), $lot->lokasi->kode, (string) $lot->created_at, $lot->id])
             ->values();

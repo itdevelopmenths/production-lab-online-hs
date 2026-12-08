@@ -172,6 +172,10 @@
         </div>
         @endif
 
+        @if($picking || $perluPicking)
+            @include('transfers._picking')
+        @endif
+
         {{-- Items Table --}}
         <x-card class="tbl-modern" variant="elevated" title="Rincian Barang Mutasi" subtitle="Daftar produk, volume pengiriman, serta verifikasi barang baik vs rusak" :noPadding="true">
             <x-slot:icon>
