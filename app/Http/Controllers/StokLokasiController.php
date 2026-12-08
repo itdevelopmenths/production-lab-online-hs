@@ -161,10 +161,18 @@ class StokLokasiController extends Controller
 
     private function filter(Request $request): array
     {
+        $gudangId = $request->integer('gudang_id') ?: null;
+        $lokasiId = $request->integer('lokasi_id') ?: null;
+
+        // Ganti gudang tetap membawa lokasi lama, yang tidak lagi tampil di dropdown.
+        if ($gudangId && $lokasiId && ! LokasiRak::whereKey($lokasiId)->where('gudang_id', $gudangId)->exists()) {
+            $lokasiId = null;
+        }
+
         return [
-            'gudang_id' => $request->integer('gudang_id') ?: null,
+            'gudang_id' => $gudangId,
             'produk_id' => $request->integer('produk_id') ?: null,
-            'lokasi_id' => $request->integer('lokasi_id') ?: null,
+            'lokasi_id' => $lokasiId,
             'kategori_id' => $request->integer('kategori_id') ?: null,
             'rak' => $request->string('rak')->toString() ?: null,
             'status_bin' => $request->string('status_bin')->toString() ?: null,

@@ -207,4 +207,22 @@ class UbahPickingListTest extends TestCase
         $this->picking->ubahQty($t->pickingList, [$baris->id => 50], null);
         $this->assertSame(['Bin atas', null], [$baris->fresh()->alasan_override, $baris->fresh()->alasan_qty]);
     }
+
+    /** Sebelum ada alasan_qty, alasan pengurangan qty disimpan di alasan_override baris FIFO. */
+    public function test_migration_memindahkan_alasan_qty_lama_milik_baris_fifo(): void
+    {
+        $lot = $this->isi($this->binA, 100);
+        $fifo = $this->transfer([[$this->botol->id, 10]])->pickingList->items()->firstOrFail();
+        $kedua = $this->transfer([[$this->botol->id, 10]]);
+        $this->picking->nonFifo($kedua->pickingList, $kedua->items[0], [$lot->id => 10], 'Bin atas');
+        $nonFifo = $kedua->pickingList->items()->firstOrFail();
+        $fifo->forceFill(['alasan_override' => 'Fisik kurang'])->save();
+        $migration = require database_path('migrations/2026_12_09_000003_add_alasan_qty_to_picking_list_items.php');
+
+        $migration->down();
+        $migration->up();
+
+        $this->assertSame([null, 'Fisik kurang'], [$fifo->fresh()->alasan_override, $fifo->fresh()->alasan_qty]);
+        $this->assertSame(['Bin atas', null], [$nonFifo->fresh()->alasan_override, $nonFifo->fresh()->alasan_qty]);
+    }
 }

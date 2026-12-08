@@ -48,7 +48,10 @@ class LokasiService
             $gudang = DB::table('gudang')->where('id', $kartu->gudang_id)->value('nama');
             $proses = ucwords(str_replace('_', ' ', (string) $kartu->referensi_tipe));
 
-            throw new LokasiException("Barang {$sku} dicatat per rak di {$gudang}. Proses {$proses} belum bisa memilih lokasi rak, jadi stok tidak diubah. Hubungi admin.");
+            // Mutasi Manual selalu membawa lokasi; mutasi_manual tanpa lokasi berarti Stock Opname.
+            throw new LokasiException(! $konteks && $kartu->referensi_tipe === 'mutasi_manual'
+                ? "Barang {$sku} dicatat per rak di {$gudang}, jadi tidak bisa lewat Stock Opname. Pakai Mutasi Manual dan pilih lokasinya."
+                : "Barang {$sku} dicatat per rak di {$gudang}. Proses {$proses} belum bisa memilih lokasi rak, jadi stok tidak diubah. Hubungi admin.");
         }
 
         $qty = round((float) $kartu->qty, 2);
@@ -173,7 +176,7 @@ class LokasiService
 
     private function keluarkanFifo(KartuStok $kartu, $query, float $qty): void
     {
-        // Dikunci urut id (sama dengan penulis lot lain), baru diurutkan FIFO.
+        // Dikunci urut id, baru diurutkan FIFO.
         $lots = $query->where('qty_sisa', '>', 0)->orderBy('id')->lockForUpdate()->get()
             ->sortBy(fn (StokLokasi $lot) => [$lot->tanggal_fifo->toDateString(), $lot->id])
             ->values();

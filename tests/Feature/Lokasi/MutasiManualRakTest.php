@@ -7,6 +7,7 @@ use App\Models\Produk;
 use App\Models\StokLokasi;
 use App\Services\StokService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class MutasiManualRakTest extends TestCase
@@ -20,7 +21,7 @@ class MutasiManualRakTest extends TestCase
         $this->siapkanRak();
     }
 
-    private function mutasi(string $tipe, float $qty, array $extra = []): \Illuminate\Testing\TestResponse
+    private function mutasi(string $tipe, float $qty, array $extra = []): TestResponse
     {
         return $this->post(route('stok.mutasi'), array_merge([
             'produk_id' => $this->botol->id, 'gudang_id' => $this->pusat->id, 'tipe' => $tipe, 'qty' => $qty,
@@ -108,7 +109,7 @@ class MutasiManualRakTest extends TestCase
         $this->isi($this->binA, 10);
 
         $this->post(route('stok.opname.store'), ['produk_id' => $this->botol->id, 'gudang_id' => $this->pusat->id, 'qty_fisik' => 8])
-            ->assertSessionHas('error');
+            ->assertSessionHas('error', "Barang B-RAK-1 dicatat per rak di {$this->pusat->nama}, jadi tidak bisa lewat Stock Opname. Pakai Mutasi Manual dan pilih lokasinya.");
 
         $this->assertEquals(10, $this->saldo());
     }

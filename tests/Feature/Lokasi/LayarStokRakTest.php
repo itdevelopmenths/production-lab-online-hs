@@ -6,6 +6,7 @@ use App\Models\BarangDatang;
 use App\Models\BarangDatangItem;
 use App\Models\Gudang;
 use App\Models\Kategori;
+use App\Models\LokasiRak;
 use App\Models\Produk;
 use App\Models\PurchaseOrder;
 use App\Models\StokLokasi;
@@ -237,5 +238,18 @@ class LayarStokRakTest extends TestCase
 
         $kosong = $this->get(route('stok.lokasi.export', ['tab' => 'fifo', 'cari' => 'tidak-ada']))->assertOk()->streamedContent();
         $this->assertSame(1, substr_count(trim($kosong), "\n") + 1);
+    }
+
+    /** Lokasi milik gudang lain tidak tampil di dropdown, jadi tidak boleh ikut menyaring diam-diam. */
+    public function test_filter_lokasi_milik_gudang_lain_diabaikan(): void
+    {
+        $ops = Gudang::where('kode', 'GD-OPS')->firstOrFail();
+        $ops->forceFill(['pakai_lokasi_rak' => true, 'allow_negative_stock' => false])->save();
+        $binOps = LokasiRak::create(['gudang_id' => $ops->id, 'kode' => 'RB09-L01-B01', 'rak' => 'RB09', 'level' => 'L01', 'bin' => 'B01', 'tipe' => 'simpan', 'is_active' => true]);
+        app(StokService::class)->masuk($this->botol->id, $ops->id, 4, 'mutasi_manual', lokasi: LokasiKonteks::masuk($binOps->id, '2026-11-01'));
+
+        $baris = $this->baris('fifo', ['gudang_id' => $ops->id, 'lokasi_id' => $this->binA->id]);
+
+        $this->assertSame(['RB09-L01-B01'], array_column($baris, 'kode_lokasi'));
     }
 }
