@@ -17,6 +17,8 @@ use Illuminate\Support\Str;
  */
 class LokasiService
 {
+    public function __construct(private readonly CadanganService $cadangan) {}
+
     /** Aturan rak berlaku hanya bila gudang berlokasi DAN kategori barang dicatat di rak. */
     public function berlaku(int $produkId, int $gudangId): bool
     {
@@ -85,6 +87,7 @@ class LokasiService
             if ($total > $lot->qty_sisa) {
                 throw new LokasiException("Qty pindah ({$total}) melebihi isi lot ({$lot->qty_sisa}).");
             }
+            $this->pastikanBebas($lot, $total, $this->cadangan->perLot([$lot->id]));
 
             $kelompok = (string) Str::uuid();
             $tanggalFifo = $lot->tanggal_fifo->toDateString();
@@ -164,18 +167,26 @@ class LokasiService
     {
         $lots = $query->where('qty_sisa', '>', 0)->orderBy('tanggal_fifo')->orderBy('id')->lockForUpdate()->get();
 
+        $dicadangkan = $this->cadangan->perLot($lots->pluck('id')->all());
+
         $sisa = $qty;
         foreach ($lots as $lot) {
             if ($sisa <= 0) {
                 break;
             }
-            $ambil = min($lot->qty_sisa, $sisa);
+            $ambil = min(round($lot->qty_sisa - ($dicadangkan[$lot->id] ?? 0), 2), $sisa);
+            if ($ambil <= 0) {
+                continue;
+            }
             $this->kurangiLot($kartu, $lot, $ambil);
             $sisa = round($sisa - $ambil, 2);
         }
 
         if ($sisa > 0) {
-            throw new LokasiException('Stok di lokasi tidak cukup untuk dikeluarkan.');
+            $penahan = $dicadangkan ? $this->cadangan->nomorPenahan(array_keys($dicadangkan)) : '';
+
+            throw new LokasiException('Stok di lokasi tidak cukup untuk dikeluarkan.'
+                .($penahan ? " Sebagian dicadangkan {$penahan}." : ''));
         }
     }
 
@@ -186,7 +197,8 @@ class LokasiService
             throw new LokasiException('Jumlah qty yang diambil dari lot tidak sama dengan qty keluar.');
         }
 
-        $lots = $this->lot($kartu)->whereIn('id', array_keys($ambil))->lockForUpdate()->get()->keyBy('id');
+        $lots = $this->lot($kartu)->whereIn('id', array_keys($ambil))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $dicadangkan = $this->cadangan->perLot($lots->keys()->all());
 
         foreach ($ambil as $lotId => $jumlah) {
             $jumlah = round((float) $jumlah, 2);
@@ -195,8 +207,23 @@ class LokasiService
             if (! $lot || $jumlah <= 0 || $jumlah > $lot->qty_sisa) {
                 throw new LokasiException('Qty ambil melebihi isi lot, atau lot tidak ditemukan di gudang ini.');
             }
+            $this->pastikanBebas($lot, $jumlah, $dicadangkan);
 
             $this->kurangiLot($kartu, $lot, $jumlah);
+        }
+    }
+
+    /**
+     * Qty yang dicadangkan Picking List tidak boleh dipindah atau diambil dokumen lain.
+     *
+     * @param  array<int, float>  $dicadangkan
+     */
+    private function pastikanBebas(StokLokasi $lot, float $qty, array $dicadangkan): void
+    {
+        $bebas = round($lot->qty_sisa - ($dicadangkan[$lot->id] ?? 0), 2);
+
+        if ($qty > $bebas) {
+            throw new LokasiException("Hanya {$bebas} yang bebas di lot ini; sisanya dicadangkan {$this->cadangan->nomorPenahan([$lot->id])}.");
         }
     }
 
