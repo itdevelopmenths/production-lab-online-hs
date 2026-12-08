@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Lokasi;
 
+use App\Services\Lokasi\LokasiRingkasanService;
 use App\Models\BarangDatang;
 use App\Models\BarangDatangItem;
 use App\Models\Gudang;
@@ -198,5 +199,24 @@ class LayarStokRakTest extends TestCase
         $this->assertSame('02/11/2026', $data['B-RAK-1']['fifo_tertua']);
         $this->assertStringContainsString('Rincian Rak', $data['B-RAK-1']['action']);
         $this->assertSame(['-', '-', '-'], [$data['NR-1']['belum_ditempatkan'], $data['NR-1']['jumlah_lokasi'], $data['NR-1']['fifo_tertua']]);
+    }
+
+    public function test_umur_rcv_dihitung_dari_kedatangan_terakhir_setelah_lot_kosong(): void
+    {
+        $lot = $this->masukRcv(10, 'barang_datang_item', 'X');
+        app(StokService::class)->keluar($this->botol->id, $this->pusat->id, 10, 'mutasi_manual', lokasi: LokasiKonteks::dariLot([$lot->id => 10]));
+        $this->travel(3)->days();
+        $this->masukRcv(10, 'barang_datang_item', 'X');
+
+        $this->assertSame(0, app(LokasiRingkasanService::class)->untuk(null)['rcv_lebih_sehari']);
+    }
+
+    public function test_tab_belum_menampilkan_umur_isi_tertua(): void
+    {
+        $this->masukRcv(10, 'barang_datang_item', 'X');
+        $this->travel(3)->days();
+        $this->masukRcv(5, 'barang_datang_item', 'X');
+
+        $this->assertEquals(3, $this->baris('belum')[0]['umur']);
     }
 }

@@ -36,7 +36,7 @@ class StokLokasiController extends Controller
     private const KOLOM = [
         'lokasi' => ['kode_lokasi' => 'Kode Lokasi', 'sku' => 'Kode Barang', 'nama_barang' => 'Nama Barang', 'qty' => 'Stok Saat Ini', 'satuan' => 'Satuan', 'keterangan' => 'Keterangan'],
         'fifo' => ['sku' => 'Kode Barang', 'nama_barang' => 'Nama Barang', 'tanggal_fifo' => 'Tanggal FIFO', 'kode_lokasi' => 'Lokasi', 'qty' => 'Sisa Stok', 'dicadangkan' => 'Dicadangkan', 'tersedia' => 'Tersedia', 'no_po' => 'Nomor PO'],
-        'belum' => ['sku' => 'Kode Barang', 'nama_barang' => 'Nama Barang', 'tanggal_fifo' => 'Tanggal FIFO', 'qty' => 'Qty', 'satuan' => 'Satuan', 'no_po' => 'Nomor PO'],
+        'belum' => ['sku' => 'Kode Barang', 'nama_barang' => 'Nama Barang', 'tanggal_fifo' => 'Tanggal FIFO', 'qty' => 'Qty', 'satuan' => 'Satuan', 'umur' => 'Umur (hari)', 'no_po' => 'Nomor PO'],
         'mutasi' => ['tanggal' => 'Tanggal', 'sku' => 'Kode', 'nama_barang' => 'Nama', 'qty' => 'Qty', 'satuan' => 'Satuan', 'dari' => 'Dari', 'ke' => 'Ke', 'jenis' => 'Jenis', 'keterangan' => 'Keterangan', 'tanggal_fifo' => 'Tanggal FIFO', 'referensi' => 'Referensi', 'pencatat' => 'Pencatat'],
     ];
 
@@ -171,6 +171,7 @@ class StokLokasiController extends Controller
         return match ($kunci) {
             'qty' => (float) ($baris->qty_sisa ?? $baris->qty),
             'dicadangkan', 'tersedia' => round((float) $baris->{$kunci}, 2),
+            'umur' => (float) floor($baris->created_at->diffInDays(now())),
             'tanggal_fifo' => Carbon::parse($baris->tanggal_fifo)->toDateString(),
             'tanggal' => Carbon::parse($baris->tanggal)->toDateString(),
             'dari' => $baris->kode_dari ?? '-',

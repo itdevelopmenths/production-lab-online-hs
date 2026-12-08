@@ -159,6 +159,11 @@ class LokasiService
         $lot = StokLokasi::where($identitas)->whereDate('tanggal_fifo', $tanggalFifo)->lockForUpdate()->first()
             ?? new StokLokasi($identitas + ['gudang_id' => $lokasi->gudang_id, 'tanggal_fifo' => $tanggalFifo, 'qty_sisa' => 0]);
 
+        // Lot kosong yang terisi lagi dihitung umurnya dari sekarang, bukan dari pertama kali barisnya dibuat.
+        if ($lot->exists && $lot->qty_sisa <= 0) {
+            $lot->created_at = now();
+        }
+
         $lot->qty_sisa = round($lot->qty_sisa + $qty, 2);
         $lot->save();
     }
