@@ -137,5 +137,6 @@ class LokasiStokTest extends TestCase
 
         $this->assertEquals(0, $a->fresh()->qty_sisa);
         $this->assertEquals(25, StokLokasi::where('lokasi_id', $this->rcv->id)->sum('qty_sisa'));
+        $this->assertSame('2026-11-01', StokLokasi::where('lokasi_id', $this->rcv->id)->firstOrFail()->tanggal_fifo->toDateString());
     }
 }

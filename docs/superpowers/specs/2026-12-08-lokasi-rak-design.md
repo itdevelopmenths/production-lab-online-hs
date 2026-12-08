@@ -49,7 +49,7 @@ Bila berlaku, `StokService::post` memanggil `LokasiService` dalam transaksi dan 
 | Rusak penerimaan PO (stok keluar) | Dikurangi dari lot yang baru dibuat baris itu |
 | Penerimaan PO jalur lama (`purchasing/{po}/receive`) | Sama dengan Input sistem PO **(usulan)** |
 | Terima transfer masuk | `qty_baik` jadi lot baru di `RCV`; tanggal FIFO = tanggal diterima |
-| Batal transfer yang sudah dikirim | Kembali ke lot dan lokasi asal menurut `mutasi_lokasi`. Bila lokasi nonaktif, atau transfer dikirim sebelum aktivasi, ke `RCV` dengan tanggal FIFO hari itu |
+| Batal transfer yang sudah dikirim | Kembali ke lot dan lokasi asal menurut `mutasi_lokasi`. Bila lokasi nonaktif, ke `RCV` dengan tanggal FIFO dan sumber lot asal. Bila transfer dikirim sebelum aktivasi (tidak ada lot asal), ke `RCV` dengan tanggal FIFO hari itu |
 | Kirim transfer keluar | Ditolak sampai bagian D menyediakan lokasi dari Picking List |
 | Mutasi manual masuk | Pilih lokasi (default `RCV`) dan tanggal FIFO (default hari ini) |
 | Mutasi manual keluar | Pilih lokasi. Lot di lokasi itu dipakai FIFO, atau dipilih sendiri dengan alasan |
