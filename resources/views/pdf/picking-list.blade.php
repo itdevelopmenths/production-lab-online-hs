@@ -30,7 +30,7 @@
                 <th style="width: 62px;">KODE BARANG</th>
                 <th>NAMA BARANG</th>
                 <th style="width: 56px;">TANGGAL FIFO</th>
-                <th style="width: 72px;">LOKASI</th>
+                <th style="width: 86px;">LOKASI</th>
                 <th style="width: 48px;">QTY AMBIL</th>
                 <th style="width: 40px;">SATUAN</th>
                 <th style="width: 66px;">NOMOR PO</th>
@@ -45,7 +45,7 @@
                     <td>{{ $ini['sku'] }}</td>
                     <td>{{ $ini['nama'] }}</td>
                     <td class="tengah">{{ $ini['tanggal_fifo'] ?? '-' }}</td>
-                    <td class="tebal">{{ $ini['kode_lokasi'] ?? '-' }}</td>
+                    <td class="tebal" style="white-space: nowrap;">{{ $ini['kode_lokasi'] ?? '-' }}</td>
                     <td class="angka">{{ \App\Helpers\NumberHelper::formatQty($ini['qty']) }}</td>
                     <td class="tengah">{{ $ini['satuan'] }}</td>
                     <td>{{ $ini['no_po'] ?? '-' }}</td>
