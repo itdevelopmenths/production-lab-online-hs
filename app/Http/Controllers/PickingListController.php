@@ -184,7 +184,7 @@ class PickingListController extends Controller
     /** Nilai yang tidak sah dianggap kosong, supaya URL yang diketik salah tidak menjadi error database. */
     private function filter(Request $request): array
     {
-        $tanggal = fn (string $kunci) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query($kunci)) ? $request->query($kunci) : null;
+        $tanggal = fn (string $kunci) => preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', (string) $request->query($kunci), $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1]) ? $m[0] : null;
         $status = (string) $request->query('status');
 
         return [

@@ -183,4 +183,14 @@ class UbahPickingListTest extends TestCase
         $this->picking->pilihPic($t->pickingList, $orang->id);
         $this->assertSame($orang->id, (int) $t->pickingList->fresh()->pic_user_id);
     }
+
+    public function test_non_fifo_menolak_lot_yang_sama_ditulis_dua_kali(): void
+    {
+        $lot = $this->isi($this->binA, 100);
+        $t = $this->transfer([[$this->botol->id, 80]]);
+
+        $this->ditolak(fn () => $this->picking->nonFifo($t->pickingList, $t->items[0], [$lot->id => 40, '0'.$lot->id => 40], 'uji'));
+
+        $this->assertSame(1, $t->pickingList->items()->count());
+    }
 }

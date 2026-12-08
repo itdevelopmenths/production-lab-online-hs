@@ -140,7 +140,11 @@ class PickingListService
             if ($ambil === []) {
                 throw ValidationException::withMessages(['ambil' => 'Isi qty pada minimal satu lot.']);
             }
-            foreach ($ambil as $qty) {
+            foreach ($ambil as $lotId => $qty) {
+                // Kunci seperti '05' menunjuk lot yang sama dengan 5 dan lolos pemeriksaan per baris.
+                if ((string) (int) $lotId !== (string) $lotId) {
+                    throw ValidationException::withMessages(['ambil' => 'Lot tidak dikenal.']);
+                }
                 $this->pastikanBulat((float) $qty, 'ambil');
             }
             if (array_sum($ambil) > (float) $item->qty_diminta) {

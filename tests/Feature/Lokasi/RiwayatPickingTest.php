@@ -108,4 +108,11 @@ class RiwayatPickingTest extends TestCase
             ->assertSee(route('picking-list.index'))
             ->assertSee('Picking List');
     }
+
+    public function test_tanggal_filter_tidak_sah_diabaikan(): void
+    {
+        $jumlah = $this->getJson(route('picking-list.data', ['draw' => 1, 'dari' => '2026-13-99']))->assertOk()->json('recordsFiltered');
+
+        $this->assertSame(2, $jumlah);
+    }
 }
