@@ -62,7 +62,7 @@
                 <tr>
                     <td class="tengah">{{ $loop->iteration }}</td>
                     <td>{{ strtoupper($item->produk?->sku ?? '—') }}</td>
-                    <td>{{ $item->produk?->nama ?? '—' }}</td>
+                    <td class="nama">{{ $item->produk?->nama ?? '—' }}</td>
                     <td class="tengah">{{ $item->produk?->satuan ?? 'unit' }}</td>
                     <td class="angka">{{ \App\Helpers\NumberHelper::formatQty((float) $item->qty_dikirim) }}</td>
                     <td>

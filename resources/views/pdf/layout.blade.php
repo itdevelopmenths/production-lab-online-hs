@@ -16,6 +16,8 @@
         .tabel thead { display: table-header-group; }
         .tabel thead th { background: #1F3864; color: #ffffff; text-align: center; }
         .tabel tr { page-break-inside: avoid; }
+        /* Nama panjang tanpa spasi harus patah, bukan mendorong kolom lain keluar halaman. */
+        .tabel td.nama { overflow-wrap: anywhere; }
         .kanan { text-align: right; }
         .tengah { text-align: center; }
         .angka { text-align: right; white-space: nowrap; }

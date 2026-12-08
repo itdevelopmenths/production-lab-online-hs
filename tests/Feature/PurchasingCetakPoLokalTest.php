@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Support\Facades\Process;
 use App\Models\Gudang;
 use App\Models\PoStage;
 use App\Models\Produk;
@@ -229,5 +230,29 @@ class PurchasingCetakPoLokalTest extends TestCase
                 ->assertOk()
                 ->assertDontSee(route('purchasing.cetak', $lain), false);
         }
+    }
+
+    public function test_pdf_po_berukuran_kecil(): void
+    {
+        $isi = $this->actingAs($this->purchasing)->get(route('purchasing.cetak', $this->createPo()))->getContent();
+
+        $this->assertLessThan(200_000, strlen($isi));
+    }
+
+    public function test_nama_barang_panjang_tanpa_spasi_tidak_mendorong_total_keluar_halaman(): void
+    {
+        if (! Process::run(['which', 'pdftotext'])->successful()) {
+            $this->markTestSkipped('pdftotext tidak tersedia.');
+        }
+        $po = $this->createPo();
+        $po->items()->update(['harga_total' => 1234567]);
+        $po->items()->with('produk')->firstOrFail()->produk->update(['nama' => str_repeat('ABCDEFGHIJ', 9)]);
+
+        $file = tempnam(sys_get_temp_dir(), 'po');
+        file_put_contents($file, $this->actingAs($this->purchasing)->get(route('purchasing.cetak', $po))->getContent());
+        $teks = Process::run(['pdftotext', $file, '-'])->output();
+        unlink($file);
+
+        $this->assertStringContainsString('1.234.567', $teks);
     }
 }

@@ -91,7 +91,7 @@
                 <tr>
                     <td class="tengah">{{ $loop->iteration }}</td>
                     <td>{{ $item->produk?->sku ?? '-' }}</td>
-                    <td>{{ $item->produk?->nama ?? '-' }}</td>
+                    <td class="nama">{{ $item->produk?->nama ?? '-' }}</td>
                     <td class="angka">{{ $desimal($item->qtyBeli()) }}</td>
                     <td class="tengah">{{ $item->satuanBeliLabel() }}</td>
                     <td class="angka">{{ $desimal($item->hargaSatuanBeli()) }}</td>

@@ -43,7 +43,7 @@
                 <tr>
                     <td class="tengah">{{ $loop->iteration }}</td>
                     <td>{{ $ini['sku'] }}</td>
-                    <td>{{ $ini['nama'] }}</td>
+                    <td class="nama">{{ $ini['nama'] }}</td>
                     <td class="tengah">{{ $ini['tanggal_fifo'] ?? '-' }}</td>
                     <td class="tebal" style="white-space: nowrap;">{{ $ini['kode_lokasi'] ?? '-' }}</td>
                     <td class="angka">{{ \App\Helpers\NumberHelper::formatQty($ini['qty']) }}</td>

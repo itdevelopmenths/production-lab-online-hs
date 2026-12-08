@@ -20,6 +20,10 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Tanpa subsetting, tiap PDF menanam font DejaVu utuh (sekitar 1,2 MB).
+        // Diatur di sini karena config/dompdf.php sebagian akan membuang opsi lain dari paket.
+        config(['dompdf.options.enable_font_subsetting' => true]);
+
         // QA Clock: terapkan offset waktu di console (artisan, scheduler) dan sebelum tiap job queue.
         // No-op bila APP_ENV bukan local (termasuk saat test).
         if ($this->app->runningInConsole()) {
