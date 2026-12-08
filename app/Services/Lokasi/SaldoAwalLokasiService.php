@@ -87,7 +87,8 @@ class SaldoAwalLokasiService
     public function selisih(int $gudangId): Collection
     {
         $sistem = DB::table('stok')->where('gudang_id', $gudangId)->pluck('qty_saat_ini', 'produk_id');
-        $rak = DB::table('stok_lokasi')->where('gudang_id', $gudangId)
+        // Lot habis tidak dihapus; tanpa saringan ini barang yang sudah keluar dari aturan rak dilaporkan selisih.
+        $rak = DB::table('stok_lokasi')->where('gudang_id', $gudangId)->where('qty_sisa', '>', 0)
             ->groupBy('produk_id')
             ->selectRaw('produk_id, sum(qty_sisa) as jumlah')
             ->pluck('jumlah', 'produk_id');
@@ -133,7 +134,7 @@ class SaldoAwalLokasiService
             }
 
             // Kunci stok agar tidak berubah antara pemeriksaan selisih dan aktivasi.
-            Stok::where('gudang_id', $gudangId)->lockForUpdate()->get(['id']);
+            Stok::where('gudang_id', $gudangId)->lockForUpdate()->get(['produk_id']);
 
             $bukanRak = DB::table('stok_lokasi')
                 ->join('produk', 'produk.id', '=', 'stok_lokasi.produk_id')

@@ -2,7 +2,10 @@
 
 namespace Tests\Feature\Lokasi;
 
+use App\Models\Kategori;
+use App\Services\Lokasi\LokasiKonteks;
 use App\Services\Lokasi\LokasiRingkasanService;
+use App\Services\StokService;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -26,6 +29,16 @@ class RingkasanDanRekonsiliasiTest extends TestCase
         $lot->update(['qty_sisa' => 8]);
         $this->artisan('stok:rekonsiliasi-lokasi')->expectsOutputToContain('B-RAK-1')->assertExitCode(1);
         $this->assertEquals(8, $lot->fresh()->qty_sisa);
+    }
+
+    public function test_lot_kosong_barang_yang_keluar_dari_rak_bukan_selisih(): void
+    {
+        $this->isi($this->binA, 5);
+        app(StokService::class)->keluar($this->botol->id, $this->pusat->id, 5, 'mutasi_manual', lokasi: LokasiKonteks::dariLokasi($this->binA->id));
+        Kategori::findOrFail($this->botol->kategori_id)->update(['dicatat_di_rak' => false]);
+        app(StokService::class)->masuk($this->botol->id, $this->pusat->id, 100, 'mutasi_manual');
+
+        $this->artisan('stok:rekonsiliasi-lokasi')->assertExitCode(0);
     }
 
     public function test_rekonsiliasi_dijadwalkan_harian(): void
