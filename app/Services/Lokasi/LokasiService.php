@@ -9,6 +9,7 @@ use App\Models\MutasiLokasi;
 use App\Models\StokLokasi;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Satu-satunya penulis lot saat stok berubah. Dipanggil StokService::post
@@ -58,6 +59,70 @@ class LokasiService
                 ->where('sumber_id', $konteks->sumberId), $qty),
             LokasiKonteks::DARI_LOT => $this->keluarkanLot($kartu, $konteks->ambil, $qty),
         };
+    }
+
+    /**
+     * Pindah / penempatan: stok gudang, tanggal FIFO, dan asal lot tidak berubah.
+     *
+     * @param  array<int, array{lokasi_id: int|string, qty: float|int|string}>  $tujuan
+     */
+    public function pindah(int $stokLokasiId, array $tujuan, ?string $catatan = null, bool $bolehKeRcv = false): void
+    {
+        DB::transaction(function () use ($stokLokasiId, $tujuan, $catatan, $bolehKeRcv) {
+            $lot = StokLokasi::lockForUpdate()->find($stokLokasiId)
+                ?? throw new LokasiException('Lot asal tidak ditemukan.');
+
+            if (! DB::table('gudang')->where('id', $lot->gudang_id)->where('pakai_lokasi_rak', true)->exists()) {
+                throw new LokasiException('Gudang ini belum memakai lokasi rak.');
+            }
+
+            $qty = array_map(fn (array $baris) => round((float) $baris['qty'], 2), $tujuan);
+            $total = round(array_sum($qty), 2);
+
+            if ($qty === [] || min($qty) <= 0) {
+                throw new LokasiException('Isi lokasi tujuan dengan qty lebih dari 0.');
+            }
+            if ($total > $lot->qty_sisa) {
+                throw new LokasiException("Qty pindah ({$total}) melebihi isi lot ({$lot->qty_sisa}).");
+            }
+
+            $kelompok = (string) Str::uuid();
+            $tanggalFifo = $lot->tanggal_fifo->toDateString();
+
+            foreach ($tujuan as $i => $baris) {
+                $ke = $this->lokasiAktif((int) $baris['lokasi_id'], $lot->gudang_id);
+
+                if ($ke->id === $lot->lokasi_id) {
+                    throw new LokasiException('Lokasi tujuan harus berbeda dari lokasi asal.');
+                }
+                if ($ke->areaPenerimaan() && ! $bolehKeRcv) {
+                    throw new LokasiException('Barang tidak dapat dikembalikan ke Area Penerimaan.');
+                }
+
+                $this->tambahLot($ke, $lot->produk_id, $tanggalFifo, $lot->sumber_tipe, $lot->sumber_id, $qty[$i]);
+
+                MutasiLokasi::create([
+                    'waktu' => now(),
+                    'tanggal' => now()->toDateString(),
+                    'gudang_id' => $lot->gudang_id,
+                    'produk_id' => $lot->produk_id,
+                    'jenis' => 'pindah',
+                    'dari_lokasi_id' => $lot->lokasi_id,
+                    'ke_lokasi_id' => $ke->id,
+                    'qty' => $qty[$i],
+                    'tanggal_fifo' => $tanggalFifo,
+                    'sumber_tipe' => $lot->sumber_tipe,
+                    'sumber_id' => $lot->sumber_id,
+                    'referensi_tipe' => 'penempatan',
+                    'kelompok_id' => $kelompok,
+                    'catatan' => $catatan,
+                    'created_by' => auth()->id(),
+                ]);
+            }
+
+            $lot->qty_sisa = round($lot->qty_sisa - $total, 2);
+            $lot->save();
+        });
     }
 
     private function lokasiAktif(?int $lokasiId, int $gudangId): LokasiRak
