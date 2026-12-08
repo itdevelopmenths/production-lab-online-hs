@@ -69,17 +69,7 @@ class StokLokasiController extends Controller
     public function data(Request $request, string $tab): JsonResponse
     {
         $table = DataTables::eloquent($this->kueri($request, $tab))
-            ->filter(function ($q) use ($request) {
-                foreach (array_filter(explode(' ', mb_strtolower(trim((string) $request->input('search.value'))))) as $kata) {
-                    $q->where(fn ($q) => $q
-                        ->whereRaw('LOWER(produk.sku) LIKE ?', ["%{$kata}%"])
-                        ->orWhereRaw('LOWER(produk.nama) LIKE ?', ["%{$kata}%"])
-                        ->when($request->route('tab') !== 'mutasi', fn ($q) => $q->orWhereRaw('LOWER(lokasi_rak.kode) LIKE ?', ["%{$kata}%"]))
-                        ->when($request->route('tab') === 'mutasi', fn ($q) => $q
-                            ->orWhereRaw('LOWER(dari.kode) LIKE ?', ["%{$kata}%"])
-                            ->orWhereRaw('LOWER(ke.kode) LIKE ?', ["%{$kata}%"])));
-                }
-            });
+            ->filter(fn ($q) => $this->cariDi($q, (string) $request->input('search.value'), $tab));
 
         foreach (array_keys(self::KOLOM[$tab]) as $kunci) {
             $table->addColumn($kunci, fn ($baris) => $this->nilai($baris, $kunci));
@@ -97,18 +87,20 @@ class StokLokasiController extends Controller
     public function export(Request $request, string $tab): StreamedResponse
     {
         $query = $this->kueri($request, $tab);
+        $this->cariDi($query, (string) $request->query('cari'), $tab);
 
         return response()->streamDownload(function () use ($query, $tab) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\u{FEFF}");
-            fputcsv($out, array_values(self::KOLOM[$tab]), ',', '"', '');
+            // Pemisah ';' agar Excel berbahasa Indonesia langsung membagi kolom.
+            fputcsv($out, array_values(self::KOLOM[$tab]), ';', '"', '');
 
             foreach ($query->get() as $baris) {
                 fputcsv($out, array_map(function (string $kunci) use ($baris) {
                     $nilai = $this->nilai($baris, $kunci);
 
                     return is_string($nilai) ? BacaCsv::amankan($nilai) : $nilai;
-                }, array_keys(self::KOLOM[$tab])), ',', '"', '');
+                }, array_keys(self::KOLOM[$tab])), ';', '"', '');
             }
 
             fclose($out);
@@ -136,6 +128,20 @@ class StokLokasiController extends Controller
         );
 
         return back()->with('success', 'Barang berhasil dipindahkan.');
+    }
+
+    /** Pencarian tabel; dipakai juga oleh export supaya isinya sama dengan layar. */
+    private function cariDi(Builder $q, string $cari, string $tab): void
+    {
+        foreach (array_filter(explode(' ', mb_strtolower(trim($cari)))) as $kata) {
+            $q->where(fn ($q) => $q
+                ->whereRaw('LOWER(produk.sku) LIKE ?', ["%{$kata}%"])
+                ->orWhereRaw('LOWER(produk.nama) LIKE ?', ["%{$kata}%"])
+                ->when($tab !== 'mutasi', fn ($q) => $q->orWhereRaw('LOWER(lokasi_rak.kode) LIKE ?', ["%{$kata}%"]))
+                ->when($tab === 'mutasi', fn ($q) => $q
+                    ->orWhereRaw('LOWER(dari.kode) LIKE ?', ["%{$kata}%"])
+                    ->orWhereRaw('LOWER(ke.kode) LIKE ?', ["%{$kata}%"])));
+        }
     }
 
     private function kueri(Request $request, string $tab): Builder

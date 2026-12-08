@@ -96,6 +96,7 @@ class RiwayatPickingTest extends TestCase
 
         $csv = $this->get(route('picking-list.export', ['selisih' => 1]))->assertOk()->streamedContent();
 
+        $this->assertStringContainsString('"No. PL";"No. Transfer"', $csv);
         $this->assertStringContainsString($this->kurang->pickingList->no_picking, $csv);
         $this->assertStringNotContainsString($this->penuh->pickingList->no_picking, $csv);
         $this->assertStringContainsString("'=cmd|calc", $csv);

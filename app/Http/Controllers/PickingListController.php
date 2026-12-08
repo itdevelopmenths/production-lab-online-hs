@@ -65,10 +65,11 @@ class PickingListController extends Controller
         return response()->streamDownload(function () use ($query) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\u{FEFF}");
-            fputcsv($out, array_values(self::KOLOM), ',', '"', '');
+            // Pemisah ';' agar Excel berbahasa Indonesia langsung membagi kolom.
+            fputcsv($out, array_values(self::KOLOM), ';', '"', '');
 
             foreach ($query->get() as $pl) {
-                fputcsv($out, array_map(fn (string $kunci) => BacaCsv::amankan($this->nilai($pl, $kunci)), array_keys(self::KOLOM)), ',', '"', '');
+                fputcsv($out, array_map(fn (string $kunci) => BacaCsv::amankan($this->nilai($pl, $kunci)), array_keys(self::KOLOM)), ';', '"', '');
             }
 
             fclose($out);

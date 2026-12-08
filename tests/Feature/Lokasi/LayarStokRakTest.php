@@ -219,4 +219,23 @@ class LayarStokRakTest extends TestCase
 
         $this->assertEquals(3, $this->baris('belum')[0]['umur']);
     }
+
+    public function test_ada_dropdown_filter_lokasi(): void
+    {
+        $this->get(route('stok.lokasi.index'))->assertOk()->assertSee('name="lokasi_id"', false)->assertSee('Semua Lokasi');
+    }
+
+    public function test_export_mengikuti_pencarian_dengan_titik_koma(): void
+    {
+        $this->isi($this->binA, 5);
+        $this->isi($this->binB, 7, produk: $this->produkRak('B-RAK-2'));
+
+        $isi = $this->get(route('stok.lokasi.export', ['tab' => 'fifo', 'cari' => 'rak-2']))->assertOk()->streamedContent();
+        $this->assertStringContainsString('"Kode Barang";"Nama Barang"', $isi);
+        $this->assertStringContainsString('B-RAK-2', $isi);
+        $this->assertStringNotContainsString('B-RAK-1', $isi);
+
+        $kosong = $this->get(route('stok.lokasi.export', ['tab' => 'fifo', 'cari' => 'tidak-ada']))->assertOk()->streamedContent();
+        $this->assertSame(1, substr_count(trim($kosong), "\n") + 1);
+    }
 }

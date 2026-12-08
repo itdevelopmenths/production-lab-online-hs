@@ -22,7 +22,7 @@
         :breadcrumbs="['Stok & Mutasi' => route('stok.index'), 'Stok per Rak' => null]"
     >
         <x-slot:actions>
-            <a href="{{ route('stok.lokasi.export', ['tab' => $tab] + $aktif) }}" class="text-sm font-medium underline underline-offset-4">Export CSV</a>
+            <a id="export-rak" href="{{ route('stok.lokasi.export', ['tab' => $tab] + $aktif) }}" class="text-sm font-medium underline underline-offset-4">Export CSV</a>
         </x-slot:actions>
     </x-page-header>
 
@@ -53,6 +53,14 @@
             <option value="">Semua Rak</option>
             @foreach ($rak as $r)
                 <option value="{{ $r }}" @selected($filter['rak'] === $r)>{{ $r }}</option>
+            @endforeach
+        </select>
+        </div>
+        <div class="w-full sm:w-48">
+        <select name="lokasi_id" onchange="this.form.submit()" class="{{ $pilih }}" aria-label="Lokasi">
+            <option value="">Semua Lokasi</option>
+            @foreach ($filter['gudang_id'] ? $lokasi->where('gudang_id', $filter['gudang_id']) : $lokasi as $l)
+                <option value="{{ $l->id }}" @selected($filter['lokasi_id'] === $l->id)>{{ $l->kode }}</option>
             @endforeach
         </select>
         </div>
@@ -136,13 +144,21 @@
         @if (in_array($tab, ['fifo', 'belum'], true))
             kolom.push({ data: 'action', orderable: false, searchable: false, className: 'text-center' });
         @endif
-        $('#tbl-rak').DataTable({
+        const tabel = $('#tbl-rak').DataTable({
             processing: true,
             serverSide: true,
             pageLength: 25,
             ordering: false,
             ajax: @js(route('stok.lokasi.data', ['tab' => $tab] + $aktif)),
             columns: kolom
+        });
+        // Export mengikuti kata yang sedang dicari di tabel.
+        tabel.on('search.dt', function () {
+            const link = document.getElementById('export-rak');
+            const url = new URL(link.href);
+            const cari = tabel.search();
+            cari ? url.searchParams.set('cari', cari) : url.searchParams.delete('cari');
+            link.href = url.toString();
         });
     });
     </script>
