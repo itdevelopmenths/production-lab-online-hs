@@ -4,6 +4,7 @@ namespace App\Services\Picking;
 
 use App\Models\LokasiRak;
 use App\Models\PickingList;
+use App\Models\PickingListItem;
 use App\Models\StokLokasi;
 use App\Models\Transfer;
 use App\Models\TransferItem;
@@ -238,6 +239,55 @@ class PickingListService
 
             $picking->update(['status' => 'siap_ambil']);
         });
+    }
+
+    public function bisaDicetakOleh(PickingList $picking, User $user): bool
+    {
+        return $picking->bisaDicetak()
+            && $user->can('picking.cetak')
+            && $this->akses->canAccessWarehouse($user, (int) $picking->gudang_id);
+    }
+
+    /**
+     * Isi cetakan: baris rak urut kode lokasi, barang tanpa lot (bukan barang rak), dan barang yang tidak terkirim.
+     *
+     * @return array{baris: Collection, nonRak: Collection, tidakTersedia: Collection}
+     */
+    public function dataCetak(PickingList $picking): array
+    {
+        $baris = $picking->items()->with(['produk', 'lokasi'])->get();
+        $items = TransferItem::with('produk')->where('transfer_id', $picking->transfer_id)->orderBy('id')->get();
+
+        $noPo = DB::table('barang_datang_items as bdi')
+            ->join('barang_datang as bd', 'bd.id', '=', 'bdi.bardat_id')
+            ->join('purchase_orders as po', 'po.id', '=', 'bd.po_id')
+            ->whereIn('bdi.id', $baris->where('sumber_tipe', 'barang_datang_item')->pluck('sumber_id')->all())
+            ->pluck('po.no_po', 'bdi.id');
+
+        $barang = fn (TransferItem $item) => [
+            'sku' => $item->produk->sku,
+            'nama' => $item->produk->nama,
+            'qty' => (float) $item->qty_dikirim,
+            'satuan' => $item->produk->satuan,
+        ];
+        $punyaLot = $baris->pluck('transfer_item_id')->flip();
+
+        return [
+            'baris' => $baris->filter(fn (PickingListItem $b) => (float) $b->qty_ambil > 0)
+                ->sortBy(fn (PickingListItem $b) => [$b->lokasi->kode, $b->produk->sku, (string) $b->tanggal_fifo?->toDateString()])
+                ->map(fn (PickingListItem $b) => [
+                    'sku' => $b->produk->sku,
+                    'nama' => $b->produk->nama,
+                    'tanggal_fifo' => $b->tanggal_fifo?->format('d/m/Y'),
+                    'kode_lokasi' => $b->lokasi->kode,
+                    'qty' => (float) $b->qty_ambil,
+                    'satuan' => $b->produk->satuan,
+                    'no_po' => $b->sumber_tipe === 'barang_datang_item' ? $noPo->get($b->sumber_id) : null,
+                ])
+                ->values(),
+            'nonRak' => $items->filter(fn (TransferItem $i) => (float) $i->qty_dikirim > 0 && ! $punyaLot->has($i->id))->map($barang)->values(),
+            'tidakTersedia' => $items->filter(fn (TransferItem $i) => (float) $i->qty_dikirim <= 0)->map($barang)->values(),
+        ];
     }
 
     /** Kunci Transfer lalu Picking List (urutan yang sama dengan kirim), dan tolak form yang sudah basi. */

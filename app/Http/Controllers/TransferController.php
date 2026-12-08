@@ -461,10 +461,11 @@ class TransferController extends Controller
             ? $rincianPicking->mapWithKeys(fn (array $r) => [$r['item']->id => $layananPicking->lotPilihan($picking, $r['item'])])
             : collect();
         $calonPic = $ubahPicking ? $layananPicking->calonPic((int) $picking->gudang_id) : collect();
+        $bolehCetakPicking = $picking && $layananPicking->bisaDicetakOleh($picking, $user);
 
         return view('transfers.show', compact(
             'transfer', 'canShip', 'canReceive', 'canCancel', 'isManager', 'receiveBlockReason',
-            'picking', 'perluPicking', 'bolehKelolaPicking', 'ubahPicking', 'rincianPicking', 'lotPilihan', 'calonPic'
+            'picking', 'perluPicking', 'bolehKelolaPicking', 'ubahPicking', 'rincianPicking', 'lotPilihan', 'calonPic', 'bolehCetakPicking'
         ));
     }
 

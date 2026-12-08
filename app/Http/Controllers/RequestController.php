@@ -11,6 +11,7 @@ use App\Rules\QtyBulat;
 use App\Services\Authorization\InventoryTransferAuthorizationService;
 use App\Services\Authorization\LocationScopeService;
 use App\Services\BahanTambahanService;
+use App\Services\Picking\PickingListService;
 use App\Services\RequestService;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
@@ -25,7 +26,8 @@ class RequestController extends Controller
     public function __construct(
         private readonly RequestService $requestService,
         private readonly LocationScopeService $locationScope,
-        private readonly InventoryTransferAuthorizationService $authz
+        private readonly InventoryTransferAuthorizationService $authz,
+        private readonly PickingListService $picking
     ) {
     }
 
@@ -51,7 +53,7 @@ class RequestController extends Controller
         $accessibleIds = $this->locationScope->getAccessibleWarehouseIds($user);
 
         $query = StockRequest::query()
-            ->with(['gudangPemohon:id,nama,kode', 'gudangTujuan:id,nama,kode', 'creator:id,name', 'batch:id,no_batch', 'transfers:id,request_id,status'])
+            ->with(['gudangPemohon:id,nama,kode', 'gudangTujuan:id,nama,kode', 'creator:id,name', 'batch:id,no_batch', 'transfers:id,request_id,status', 'transfers.pickingList:id,transfer_id,status,gudang_id'])
             ->when($accessibleIds !== null, function ($q) use ($accessibleIds, $userId) {
                 $q->where(function ($sub) use ($accessibleIds, $userId) {
                     $sub->whereIn('gudang_asal_id', $accessibleIds)
@@ -128,6 +130,12 @@ class RequestController extends Controller
 
                     if (((int) $r->created_by === $userId || $isManager) && $this->authz->canCreateRequestForType($user, $r->jenis)) {
                         $buttons[] = UiTableHelper::actionLink(route('requests.edit', $r), 'Revisi', 'pencil', 'warning');
+                    }
+                }
+
+                foreach ($r->transfers as $transfer) {
+                    if ($transfer->pickingList && $this->picking->bisaDicetakOleh($transfer->pickingList, $user)) {
+                        $buttons[] = UiTableHelper::actionLink(route('transfers.picking.cetak', $transfer), 'Cetak Picking List', 'printer', 'default', ['target' => '_blank']);
                     }
                 }
 
@@ -397,6 +405,7 @@ class RequestController extends Controller
             'transfers.gudangAsal',
             'transfers.gudangTujuan',
             'transfers.creator',
+            'transfers.pickingList',
         ]);
 
         $user = auth()->user();
@@ -412,7 +421,12 @@ class RequestController extends Controller
             in_array($stockRequest->status, ['draft', 'disetujui'], true) &&
             ($isManager || (int) $stockRequest->created_by === (int) $user->id);
 
-        return view('requests.show', compact('stockRequest', 'canApprove', 'canSubmit', 'canCancel', 'canCreateTransfer', 'canEdit', 'isManager'));
+        $cetakPicking = $stockRequest->transfers
+            ->filter(fn ($transfer) => $transfer->pickingList && $this->picking->bisaDicetakOleh($transfer->pickingList, $user))
+            ->pluck('id')
+            ->all();
+
+        return view('requests.show', compact('stockRequest', 'canApprove', 'canSubmit', 'canCancel', 'canCreateTransfer', 'canEdit', 'isManager', 'cetakPicking'));
     }
 
     public function edit(StockRequest $stockRequest)

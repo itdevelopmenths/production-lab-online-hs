@@ -7,6 +7,7 @@ use App\Models\Transfer;
 use App\Models\TransferItem;
 use App\Services\Authorization\LocationScopeService;
 use App\Services\Picking\PickingListService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -78,6 +79,21 @@ class PickingListController extends Controller
         $this->picking->ubahQty($this->milik($transfer), $data['qty'], $data['alasan'] ?? null);
 
         return back()->with('success', 'Qty ambil disimpan.');
+    }
+
+    public function cetak(Transfer $transfer)
+    {
+        $this->pastikanAkses($transfer);
+        $picking = $this->milik($transfer)->load(['transfer', 'stockRequest', 'pic']);
+
+        if (! $picking->bisaDicetak()) {
+            return back()->with('error', 'Tandai Siap Ambil dulu sebelum mencetak Picking List.');
+        }
+
+        $pdf = Pdf::loadView('pdf.picking-list', ['picking' => $picking] + $this->picking->dataCetak($picking))->setPaper('a4');
+        $picking->increment('jumlah_cetak', 1, ['dicetak_pada' => now()]);
+
+        return $pdf->stream('Picking-List-'.$picking->no_picking.'.pdf');
     }
 
     private function pastikanAkses(Transfer $transfer): void

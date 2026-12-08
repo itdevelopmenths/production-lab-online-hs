@@ -259,6 +259,8 @@ Route::middleware('auth')->group(function () {
             ->middleware('can:transfer.create')->name('store');
         Route::get('{transfer}', [\App\Http\Controllers\TransferController::class, 'show'])->name('show');
         Route::get('{transfer}/surat-jalan', [\App\Http\Controllers\TransferController::class, 'suratJalan'])->name('surat-jalan');
+        Route::get('{transfer}/picking/cetak', [\App\Http\Controllers\PickingListController::class, 'cetak'])
+            ->middleware('can:picking.cetak')->name('picking.cetak');
         Route::middleware('can:picking.kelola')->prefix('{transfer}/picking')->name('picking.')->group(function () {
             Route::post('/', [\App\Http\Controllers\PickingListController::class, 'buat'])->name('buat');
             Route::put('pic', [\App\Http\Controllers\PickingListController::class, 'pic'])->name('pic');

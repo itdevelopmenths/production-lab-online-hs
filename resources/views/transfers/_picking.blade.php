@@ -16,6 +16,14 @@
             @endif
         </div>
     @else
+        @if($bolehCetakPicking)
+            <div class="px-4 py-3 flex flex-wrap items-center gap-3 border-b border-border text-xs">
+                <x-button href="{{ route('transfers.picking.cetak', $transfer) }}" variant="outline" size="sm" target="_blank">Cetak Picking List</x-button>
+                @if($picking->jumlah_cetak > 0)
+                    <span class="text-muted-foreground">Sudah dicetak {{ $picking->jumlah_cetak }} kali, terakhir {{ $picking->dicetak_pada->format('d/m/Y H:i') }}.</span>
+                @endif
+            </div>
+        @endif
         <div tabindex="0" role="region" aria-label="Picking List" class="overflow-x-auto">
             <table class="w-full text-sm">
                 <thead>

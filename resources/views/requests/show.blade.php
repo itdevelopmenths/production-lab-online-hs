@@ -219,6 +219,11 @@
                                 <x-button href="{{ route('transfers.show', $tr) }}" variant="outline" size="sm">
                                     Buka Transfer
                                 </x-button>
+                                @if(in_array($tr->id, $cetakPicking, true))
+                                    <x-button href="{{ route('transfers.picking.cetak', $tr) }}" variant="outline" size="sm" target="_blank">
+                                        Cetak Picking List
+                                    </x-button>
+                                @endif
                             </td>
                         </tr>
                         @endforeach

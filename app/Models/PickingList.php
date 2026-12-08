@@ -45,6 +45,11 @@ class PickingList extends Model
         return $this->belongsTo(Transfer::class, 'transfer_id');
     }
 
+    public function stockRequest(): BelongsTo
+    {
+        return $this->belongsTo(StockRequest::class, 'request_id');
+    }
+
     public function gudang(): BelongsTo
     {
         return $this->belongsTo(Gudang::class, 'gudang_id');
