@@ -287,9 +287,11 @@ class TransferController extends Controller
             : collect();
 
         $gudangBerlokasi = Gudang::where('pakai_lokasi_rak', true)->pluck('id')->map(fn ($id) => (string) $id);
+        $produkRak = Produk::whereHas('kategori', fn ($q) => $q->where('dicatat_di_rak', true))->pluck('id')->map(fn ($id) => (string) $id);
 
         return view('transfers.create', compact(
             'gudangBerlokasi',
+            'produkRak',
             'requestOptions',
             'stockRequest',
             'batch',

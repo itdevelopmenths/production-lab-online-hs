@@ -67,16 +67,19 @@
                                 </td>
                             </tr>
                         @endforeach
-                        @if($lotPilihan->has($item->id))
+                        @if($ubahPicking)
                             <tr>
                                 <td class="px-4 py-2" colspan="6">
                                     <div x-data="{ buka: false }" class="flex flex-wrap items-center gap-3">
-                                        <button type="button" class="text-xs font-medium underline underline-offset-4" @click="buka = true">Pilih lot sendiri (NON FIFO)</button>
+                                        @if($lotPilihan->has($item->id))
+                                            <button type="button" class="text-xs font-medium underline underline-offset-4" @click="buka = true">Pilih lot sendiri (NON FIFO)</button>
+                                        @endif
                                         <form method="POST" action="{{ route('transfers.picking.item', [$transfer, $item]) }}">
                                             @csrf @method('PUT')
                                             <input type="hidden" name="metode" value="fifo">
                                             <button type="submit" class="text-xs font-medium underline underline-offset-4">Hitung ulang FIFO</button>
                                         </form>
+                                        @if($lotPilihan->has($item->id))
                                         <form method="POST" action="{{ route('transfers.picking.item', [$transfer, $item]) }}">
                                             @csrf @method('PUT')
                                             <input type="hidden" name="metode" value="non_fifo">
@@ -97,6 +100,7 @@
                                                 </x-slot:footer>
                                             </x-modal>
                                         </form>
+                                        @endif
                                     </div>
                                 </td>
                             </tr>

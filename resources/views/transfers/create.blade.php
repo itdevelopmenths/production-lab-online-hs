@@ -109,6 +109,12 @@
                 products: @js($products),
                 activeRow: null,
                 gudangBerlokasi: @js($gudangBerlokasi->values()),
+                produkRak: @js($produkRak->values()),
+                // Sama dengan syarat server: gudang asal berlokasi DAN ada barang yang dicatat di rak.
+                butuhPicking() {
+                    return this.gudangBerlokasi.includes(String(this.gudangAsalId))
+                        && this.items.some(item => this.produkRak.includes(String(item.produk_id)));
+                },
                 submitAction: 'save_draft',
                 submittedAttempt: false,
                 submitting: false,
@@ -387,7 +393,8 @@
                         }
                     }
 
-                    this.submitting = true;
+                    // Ditunda: tombol yang sudah disabled saat form disusun tidak ikut terkirim (action=ship hilang).
+                    setTimeout(() => { this.submitting = true; });
                 }
             };
         }
@@ -758,8 +765,8 @@
                         <button type="submit" name="action" value="save_draft" @click="submitAction = 'save_draft'" :disabled="submitting" class="px-4 py-2 text-xs font-medium border border-border bg-card hover:bg-muted text-foreground transition cursor-pointer disabled:opacity-50 rounded-[6px]">
                             Simpan Sebagai Draft
                         </button>
-                        <span x-show="gudangBerlokasi.includes(String(gudangAsalId))" x-cloak class="text-[11px] text-muted-foreground">Kirim setelah Picking List Siap Ambil.</span>
-                        <button x-show="!gudangBerlokasi.includes(String(gudangAsalId))" type="submit" name="action" value="ship" @click="submitAction = 'ship'" :disabled="submitting" class="px-4 py-2 text-xs font-medium bg-primary hover:bg-primary/90 text-primary-foreground transition shadow-xs cursor-pointer disabled:opacity-50 rounded-[6px]">
+                        <span x-show="butuhPicking()" x-cloak class="text-[11px] text-muted-foreground">Kirim setelah Picking List Siap Ambil.</span>
+                        <button x-show="!butuhPicking()" type="submit" name="action" value="ship" @click="submitAction = 'ship'" :disabled="submitting" class="px-4 py-2 text-xs font-medium bg-primary hover:bg-primary/90 text-primary-foreground transition shadow-xs cursor-pointer disabled:opacity-50 rounded-[6px]">
                             Kirim Sekarang (In Transit - Potong Stok)
                         </button>
                     </div>

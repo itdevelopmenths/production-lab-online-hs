@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Lokasi;
 
+use App\Models\Produk;
 use App\Models\Gudang;
 use App\Models\User;
 use App\Services\Picking\PickingListService;
@@ -157,5 +158,38 @@ class LayarPickingTest extends TestCase
         $t = $this->transfer([[$this->botol->id, 80]]);
 
         $this->get(route('transfers.show', $t))->assertSee('Klik Simpan Qty dulu', false);
+    }
+
+    public function test_hitung_ulang_fifo_tampil_tanpa_izin_override(): void
+    {
+        $this->isi($this->binA, 100);
+        $t = $this->transfer([[$this->botol->id, 80]]);
+        $orang = $this->orang('gudang@heavenscent.id');
+        $orang->gudangs()->sync([$this->pusat->id]);
+        $orang->roles->first()->revokePermissionTo('picking.override');
+
+        $this->actingAs($orang->fresh())->get(route('transfers.show', $t))
+            ->assertSee('Hitung ulang FIFO')
+            ->assertDontSee('Pilih lot sendiri (NON FIFO)');
+    }
+
+    public function test_form_transfer_tahu_barang_mana_yang_dicatat_di_rak(): void
+    {
+        $biasa = Produk::bahan()->firstOrFail();
+
+        $this->get(route('transfers.create'))
+            ->assertViewHas('produkRak', fn ($ids) => $ids->contains((string) $this->botol->id) && ! $ids->contains((string) $biasa->id))
+            ->assertSee('butuhPicking()', false);
+    }
+
+    /**
+     * Tombol yang sudah disabled saat form disusun tidak ikut terkirim, sehingga action=ship hilang
+     * dan "Kirim Sekarang" hanya menyimpan draft. Tidak ada test JS, jadi yang dijaga penundaannya.
+     */
+    public function test_form_transfer_baru_mengunci_tombol_setelah_data_terkirim(): void
+    {
+        $this->get(route('transfers.create'))
+            ->assertSee('setTimeout(() => { this.submitting = true; });', false)
+            ->assertDontSee("\n                    this.submitting = true;\n", false);
     }
 }
