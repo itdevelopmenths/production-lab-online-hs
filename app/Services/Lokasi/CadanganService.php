@@ -82,6 +82,15 @@ class CadanganService
         return $tersedia;
     }
 
+    /** Subquery (stok_lokasi_id, dicadangkan) untuk di-join ke daftar lot. */
+    public function subPerLot(): Builder
+    {
+        return $this->barisAktif()
+            ->whereNotNull('picking_list_items.stok_lokasi_id')
+            ->groupBy('picking_list_items.stok_lokasi_id')
+            ->selectRaw('picking_list_items.stok_lokasi_id, sum(picking_list_items.qty_ambil) as dicadangkan');
+    }
+
     private function barisAktif(): Builder
     {
         return DB::table('picking_list_items')

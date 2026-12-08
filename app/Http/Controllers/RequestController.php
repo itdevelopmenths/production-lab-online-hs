@@ -11,6 +11,7 @@ use App\Rules\QtyBulat;
 use App\Services\Authorization\InventoryTransferAuthorizationService;
 use App\Services\Authorization\LocationScopeService;
 use App\Services\BahanTambahanService;
+use App\Services\Lokasi\CadanganService;
 use App\Services\Picking\PickingListService;
 use App\Services\RequestService;
 use App\Support\UiTableHelper;
@@ -27,7 +28,8 @@ class RequestController extends Controller
         private readonly RequestService $requestService,
         private readonly LocationScopeService $locationScope,
         private readonly InventoryTransferAuthorizationService $authz,
-        private readonly PickingListService $picking
+        private readonly PickingListService $picking,
+        private readonly CadanganService $cadangan
     ) {
     }
 
@@ -181,7 +183,10 @@ class RequestController extends Controller
 
         $batch = null;
         $defaultGudangPemohonId = null;
-        $defaultGudangTujuanId = null;
+        // Request Bahan Baku biasanya dikirim dari Gudang Pusat; stok tersedianya tampil sebagai informasi.
+        $defaultGudangTujuanId = old('jenis', $allowedJenis[0]) === 'request_bahan' ? $gudangPusat?->id : null;
+        $gudangPusatId = $allowBatchRequest ? $gudangPusat?->id : null;
+        $stokTersedia = $gudangPusatId ? $this->cadangan->tersediaPerProduk($gudangPusatId) : [];
         $rawPrefilledItems = [];
 
         if ($request->filled('batch_id')) {
@@ -230,7 +235,9 @@ class RequestController extends Controller
             'defaultGudangTujuanId',
             'prefilledItems',
             'activeBatches',
-            'batchPrefills'
+            'batchPrefills',
+            'gudangPusatId',
+            'stokTersedia'
         ));
     }
 

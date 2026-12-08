@@ -258,7 +258,7 @@
                             <select name="lot_id" x-model="lotId" :disabled="tipe !== 'out'" class="mt-1 w-full rounded-lg border border-border bg-white dark:bg-gray-900 px-3 py-2 text-sm">
                                 <option value="">Otomatis (FIFO)</option>
                                 <template x-for="l in lotPilihan()" :key="l.id">
-                                    <option :value="l.id" x-text="l.kode + ' · ' + l.tanggal_fifo + ' · ' + l.qty"></option>
+                                    <option :value="l.id" x-text="l.kode + ' · ' + l.tanggal_fifo + ' · ' + l.qty + ' · tersedia ' + l.tersedia"></option>
                                 </template>
                             </select>
                             <span class="text-[11px] text-text-muted" x-show="lotId">Memilih lot tertentu wajib mengisi alasan.</span>

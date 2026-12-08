@@ -4,6 +4,7 @@ namespace App\Services\Lokasi;
 
 use App\Models\Gudang;
 use App\Models\LokasiRak;
+use App\Models\PickingList;
 use App\Models\StokLokasi;
 
 /** Angka ringkas lokasi rak untuk Beranda dan layar Stok per Rak. */
@@ -11,7 +12,7 @@ class LokasiRingkasanService
 {
     /**
      * @param  array<int>|null  $gudangIds  null = semua gudang
-     * @return array{bin_terisi: int, total_bin: int, bin_kosong: int, jenis_barang: int, belum_ditempatkan: int, rcv_lebih_sehari: int, total_per_satuan: array<string, float>}|null
+     * @return array{bin_terisi: int, total_bin: int, bin_kosong: int, jenis_barang: int, belum_ditempatkan: int, rcv_lebih_sehari: int, picking_siap_ambil: int, total_per_satuan: array<string, float>}|null
      *                                                                                                                                                                      null bila tidak ada gudang berlokasi aktif
      */
     public function untuk(?array $gudangIds): ?array
@@ -38,6 +39,7 @@ class LokasiRingkasanService
             'jenis_barang' => (clone $lot)->distinct()->count('produk_id'),
             'belum_ditempatkan' => (clone $diRcv)->distinct()->count('produk_id'),
             'rcv_lebih_sehari' => (clone $diRcv)->where('stok_lokasi.created_at', '<', now()->subDay())->distinct()->count('produk_id'),
+            'picking_siap_ambil' => PickingList::whereIn('gudang_id', $aktif)->where('status', 'siap_ambil')->count(),
             'total_per_satuan' => (clone $lot)
                 ->join('produk', 'produk.id', '=', 'stok_lokasi.produk_id')
                 ->groupBy('produk.satuan')

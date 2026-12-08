@@ -38,6 +38,12 @@
                 batchNotice: @js($batch ? (empty($prefilledItems) ? 'Tidak ada bahan yang perlu diminta untuk batch ' . $batch->no_batch . '.' : 'Menampilkan alokasi bahan dari batch ' . $batch->no_batch . '.') : ''),
                 gudangPemohonId: @js((string) old('gudang_pemohon_id', $defaultGudangPemohonId ?? '')),
                 gudangTujuanId: @js((string) old('gudang_tujuan_id', $defaultGudangTujuanId ?? '')),
+                gudangPusatId: @js((string) ($gudangPusatId ?? '')),
+                stokTersedia: @js((object) $stokTersedia),
+                tersedia(item) {
+                    if (this.jenis !== 'request_bahan' || this.gudangTujuanId !== this.gudangPusatId || ! item.produk_id) return '';
+                    return 'Tersedia: ' + Number(this.stokTersedia[item.produk_id] ?? 0).toLocaleString('id-ID');
+                },
                 nextUid: initialRows.length + 1,
                 items: initialRows,
                 activeRow: null,
@@ -53,6 +59,11 @@
                     };
                 },
                 onJenisChange() {
+                    if (this.jenis === 'request_bahan' && ! this.gudangTujuanId) {
+                        this.gudangTujuanId = this.gudangPusatId;
+                    } else if (this.jenis !== 'request_bahan' && this.gudangTujuanId === this.gudangPusatId) {
+                        this.gudangTujuanId = '';
+                    }
                     if (this.jenis !== 'request_bahan') {
                         this.batchId = '';
                         this.batchNotice = '';
@@ -379,6 +390,7 @@
                                     </td>
                                     <td class="px-4 py-3">
                                         <input type="number" step="1" min="1" :name="`items[${index}][qty_diminta]`" x-model="item.qty_diminta" class="w-full h-9 border border-border bg-card px-2.5 text-xs text-right font-medium focus:ring-2 focus:ring-primary/20 rounded-[6px]" required>
+                                        <span class="mt-1 block text-right text-[11px] text-muted-foreground" x-show="tersedia(item)" x-text="tersedia(item)"></span>
                                     </td>
                                     <td class="px-4 py-3">
                                         <input type="text" :name="`items[${index}][keterangan]`" x-model="item.keterangan" placeholder="Keterangan opsional" class="w-full h-9 border border-border bg-card px-2.5 text-xs focus:ring-2 focus:ring-primary/20 rounded-[6px]">

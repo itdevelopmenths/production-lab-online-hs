@@ -132,7 +132,7 @@
     @push('scripts')
     <script>
     $(function(){
-        const kolom = @js(array_keys($kolom)).map(k => ({ data: k, orderable: false, className: k === 'qty' ? 'text-right tabular-nums' : '' }));
+        const kolom = @js(array_keys($kolom)).map(k => ({ data: k, orderable: false, className: ['qty', 'dicadangkan', 'tersedia'].includes(k) ? 'text-right tabular-nums' : '' }));
         @if (in_array($tab, ['fifo', 'belum'], true))
             kolom.push({ data: 'action', orderable: false, searchable: false, className: 'text-center' });
         @endif

@@ -54,6 +54,7 @@ class LokasiQuery
                 ->where('stok_lokasi.sumber_tipe', 'barang_datang_item'))
             ->leftJoin('barang_datang as bd', 'bd.id', '=', 'bdi.bardat_id')
             ->leftJoin('purchase_orders as po', 'po.id', '=', 'bd.po_id')
+            ->leftJoinSub(app(CadanganService::class)->subPerLot(), 'cadangan', 'cadangan.stok_lokasi_id', '=', 'stok_lokasi.id')
             ->where('stok_lokasi.qty_sisa', '>', 0)
             ->select(
                 'stok_lokasi.*',
@@ -62,6 +63,8 @@ class LokasiQuery
                 'produk.nama as nama_barang',
                 'produk.satuan',
                 'po.no_po',
+                DB::raw('COALESCE(cadangan.dicadangkan, 0) as dicadangkan'),
+                DB::raw('stok_lokasi.qty_sisa - COALESCE(cadangan.dicadangkan, 0) as tersedia'),
             )
             ->orderBy('produk.sku')->orderBy('stok_lokasi.tanggal_fifo')->orderBy('stok_lokasi.id');
 

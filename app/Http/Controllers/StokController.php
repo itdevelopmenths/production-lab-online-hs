@@ -12,6 +12,7 @@ use App\Models\StokLokasi;
 use App\Rules\QtyBulat;
 use App\Services\AnalisaService;
 use App\Services\Authorization\LocationScopeService;
+use App\Services\Lokasi\CadanganService;
 use App\Services\Lokasi\LokasiKonteks;
 use App\Services\Lokasi\LokasiService;
 use App\Services\StokService;
@@ -490,22 +491,25 @@ class StokController extends Controller
             return response()->json(['berlaku' => false, 'lokasi' => [], 'lot' => []]);
         }
 
+        $lots = StokLokasi::with('lokasi')
+            ->where('gudang_id', $gudangId)
+            ->where('produk_id', $produkId)
+            ->where('qty_sisa', '>', 0)
+            ->orderBy('tanggal_fifo')->orderBy('id')
+            ->get();
+        $dicadangkan = app(CadanganService::class)->perLot($lots->pluck('id')->all());
+
         return response()->json([
             'berlaku' => true,
             'lokasi' => LokasiRak::where('gudang_id', $gudangId)->where('is_active', true)->orderBy('kode')->get(['id', 'kode', 'tipe']),
-            'lot' => StokLokasi::with('lokasi')
-                ->where('gudang_id', $gudangId)
-                ->where('produk_id', $produkId)
-                ->where('qty_sisa', '>', 0)
-                ->orderBy('tanggal_fifo')->orderBy('id')
-                ->get()
-                ->map(fn (StokLokasi $lot) => [
-                    'id' => $lot->id,
-                    'lokasi_id' => $lot->lokasi_id,
-                    'kode' => $lot->lokasi->kode,
-                    'tanggal_fifo' => $lot->tanggal_fifo->toDateString(),
-                    'qty' => $lot->qty_sisa,
-                ]),
+            'lot' => $lots->map(fn (StokLokasi $lot) => [
+                'id' => $lot->id,
+                'lokasi_id' => $lot->lokasi_id,
+                'kode' => $lot->lokasi->kode,
+                'tanggal_fifo' => $lot->tanggal_fifo->toDateString(),
+                'qty' => $lot->qty_sisa,
+                'tersedia' => round($lot->qty_sisa - ($dicadangkan[$lot->id] ?? 0), 2),
+            ]),
         ]);
     }
 
