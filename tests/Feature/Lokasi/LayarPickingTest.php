@@ -2,8 +2,8 @@
 
 namespace Tests\Feature\Lokasi;
 
-use App\Models\Produk;
 use App\Models\Gudang;
+use App\Models\Produk;
 use App\Models\User;
 use App\Services\Picking\PickingListService;
 use Illuminate\Foundation\Testing\RefreshDatabase;

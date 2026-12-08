@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Lokasi;
 
-use App\Services\Lokasi\LokasiRingkasanService;
 use App\Models\BarangDatang;
 use App\Models\BarangDatangItem;
 use App\Models\Gudang;
@@ -14,6 +13,7 @@ use App\Models\Supplier;
 use App\Models\User;
 use App\Services\Lokasi\BacaCsv;
 use App\Services\Lokasi\LokasiKonteks;
+use App\Services\Lokasi\LokasiRingkasanService;
 use App\Services\StokService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
