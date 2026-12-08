@@ -13,6 +13,7 @@ use App\Models\Transfer;
 use App\Models\TransferItem;
 use App\Models\User;
 use App\Services\Purchasing\RincianPenerimaanService;
+use App\Services\Lokasi\LokasiKonteks;
 use App\Services\Stok\LapisanKonteks;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -216,6 +217,7 @@ class TransferService
                         $lockedTransfer->id,
                         "Pembatalan Transfer In Transit {$lockedTransfer->no_transaksi} (Stok Kembali)",
                         lapisan: LapisanKonteks::transferBatal($item->id),
+                        lokasi: LokasiKonteks::batalTransfer((string) $item->id),
                     );
                 }
             }
@@ -401,6 +403,7 @@ class TransferService
                         $locked->id,
                         "Penerimaan Transfer {$locked->no_transaksi}",
                         lapisan: LapisanKonteks::transferTerima($item->id, (float) $item->qty_dikirim),
+                        lokasi: LokasiKonteks::penerimaan(now()->toDateString(), 'transfer_item', (string) $item->id),
                     );
                 }
             }

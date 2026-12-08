@@ -18,6 +18,7 @@ use App\Models\SupplierProdukLtSummary;
 use App\Models\Uom;
 use App\Rules\QtyBulat;
 use App\Services\Authorization\LocationScopeService;
+use App\Services\Lokasi\LokasiKonteks;
 use App\Services\Purchasing\PurchasingCostCalculator;
 use App\Services\Purchasing\PurchasingInputGuard;
 use App\Services\Purchasing\PurchasingPaymentService;
@@ -934,7 +935,7 @@ class PurchasingController extends Controller
                 $item = $purchaseOrder->items()->findOrFail($row['po_item_id']);
                 $selisih = round($qty - (float) $item->qty, 2);
 
-                BarangDatangItem::create([
+                $bardatItem = BarangDatangItem::create([
                     'bardat_id' => $bardat->id,
                     'po_item_id' => $item->id,
                     'qty_diterima' => $qty,
@@ -951,6 +952,11 @@ class PurchasingController extends Controller
                         $purchaseOrder->id,
                         "Barang Datang {$purchaseOrder->no_po}",
                         Carbon::parse($data['tanggal_terima']),
+                        lokasi: LokasiKonteks::penerimaan(
+                            Carbon::parse($data['tanggal_terima'])->toDateString(),
+                            'barang_datang_item',
+                            (string) $bardatItem->id,
+                        ),
                     );
                 }
             }

@@ -10,6 +10,7 @@ use App\Models\PoRevisi;
 use App\Models\PoStage;
 use App\Models\PurchaseOrder;
 use App\Models\User;
+use App\Services\Lokasi\LokasiKonteks;
 use App\Services\StokService;
 use DateTimeInterface;
 use Illuminate\Support\Carbon;
@@ -680,7 +681,7 @@ class PurchasingStageService
             // 1. Posting stok dan set qty_diterima
             foreach ($bardat->items as $item) {
                 if ($item->rincian->isNotEmpty()) {
-                    $this->postingRincian($po, $item, $gudangId, $selesai);
+                    $this->postingRincian($po, $item, $gudangId, $selesai, $this->lotPenerimaan($bardat, $item));
 
                     continue;
                 }
@@ -699,7 +700,8 @@ class PurchasingStageService
                         'pembelian',
                         $po->id,
                         'Penerimaan PO ' . $po->no_po,
-                        $selesai
+                        $selesai,
+                        lokasi: $this->lotPenerimaan($bardat, $item)
                     );
                 }
             }
@@ -735,8 +737,18 @@ class PurchasingStageService
         });
     }
 
+    /** Lot Area Penerimaan untuk satu baris barang datang (dipakai hanya bila barangnya dicatat per rak). */
+    private function lotPenerimaan(BarangDatang $bardat, BarangDatangItem $item): LokasiKonteks
+    {
+        return LokasiKonteks::penerimaan(
+            Carbon::parse($bardat->tanggal_terima ?? now())->toDateString(),
+            'barang_datang_item',
+            (string) $item->id
+        );
+    }
+
     /** Satu baris MASUK per barang, lalu satu baris KELUAR per baris rusak/susut/reject. */
-    private function postingRincian(PurchaseOrder $po, BarangDatangItem $item, int $gudangId, Carbon $tanggal): void
+    private function postingRincian(PurchaseOrder $po, BarangDatangItem $item, int $gudangId, Carbon $tanggal, LokasiKonteks $lot): void
     {
         $stok = $this->rincianService->hitungStok((float) $item->qty_fisik, $item->rincian);
 
@@ -753,7 +765,8 @@ class PurchasingStageService
                 'pembelian',
                 $po->id,
                 Str::limit($this->rincianService->catatanMasuk($po->no_po, $item->rincian), 250),
-                $tanggal
+                $tanggal,
+                lokasi: $lot
             );
         }
 
@@ -767,7 +780,8 @@ class PurchasingStageService
                 'rusak_penerimaan_po',
                 $po->id,
                 Str::limit("{$label} penerimaan PO {$po->no_po}: {$baris->catatan}", 250),
-                $tanggal
+                $tanggal,
+                lokasi: LokasiKonteks::dariSumber('barang_datang_item', (string) $item->id)
             );
         }
     }
