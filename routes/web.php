@@ -20,6 +20,7 @@ use App\Http\Controllers\PurchasingController;
 use App\Http\Controllers\VarianController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\StokController;
+use App\Http\Controllers\StokLokasiController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\RoleSwitcherController;
 use App\Http\Controllers\SupplierController;
@@ -168,6 +169,11 @@ Route::middleware('auth')->group(function () {
             ->middleware('can:stok.opname')->name('opname.store');
         Route::get('current-stock', [StokController::class, 'currentStock'])->name('current-stock');
         Route::get('lokasi-info', [StokController::class, 'lokasiInfo'])->name('lokasi-info');
+        Route::get('lokasi', [StokLokasiController::class, 'index'])->name('lokasi.index');
+        Route::get('lokasi/data/{tab}', [StokLokasiController::class, 'data'])->name('lokasi.data');
+        Route::get('lokasi/export/{tab}', [StokLokasiController::class, 'export'])->name('lokasi.export');
+        Route::post('lokasi/pindah', [StokLokasiController::class, 'pindah'])
+            ->middleware('can:lokasi.mutasi')->name('lokasi.pindah');
         Route::get('{produk}/ledger', [StokController::class, 'ledger'])
             ->middleware('can:stok.ledger.view')->name('ledger');
         Route::get('{produk}/ledger/data', [StokController::class, 'ledgerData'])

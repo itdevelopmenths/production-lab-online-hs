@@ -1,0 +1,198 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Gudang;
+use App\Models\Kategori;
+use App\Models\LokasiRak;
+use App\Models\Produk;
+use App\Models\StokLokasi;
+use App\Rules\QtyBulat;
+use App\Services\Authorization\LocationScopeService;
+use App\Services\Lokasi\BacaCsv;
+use App\Services\Lokasi\LokasiQuery;
+use App\Services\Lokasi\LokasiService;
+use App\Support\UiTableHelper;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Yajra\DataTables\Facades\DataTables;
+
+class StokLokasiController extends Controller
+{
+    public const TAB = [
+        'lokasi' => 'Stok per Lokasi',
+        'fifo' => 'Stok FIFO',
+        'belum' => 'Belum Ditempatkan',
+        'mutasi' => 'Log Mutasi Lokasi',
+    ];
+
+    /** Kolom layar dan export: kunci data => judul. */
+    private const KOLOM = [
+        'lokasi' => ['kode_lokasi' => 'Kode Lokasi', 'sku' => 'Kode Barang', 'nama_barang' => 'Nama Barang', 'qty' => 'Stok Saat Ini', 'satuan' => 'Satuan', 'keterangan' => 'Keterangan'],
+        'fifo' => ['sku' => 'Kode Barang', 'nama_barang' => 'Nama Barang', 'tanggal_fifo' => 'Tanggal FIFO', 'kode_lokasi' => 'Lokasi', 'qty' => 'Sisa Stok', 'no_po' => 'Nomor PO'],
+        'belum' => ['sku' => 'Kode Barang', 'nama_barang' => 'Nama Barang', 'tanggal_fifo' => 'Tanggal FIFO', 'qty' => 'Qty', 'satuan' => 'Satuan', 'no_po' => 'Nomor PO'],
+        'mutasi' => ['tanggal' => 'Tanggal', 'sku' => 'Kode', 'nama_barang' => 'Nama', 'qty' => 'Qty', 'satuan' => 'Satuan', 'dari' => 'Dari', 'ke' => 'Ke', 'jenis' => 'Jenis', 'keterangan' => 'Keterangan', 'tanggal_fifo' => 'Tanggal FIFO', 'referensi' => 'Referensi', 'pencatat' => 'Pencatat'],
+    ];
+
+    public function __construct(private LokasiQuery $query, private LocationScopeService $scope) {}
+
+    public function index(Request $request): View
+    {
+        $tab = array_key_exists($request->query('tab', 'lokasi'), self::TAB) ? $request->query('tab', 'lokasi') : 'lokasi';
+        $ids = $this->scope->getAccessibleWarehouseIds($request->user());
+
+        $gudangs = Gudang::where('pakai_lokasi_rak', true)
+            ->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))
+            ->orderBy('nama')->get(['id', 'nama']);
+        $lokasi = LokasiRak::whereIn('gudang_id', $gudangs->pluck('id'))->orderBy('kode')->get(['id', 'gudang_id', 'kode', 'rak', 'tipe', 'is_active']);
+
+        return view('stok.lokasi.index', [
+            'tab' => $tab,
+            'daftarTab' => self::TAB,
+            'kolom' => self::KOLOM[$tab],
+            'gudangs' => $gudangs,
+            'lokasi' => $lokasi,
+            'rak' => $lokasi->pluck('rak')->filter()->unique()->values(),
+            'kategori' => Kategori::where('dicatat_di_rak', true)->orderBy('nama')->pluck('nama', 'id'),
+            'produk' => $request->filled('produk_id') ? Produk::find($request->integer('produk_id')) : null,
+            'filter' => $this->filter($request),
+        ]);
+    }
+
+    public function data(Request $request, string $tab): JsonResponse
+    {
+        $table = DataTables::eloquent($this->kueri($request, $tab))
+            ->filter(function ($q) use ($request) {
+                foreach (array_filter(explode(' ', mb_strtolower(trim((string) $request->input('search.value'))))) as $kata) {
+                    $q->where(fn ($q) => $q
+                        ->whereRaw('LOWER(produk.sku) LIKE ?', ["%{$kata}%"])
+                        ->orWhereRaw('LOWER(produk.nama) LIKE ?', ["%{$kata}%"])
+                        ->when($request->route('tab') !== 'mutasi', fn ($q) => $q->orWhereRaw('LOWER(lokasi_rak.kode) LIKE ?', ["%{$kata}%"]))
+                        ->when($request->route('tab') === 'mutasi', fn ($q) => $q
+                            ->orWhereRaw('LOWER(dari.kode) LIKE ?', ["%{$kata}%"])
+                            ->orWhereRaw('LOWER(ke.kode) LIKE ?', ["%{$kata}%"])));
+                }
+            });
+
+        foreach (array_keys(self::KOLOM[$tab]) as $kunci) {
+            $table->addColumn($kunci, fn ($baris) => $this->nilai($baris, $kunci));
+        }
+
+        $bolehPindah = $request->user()->can('lokasi.mutasi') && in_array($tab, ['fifo', 'belum'], true);
+
+        return $table
+            ->addColumn('action', fn ($baris) => $bolehPindah ? $this->tombolPindah($baris, $tab) : '')
+            ->only([...array_keys(self::KOLOM[$tab]), 'action'])
+            ->rawColumns(['action'])
+            ->toJson();
+    }
+
+    public function export(Request $request, string $tab): StreamedResponse
+    {
+        $query = $this->kueri($request, $tab);
+
+        return response()->streamDownload(function () use ($query, $tab) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\u{FEFF}");
+            fputcsv($out, array_values(self::KOLOM[$tab]), ',', '"', '');
+
+            foreach ($query->get() as $baris) {
+                fputcsv($out, array_map(function (string $kunci) use ($baris) {
+                    $nilai = $this->nilai($baris, $kunci);
+
+                    return is_string($nilai) ? BacaCsv::amankan($nilai) : $nilai;
+                }, array_keys(self::KOLOM[$tab])), ',', '"', '');
+            }
+
+            fclose($out);
+        }, "stok-rak-{$tab}-".now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public function pindah(Request $request, LokasiService $lokasiRak): RedirectResponse
+    {
+        $data = $request->validate([
+            'stok_lokasi_id' => ['required', 'integer', 'exists:stok_lokasi,id'],
+            'tujuan' => ['required', 'array', 'min:1'],
+            'tujuan.*.lokasi_id' => ['required', 'integer'],
+            'tujuan.*.qty' => ['required', 'numeric', 'gt:0', new QtyBulat],
+            'catatan' => ['nullable', 'string', 'max:255'],
+        ], [], ['tujuan.*.lokasi_id' => 'Lokasi Tujuan', 'tujuan.*.qty' => 'Qty']);
+
+        $gudangId = (int) StokLokasi::whereKey($data['stok_lokasi_id'])->value('gudang_id');
+        abort_unless($this->scope->canAccessWarehouse($request->user(), $gudangId), 403, 'Anda tidak memiliki akses ke gudang ini.');
+
+        $lokasiRak->pindah(
+            (int) $data['stok_lokasi_id'],
+            array_values($data['tujuan']),
+            $data['catatan'] ?? null,
+            $request->user()->can('lokasi.koreksi'),
+        );
+
+        return back()->with('success', 'Barang berhasil dipindahkan.');
+    }
+
+    private function kueri(Request $request, string $tab): Builder
+    {
+        abort_unless(array_key_exists($tab, self::TAB), 404);
+
+        $ids = $this->scope->getAccessibleWarehouseIds($request->user());
+        $filter = $this->filter($request);
+
+        return match ($tab) {
+            'lokasi' => $this->query->stokPerLokasi($ids, $filter),
+            'fifo' => $this->query->stokFifo($ids, $filter),
+            'belum' => $this->query->belumDitempatkan($ids, $filter),
+            'mutasi' => $this->query->mutasi($ids, $filter),
+        };
+    }
+
+    private function filter(Request $request): array
+    {
+        return [
+            'gudang_id' => $request->integer('gudang_id') ?: null,
+            'produk_id' => $request->integer('produk_id') ?: null,
+            'lokasi_id' => $request->integer('lokasi_id') ?: null,
+            'kategori_id' => $request->integer('kategori_id') ?: null,
+            'rak' => $request->string('rak')->toString() ?: null,
+            'status_bin' => $request->string('status_bin')->toString() ?: null,
+        ];
+    }
+
+    /** Nilai satu sel, sama untuk layar dan export. */
+    private function nilai(object $baris, string $kunci): string|float
+    {
+        return match ($kunci) {
+            'qty' => (float) ($baris->qty_sisa ?? $baris->qty),
+            'tanggal_fifo' => Carbon::parse($baris->tanggal_fifo)->toDateString(),
+            'tanggal' => Carbon::parse($baris->tanggal)->toDateString(),
+            'dari' => $baris->kode_dari ?? '-',
+            'ke' => $baris->kode_ke ?? '-',
+            'keterangan' => (string) ($baris->getAttribute('keterangan') ?? $baris->getAttribute('catatan') ?? ''),
+            'referensi' => $baris->no_dokumen ?? ucwords(str_replace('_', ' ', (string) $baris->referensi_tipe)),
+            'pencatat' => $baris->nama_pencatat ?? '-',
+            'no_po' => $baris->no_po ?? '-',
+            default => (string) ($baris->getAttribute($kunci) ?? '-'),
+        };
+    }
+
+    private function tombolPindah(StokLokasi $lot, string $tab): string
+    {
+        $detail = json_encode([
+            'id' => $lot->id,
+            'gudang_id' => $lot->gudang_id,
+            'lokasi_id' => $lot->lokasi_id,
+            'qty' => $lot->qty_sisa,
+            'label' => "{$lot->sku} · {$lot->kode_lokasi} · FIFO ".$lot->tanggal_fifo->toDateString(),
+        ], JSON_THROW_ON_ERROR);
+        $judul = $tab === 'belum' ? 'Tempatkan' : 'Pindah';
+
+        return UiTableHelper::actionGroup([
+            '<button type="button" onclick="'.e("window.dispatchEvent(new CustomEvent('pindah-lot', {detail: {$detail}}))").'" class="text-xs font-medium underline underline-offset-4 cursor-pointer">'.$judul.'</button>',
+        ]);
+    }
+}

@@ -40,6 +40,8 @@ class StokController extends Controller
         $gudang = $this->locationScope->getAccessibleGudangs($user);
         $isGlobal = $this->locationScope->isGlobal($user);
         $canSeePrice = $user->can('purchasing.price.view');
+        // Kolom rak hanya tampil bila user punya gudang yang lokasi raknya aktif.
+        $adaRak = Gudang::where('pakai_lokasi_rak', true)->whereIn('id', $gudang->pluck('id'))->exists();
 
         // Prioritaskan Gudang Bahan Baku Pusat (GD-PUSAT), lalu gudang pusat lain yang dapat diakses user
         $defaultPusat = $gudang->first(fn (Gudang $g) => $g->isBahanBaku() && $g->isPusat())
@@ -76,6 +78,7 @@ class StokController extends Controller
             'canSeePrice',
             'defaultFilterGudangId',
             'defaultMutasiGudangId',
+            'adaRak',
         ));
     }
 
@@ -185,6 +188,24 @@ class StokController extends Controller
             }
         }
 
+        // Ringkasan lokasi rak per barang & gudang (hanya untuk barang yang dicatat per rak)
+        $rakGudang = Gudang::where('pakai_lokasi_rak', true)->pluck('id')->flip();
+        $rakProduk = DB::table('produk')
+            ->join('kategori', 'kategori.id', '=', 'produk.kategori_id')
+            ->where('kategori.dicatat_di_rak', true)
+            ->pluck('produk.id')->flip();
+        $rakMap = DB::table('stok_lokasi')
+            ->join('lokasi_rak', 'lokasi_rak.id', '=', 'stok_lokasi.lokasi_id')
+            ->where('stok_lokasi.qty_sisa', '>', 0)
+            ->groupBy('stok_lokasi.produk_id', 'stok_lokasi.gudang_id')
+            ->select('stok_lokasi.produk_id', 'stok_lokasi.gudang_id')
+            ->selectRaw('SUM(CASE WHEN lokasi_rak.tipe = ? THEN stok_lokasi.qty_sisa ELSE 0 END) as belum', [LokasiRak::TIPE_PENERIMAAN])
+            ->selectRaw('COUNT(DISTINCT CASE WHEN lokasi_rak.tipe <> ? THEN lokasi_rak.id END) as lokasi', [LokasiRak::TIPE_PENERIMAAN])
+            ->selectRaw('MIN(stok_lokasi.tanggal_fifo) as fifo')
+            ->get()
+            ->keyBy(fn ($r) => "{$r->produk_id}_{$r->gudang_id}");
+        $diRak = fn (Stok $s) => isset($rakGudang[$s->gudang_id], $rakProduk[$s->produk_id]);
+
         // 5. Pre-fetch HPP Map dari StokService (identik dengan modal & dropdown purchasing)
         $hppMap = $this->stok->resolveHppMap();
 
@@ -269,6 +290,15 @@ class StokController extends Controller
 
                 return $this->formatQty($fisik) . ' ' . $s->produk?->satuan;
             })
+            ->addColumn('belum_ditempatkan', fn ($s) => $diRak($s)
+                ? $this->formatQty((float) ($rakMap["{$s->produk_id}_{$s->gudang_id}"]->belum ?? 0)).' '.$s->produk?->satuan
+                : '-')
+            ->addColumn('jumlah_lokasi', fn ($s) => $diRak($s) ? (string) ($rakMap["{$s->produk_id}_{$s->gudang_id}"]->lokasi ?? 0) : '-')
+            ->addColumn('fifo_tertua', function ($s) use ($diRak, $rakMap) {
+                $tanggal = $diRak($s) ? ($rakMap["{$s->produk_id}_{$s->gudang_id}"]->fifo ?? null) : null;
+
+                return $tanggal ? Carbon::parse($tanggal)->format('d/m/Y') : '-';
+            })
             ->addColumn('stok_berjalan', function ($s) use ($gudangPusatId, $inboundPo, $inboundRtMap, $rencanaBatchMap) {
                 $berjalan = $this->resolveStokBerjalan($s, $gudangPusatId, $inboundPo, $inboundRtMap, $rencanaBatchMap);
                 $val = $this->formatQty($berjalan) . ' ' . $s->produk?->satuan;
@@ -310,9 +340,12 @@ class StokController extends Controller
 
                 return $this->formatNilaiStok($nilai);
             })
-            ->addColumn('action', function ($s) {
+            ->addColumn('action', function ($s) use ($diRak) {
                 return UiTableHelper::actionGroup([
                     UiTableHelper::actionLink(route('stok.ledger', ['produk' => $s->produk_id, 'gudang_id' => $s->gudang_id]), 'Kartu Stok', 'book', 'default'),
+                    $diRak($s)
+                        ? UiTableHelper::actionLink(route('stok.lokasi.index', ['tab' => 'lokasi', 'produk_id' => $s->produk_id, 'gudang_id' => $s->gudang_id]), 'Rincian Rak', 'eye', 'default')
+                        : '',
                 ]);
             })
             ->rawColumns(['stok_berjalan', 'status_stok', 'action'])

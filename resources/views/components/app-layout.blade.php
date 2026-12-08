@@ -307,6 +307,13 @@
                                 </x-nav-item>
                             </div>
                             @endcan
+                            @can('stok.view')
+                            <div x-show="!menuQuery || 'stok per rak lokasi bin fifo penempatan'.includes(menuQuery.toLowerCase())">
+                                <x-nav-item href="{{ route('stok.lokasi.index') }}" :active="request()->routeIs('stok.lokasi.*')" :isChild="true">
+                                    Stok per Rak
+                                </x-nav-item>
+                            </div>
+                            @endcan
                             @can('stok.log.view')
                             <div x-show="!menuQuery || 'log pergerakan riwayat kartu stok'.includes(menuQuery.toLowerCase())">
                                 <x-nav-item href="{{ route('stok.log-pergerakan') }}" :active="request()->routeIs('stok.log-pergerakan*')" :isChild="true">

@@ -2,9 +2,15 @@
 
 namespace App\Services\Lokasi;
 
-/** Pembaca CSV untuk file hasil simpan Excel: pemisah `,` atau `;`, boleh diawali BOM. */
+/** CSV untuk Excel: baca (pemisah `,` atau `;`, boleh diawali BOM) dan amankan sel saat menulis. */
 class BacaCsv
 {
+    /** Sel teks yang diawali karakter rumus diberi kutip agar tidak dijalankan Excel. */
+    public static function amankan(string $sel): string
+    {
+        return $sel !== '' && str_contains("=+-@\t\r", $sel[0]) && $sel !== '-' ? "'".$sel : $sel;
+    }
+
     /** @return array<int, array<string, string>> nomor baris di file => [header huruf kecil => nilai] */
     public static function baris(string $path): array
     {

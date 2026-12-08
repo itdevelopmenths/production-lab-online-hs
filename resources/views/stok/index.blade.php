@@ -74,6 +74,11 @@
                             <th scope="col" class="px-4 py-3 text-right">Stok Aktual</th>
                             <th scope="col" class="px-4 py-3 text-right">Stok Berjalan</th>
                             <th scope="col" class="px-4 py-3 text-center">Status</th>
+                            @if($adaRak)
+                                <th scope="col" class="px-4 py-3 text-right">Belum Ditempatkan</th>
+                                <th scope="col" class="px-4 py-3 text-right">Jumlah Lokasi</th>
+                                <th scope="col" class="px-4 py-3 text-left">FIFO Tertua</th>
+                            @endif
                             @if($canSeePrice)
                                 <th scope="col" class="px-4 py-3 text-right">HPP</th>
                                 <th scope="col" class="px-4 py-3 text-right">Nilai Stok</th>
@@ -336,6 +341,12 @@
             { data: 'stok_berjalan', className: 'text-right tabular-nums', orderable: false, searchable: false },
             { data: 'status_stok', className: 'text-center', orderable: false, searchable: false }
         ];
+
+        @if($adaRak)
+            cols.push({ data: 'belum_ditempatkan', className: 'text-right tabular-nums', orderable: false, searchable: false });
+            cols.push({ data: 'jumlah_lokasi', className: 'text-right tabular-nums', orderable: false, searchable: false });
+            cols.push({ data: 'fifo_tertua', className: 'tabular-nums', orderable: false, searchable: false });
+        @endif
 
         if (canSeePrice) {
             cols.push({ data: 'hpp', className: 'text-right tabular-nums text-[#667085] dark:text-gray-300', orderable: false, searchable: false });
