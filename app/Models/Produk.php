@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Exceptions\LokasiException;
 use App\Traits\AuditableMasterData;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -82,8 +83,33 @@ class Produk extends Model
             : route('produk.index');
     }
 
+    /** Ada stok tidak nol di gudang yang sudah memakai lokasi rak. */
+    public static function punyaStokDiGudangRak(array $produkIds): bool
+    {
+        return DB::table('stok')
+            ->join('gudang', 'gudang.id', '=', 'stok.gudang_id')
+            ->where('gudang.pakai_lokasi_rak', true)
+            ->whereIn('stok.produk_id', $produkIds)
+            ->where('stok.qty_saat_ini', '!=', 0)
+            ->exists();
+    }
+
     protected static function booted(): void
     {
+        // Pindah kategori yang mengubah aturan rak akan membuat saldo rak dan stok tidak cocok.
+        static::updating(function (Produk $produk) {
+            if (! $produk->isDirty('kategori_id')) {
+                return;
+            }
+
+            $diRak = fn ($id) => (bool) Kategori::whereKey($id)->value('dicatat_di_rak');
+
+            if ($diRak($produk->getOriginal('kategori_id')) !== $diRak($produk->kategori_id)
+                && self::punyaStokDiGudangRak([$produk->id])) {
+                throw new LokasiException("Kategori produk {$produk->sku} tidak bisa diubah: stoknya di gudang berlokasi rak masih ada dan aturan pencatatan raknya berbeda. Kosongkan stoknya dulu.");
+            }
+        });
+
         static::saving(function ($produk) {
             // Keep nama column in sync if not explicitly provided or when master fields change without explicit nama
             if (empty($produk->nama) || (! $produk->isDirty('nama') && ($produk->isDirty('nama_produk') || $produk->isDirty('varian_id')))) {

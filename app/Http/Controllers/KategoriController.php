@@ -106,7 +106,7 @@ class KategoriController extends Controller
 
     private function validated(Request $request, ?int $id = null): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'nama' => [
                 'required',
                 'string',
@@ -116,5 +116,9 @@ class KategoriController extends Controller
         ], [], [
             'nama' => 'Nama Kategori',
         ]);
+
+        $data['dicatat_di_rak'] = $request->boolean('dicatat_di_rak');
+
+        return $data;
     }
 }

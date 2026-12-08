@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Gudang;
+use App\Models\LokasiRak;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Yajra\DataTables\Facades\DataTables;
 
 class GudangController extends Controller
@@ -129,7 +131,11 @@ class GudangController extends Controller
             ], 422);
         }
 
-        $gudang->delete();
+        DB::transaction(function () use ($gudang) {
+            // Master lokasi tanpa riwayat boleh ikut terhapus bersama gudangnya.
+            LokasiRak::where('gudang_id', $gudang->id)->delete();
+            $gudang->delete();
+        });
 
         return response()->json(['message' => 'Gudang berhasil dihapus.']);
     }
@@ -146,6 +152,8 @@ class GudangController extends Controller
         }
 
         $checks = [
+            ['stok_lokasi', 'gudang_id', 'memiliki riwayat lokasi rak'],
+            ['mutasi_lokasi', 'gudang_id', 'memiliki riwayat lokasi rak'],
             ['stok', 'gudang_id', 'masih memiliki data stok'],
             ['kartu_stok', 'gudang_id', 'memiliki riwayat kartu stok'],
             ['requests', 'gudang_asal_id', 'terikat pada request'],
@@ -193,6 +201,12 @@ class GudangController extends Controller
 
         $validated['is_pusat'] = $request->boolean('is_pusat');
         $validated['allow_negative_stock'] = $request->boolean('allow_negative_stock');
+
+        if ($validated['allow_negative_stock'] && $id && Gudang::whereKey($id)->where('pakai_lokasi_rak', true)->exists()) {
+            throw ValidationException::withMessages([
+                'allow_negative_stock' => 'Gudang yang memakai lokasi rak tidak boleh mengizinkan stok negatif.',
+            ]);
+        }
 
         return $validated;
     }

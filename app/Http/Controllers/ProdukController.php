@@ -16,6 +16,7 @@ use App\Services\StokService;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Yajra\DataTables\Facades\DataTables;
 
@@ -336,6 +337,15 @@ class ProdukController extends Controller
     public function destroy(Produk $produk): JsonResponse
     {
         $this->authorize(Produk::izinKelompok('delete', Produk::kelompokDariTipe($produk->tipe)));
+
+        foreach (['stok_lokasi', 'mutasi_lokasi'] as $tabel) {
+            if (DB::table($tabel)->where('produk_id', $produk->id)->exists()) {
+                return response()->json([
+                    'message' => "Produk {$produk->sku} tidak dapat dihapus karena memiliki riwayat lokasi rak.",
+                ], 422);
+            }
+        }
+
         $produk->delete();
 
         return response()->json(['message' => 'Produk berhasil dihapus.']);
