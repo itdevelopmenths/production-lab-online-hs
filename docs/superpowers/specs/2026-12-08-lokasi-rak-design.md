@@ -1,6 +1,6 @@
 # Desain: Modul Lokasi Rak (bagian C)
 
-Tanggal: 2026-12-08. Status: menunggu persetujuan.
+Tanggal: 2026-12-08. Status: disetujui user.
 
 Sumber: PRD "Modul Lokasi Penyimpanan Rak & Picking List FIFO" v1.0 (selanjutnya "PRD") dan lima CSV spreadsheet "Monitoring Rak Gudang". Dokumen ini hanya mengatur bagian C. Picking List (bagian D) punya desain sendiri sesudahnya.
 
