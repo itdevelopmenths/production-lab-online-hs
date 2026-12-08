@@ -173,7 +173,10 @@ class LokasiService
 
     private function keluarkanFifo(KartuStok $kartu, $query, float $qty): void
     {
-        $lots = $query->where('qty_sisa', '>', 0)->orderBy('tanggal_fifo')->orderBy('id')->lockForUpdate()->get();
+        // Dikunci urut id (sama dengan penulis lot lain), baru diurutkan FIFO.
+        $lots = $query->where('qty_sisa', '>', 0)->orderBy('id')->lockForUpdate()->get()
+            ->sortBy(fn (StokLokasi $lot) => [$lot->tanggal_fifo->toDateString(), $lot->id])
+            ->values();
 
         $dicadangkan = $this->cadangan->perLot($lots->pluck('id')->all());
 

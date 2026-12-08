@@ -2,6 +2,7 @@
 
 namespace App\Services\Picking;
 
+use App\Models\Gudang;
 use App\Models\LokasiRak;
 use App\Models\PickingList;
 use App\Models\PickingListItem;
@@ -52,9 +53,19 @@ class PickingListService
             if (PickingList::where('transfer_id', $transfer->id)->exists()) {
                 throw ValidationException::withMessages(['status' => 'Transfer ini sudah punya Picking List.']);
             }
+
+            // Menahan nonaktifkan rak sampai cadangan tersimpan. Harus kunci bersama: penyisipan Transfer sudah
+            // memegang kunci foreign key ke gudang, sehingga dua lockForUpdate bersamaan akan saling mengunci mati.
+            Gudang::whereKey($transfer->gudang_asal_id)->sharedLock()->first(['id']);
+
             if (! $this->perlu($transfer)) {
                 return null;
             }
+
+            // Kunci semua lot sekaligus, urut id, agar urutan barang di Transfer tidak menentukan urutan kunci.
+            StokLokasi::where('gudang_id', $transfer->gudang_asal_id)
+                ->whereIn('produk_id', $transfer->items->pluck('produk_id'))
+                ->orderBy('id')->lockForUpdate()->get(['id']);
 
             $picking = PickingList::create([
                 'no_picking' => $this->nomorBerikut(),
