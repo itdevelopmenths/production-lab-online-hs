@@ -45,7 +45,10 @@ class LokasiService
         if (! $konteks || in_array($konteks->jenis, LokasiKonteks::ARAH_MASUK, true) !== $masuk) {
             $sku = DB::table('produk')->where('id', $kartu->produk_id)->value('sku');
 
-            throw new LokasiException("Barang {$sku} dicatat per rak, sehingga lokasinya wajib diisi. Untuk koreksi pakai Mutasi Manual; pengiriman transfer lewat Picking List.");
+            $gudang = DB::table('gudang')->where('id', $kartu->gudang_id)->value('nama');
+            $proses = ucwords(str_replace('_', ' ', (string) $kartu->referensi_tipe));
+
+            throw new LokasiException("Barang {$sku} dicatat per rak di {$gudang}. Proses {$proses} belum bisa memilih lokasi rak, jadi stok tidak diubah. Hubungi admin.");
         }
 
         $qty = round((float) $kartu->qty, 2);

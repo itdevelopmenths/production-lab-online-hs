@@ -139,4 +139,13 @@ class LokasiStokTest extends TestCase
         $this->assertEquals(25, StokLokasi::where('lokasi_id', $this->rcv->id)->sum('qty_sisa'));
         $this->assertSame('2026-11-01', StokLokasi::where('lokasi_id', $this->rcv->id)->firstOrFail()->tanggal_fifo->toDateString());
     }
+
+    public function test_pesan_tanpa_lokasi_menyebut_gudang_dan_proses(): void
+    {
+        $this->isi($this->binA, 10);
+        $this->expectException(LokasiException::class);
+        $this->expectExceptionMessage("Barang B-RAK-1 dicatat per rak di {$this->pusat->nama}. Proses Batch Produksi belum bisa memilih lokasi rak, jadi stok tidak diubah. Hubungi admin.");
+
+        app(StokService::class)->keluar($this->botol->id, $this->pusat->id, 1, 'batch_produksi');
+    }
 }
