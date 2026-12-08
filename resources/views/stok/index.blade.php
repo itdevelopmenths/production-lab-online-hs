@@ -88,7 +88,7 @@
         {{-- Modal Mutasi Manual (AdminLTE Sharp Modal) --}}
         @can('stok.mutasi')
         <script>
-            function stokMutasiForm(defaultGudangId, currentStockUrl) {
+            function stokMutasiForm(defaultGudangId, currentStockUrl, lokasiInfoUrl) {
                 return {
                     produkId: '',
                     gudangId: defaultGudangId || '',
@@ -98,6 +98,22 @@
                     systemQty: null,
                     hasFetched: false,
                     loading: false,
+                    rak: { berlaku: false, lokasi: [], lot: [] },
+                    lokasiId: '',
+                    lotId: '',
+                    fetchRak() {
+                        this.rak = { berlaku: false, lokasi: [], lot: [] };
+                        this.lokasiId = '';
+                        this.lotId = '';
+                        if (!this.produkId || !this.gudangId) return;
+                        var self = this;
+                        fetch(lokasiInfoUrl + '?produk_id=' + encodeURIComponent(this.produkId) + '&gudang_id=' + encodeURIComponent(this.gudangId))
+                            .then(function(res) { return res.ok ? res.json() : null; })
+                            .then(function(data) { if (data) self.rak = data; });
+                    },
+                    lotPilihan() {
+                        return this.rak.lot.filter(l => !this.lokasiId || String(l.lokasi_id) === String(this.lokasiId));
+                    },
                     onProductSelected(detail) {
                         if (detail) {
                             this.produkId = detail.id;
@@ -108,9 +124,11 @@
                             this.mutasiUom = '';
                             this.systemQty = null;
                             this.hasFetched = false;
+                            this.fetchRak();
                         }
                     },
                     fetchStock() {
+                        this.fetchRak();
                         if (!this.produkId || !this.gudangId) {
                             this.systemQty = null;
                             this.hasFetched = false;
@@ -147,7 +165,7 @@
                 $mutasiInitialGudangId = (string) old('gudang_id', $defaultMutasiGudangId ?? $gudang->first()?->id ?? '');
             @endphp
             <form method="POST" action="{{ route('stok.mutasi') }}" id="form-mutasi-manual" class="space-y-4"
-                x-data="stokMutasiForm('{{ $mutasiInitialGudangId }}', '{{ route('stok.current-stock') }}')"
+                x-data="stokMutasiForm('{{ $mutasiInitialGudangId }}', '{{ route('stok.current-stock') }}', '{{ route('stok.lokasi-info') }}')"
                 @product-selected="onProductSelected($event.detail)"
             >
                 @csrf
@@ -213,6 +231,35 @@
                         </div>
                     </x-form-field>
                 </div>
+
+                {{-- Barang yang dicatat per rak: pilih lokasinya --}}
+                <template x-if="rak.berlaku">
+                    <div class="space-y-3 p-3 border border-border rounded-xl">
+                        <label class="block text-xs font-medium text-foreground">
+                            <span x-text="tipe === 'in' ? 'Lokasi Tujuan' : 'Lokasi Asal'"></span>
+                            <select name="lokasi_id" x-model="lokasiId" @change="lotId = ''" class="mt-1 w-full rounded-lg border border-border bg-white dark:bg-gray-900 px-3 py-2 text-sm">
+                                <option value="" x-text="tipe === 'in' ? 'Area Penerimaan (RCV)' : '— Pilih lokasi —'"></option>
+                                <template x-for="l in rak.lokasi" :key="l.id">
+                                    <option :value="l.id" x-text="l.kode"></option>
+                                </template>
+                            </select>
+                        </label>
+                        <label class="block text-xs font-medium text-foreground" x-show="tipe === 'in'">
+                            Tanggal FIFO
+                            <input type="date" name="tanggal_fifo" max="{{ now()->toDateString() }}" value="{{ now()->toDateString() }}" :disabled="tipe !== 'in'" class="mt-1 w-full rounded-lg border border-border bg-white dark:bg-gray-900 px-3 py-2 text-sm">
+                        </label>
+                        <label class="block text-xs font-medium text-foreground" x-show="tipe === 'out'">
+                            Lot (opsional, bawaan: yang tertua di lokasi)
+                            <select name="lot_id" x-model="lotId" :disabled="tipe !== 'out'" class="mt-1 w-full rounded-lg border border-border bg-white dark:bg-gray-900 px-3 py-2 text-sm">
+                                <option value="">Otomatis (FIFO)</option>
+                                <template x-for="l in lotPilihan()" :key="l.id">
+                                    <option :value="l.id" x-text="l.kode + ' · ' + l.tanggal_fifo + ' · ' + l.qty"></option>
+                                </template>
+                            </select>
+                            <span class="text-[11px] text-text-muted" x-show="lotId">Memilih lot tertentu wajib mengisi alasan.</span>
+                        </label>
+                    </div>
+                </template>
 
                 <x-form-field name="catatan" label="Catatan / Alasan Mutasi">
                     <x-input type="text" name="catatan" variant="seamless" placeholder="Penyesuaian stok / rusak / sampel" />

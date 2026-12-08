@@ -158,6 +158,7 @@ Route::middleware('auth')->group(function () {
         Route::post('opname', [StokController::class, 'storeOpname'])
             ->middleware('can:stok.opname')->name('opname.store');
         Route::get('current-stock', [StokController::class, 'currentStock'])->name('current-stock');
+        Route::get('lokasi-info', [StokController::class, 'lokasiInfo'])->name('lokasi-info');
         Route::get('{produk}/ledger', [StokController::class, 'ledger'])
             ->middleware('can:stok.ledger.view')->name('ledger');
         Route::get('{produk}/ledger/data', [StokController::class, 'ledgerData'])

@@ -4,16 +4,21 @@ namespace App\Http\Controllers;
 
 use App\Models\Gudang;
 use App\Models\KartuStok;
+use App\Models\LokasiRak;
 use App\Models\Produk;
 use App\Models\PurchaseOrder;
 use App\Models\Stok;
+use App\Models\StokLokasi;
 use App\Rules\QtyBulat;
 use App\Services\AnalisaService;
 use App\Services\Authorization\LocationScopeService;
+use App\Services\Lokasi\LokasiKonteks;
+use App\Services\Lokasi\LokasiService;
 use App\Services\StokService;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Yajra\DataTables\Facades\DataTables;
@@ -24,6 +29,7 @@ class StokController extends Controller
         private readonly StokService $stok,
         private readonly AnalisaService $analisa,
         private readonly LocationScopeService $locationScope,
+        private readonly LokasiService $lokasiRak,
     ) {
     }
 
@@ -387,17 +393,87 @@ class StokController extends Controller
             abort(403, 'Anda tidak memiliki wewenang mengakses gudang ini.');
         }
 
+        $lokasi = $this->konteksLokasi($request, $data);
+
         try {
             if ($data['tipe'] === 'in') {
-                $this->stok->masuk($data['produk_id'], $data['gudang_id'], (float) $data['qty'], 'mutasi_manual', null, $data['catatan'] ?? null);
+                $this->stok->masuk($data['produk_id'], $data['gudang_id'], (float) $data['qty'], 'mutasi_manual', null, $data['catatan'] ?? null, lokasi: $lokasi);
             } else {
-                $this->stok->keluar($data['produk_id'], $data['gudang_id'], (float) $data['qty'], 'mutasi_manual', null, $data['catatan'] ?? null);
+                $this->stok->keluar($data['produk_id'], $data['gudang_id'], (float) $data['qty'], 'mutasi_manual', null, $data['catatan'] ?? null, lokasi: $lokasi);
             }
         } catch (\RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
 
         return back()->with('success', 'Mutasi stok dicatat.');
+    }
+
+    /**
+     * Lokasi mutasi manual untuk barang rak. Barang masuk tanpa lokasi ke Area Penerimaan;
+     * barang keluar tanpa lokasi maupun lot ditolak oleh LokasiService.
+     */
+    private function konteksLokasi(Request $request, array $data): ?LokasiKonteks
+    {
+        if (! $this->lokasiRak->berlaku((int) $data['produk_id'], (int) $data['gudang_id'])) {
+            return null;
+        }
+
+        $rak = $request->validate([
+            'lokasi_id' => ['nullable', 'integer'],
+            'lot_id' => ['nullable', 'integer'],
+            'tanggal_fifo' => ['nullable', 'date', 'before_or_equal:today'],
+            // Mengambil lot selain yang tertua harus punya alasan tertulis.
+            'catatan' => [Rule::requiredIf($data['tipe'] === 'out' && $request->filled('lot_id'))],
+        ], [], ['catatan' => 'Catatan / Alasan', 'tanggal_fifo' => 'Tanggal FIFO']);
+
+        if ($data['tipe'] === 'out') {
+            return match (true) {
+                ! empty($rak['lot_id']) => LokasiKonteks::dariLot([(int) $rak['lot_id'] => (float) $data['qty']]),
+                ! empty($rak['lokasi_id']) => LokasiKonteks::dariLokasi((int) $rak['lokasi_id']),
+                default => null,
+            };
+        }
+
+        $tanggal = Carbon::parse($rak['tanggal_fifo'] ?? now())->toDateString();
+
+        return empty($rak['lokasi_id'])
+            ? LokasiKonteks::penerimaan($tanggal, 'mutasi_manual', '')
+            : LokasiKonteks::masuk((int) $rak['lokasi_id'], $tanggal);
+    }
+
+    /** Pilihan lokasi dan lot untuk form mutasi manual. */
+    public function lokasiInfo(Request $request): JsonResponse
+    {
+        $this->authorize('stok.view');
+
+        $produkId = $request->integer('produk_id');
+        $gudangId = $request->integer('gudang_id');
+
+        if (! $this->locationScope->canAccessWarehouse(auth()->user(), $gudangId)) {
+            return response()->json(['error' => 'Akses gudang tidak diizinkan.'], 403);
+        }
+
+        if (! $this->lokasiRak->berlaku($produkId, $gudangId)) {
+            return response()->json(['berlaku' => false, 'lokasi' => [], 'lot' => []]);
+        }
+
+        return response()->json([
+            'berlaku' => true,
+            'lokasi' => LokasiRak::where('gudang_id', $gudangId)->where('is_active', true)->orderBy('kode')->get(['id', 'kode', 'tipe']),
+            'lot' => StokLokasi::with('lokasi')
+                ->where('gudang_id', $gudangId)
+                ->where('produk_id', $produkId)
+                ->where('qty_sisa', '>', 0)
+                ->orderBy('tanggal_fifo')->orderBy('id')
+                ->get()
+                ->map(fn (StokLokasi $lot) => [
+                    'id' => $lot->id,
+                    'lokasi_id' => $lot->lokasi_id,
+                    'kode' => $lot->lokasi->kode,
+                    'tanggal_fifo' => $lot->tanggal_fifo->toDateString(),
+                    'qty' => $lot->qty_sisa,
+                ]),
+        ]);
     }
 
     public function opname(Request $request)
