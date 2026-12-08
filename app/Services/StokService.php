@@ -7,6 +7,8 @@ use App\Models\KartuStok;
 use App\Models\Produk;
 use App\Models\Stok;
 use App\Services\Stok\LapisanBiayaService;
+use App\Services\Lokasi\LokasiKonteks;
+use App\Services\Lokasi\LokasiService;
 use App\Services\Stok\LapisanKonteks;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -18,22 +20,25 @@ use RuntimeException;
  */
 class StokService
 {
-    public function __construct(private readonly LapisanBiayaService $lapisanBiaya) {}
+    public function __construct(
+        private readonly LapisanBiayaService $lapisanBiaya,
+        private readonly LokasiService $lokasiRak,
+    ) {}
 
     /**
      * Catat mutasi masuk (in). Menambah saldo gudang + append kartu stok.
      */
-    public function masuk(int $produkId, int $gudangId, float $qty, string $referensiTipe, string|int|null $referensiId = null, ?string $catatan = null, ?Carbon $tanggal = null, ?LapisanKonteks $lapisan = null): KartuStok
+    public function masuk(int $produkId, int $gudangId, float $qty, string $referensiTipe, string|int|null $referensiId = null, ?string $catatan = null, ?Carbon $tanggal = null, ?LapisanKonteks $lapisan = null, ?LokasiKonteks $lokasi = null): KartuStok
     {
-        return $this->post('in', $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal, lapisan: $lapisan);
+        return $this->post('in', $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal, lapisan: $lapisan, lokasi: $lokasi);
     }
 
     /**
      * Catat mutasi keluar (out). Mengurangi saldo gudang + append kartu stok.
      */
-    public function keluar(int $produkId, int $gudangId, float $qty, string $referensiTipe, string|int|null $referensiId = null, ?string $catatan = null, ?Carbon $tanggal = null, ?LapisanKonteks $lapisan = null): KartuStok
+    public function keluar(int $produkId, int $gudangId, float $qty, string $referensiTipe, string|int|null $referensiId = null, ?string $catatan = null, ?Carbon $tanggal = null, ?LapisanKonteks $lapisan = null, ?LokasiKonteks $lokasi = null): KartuStok
     {
-        return $this->post('out', $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal, lapisan: $lapisan);
+        return $this->post('out', $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal, lapisan: $lapisan, lokasi: $lokasi);
     }
 
     /**
@@ -75,13 +80,13 @@ class StokService
         return $stok ? (float) $stok->qty_saat_ini : 0.0;
     }
 
-    private function post(string $tipe, int $produkId, int $gudangId, float $qty, string $referensiTipe, string|int|null $referensiId = null, ?string $catatan = null, ?Carbon $tanggal = null, ?LapisanKonteks $lapisan = null): KartuStok
+    private function post(string $tipe, int $produkId, int $gudangId, float $qty, string $referensiTipe, string|int|null $referensiId = null, ?string $catatan = null, ?Carbon $tanggal = null, ?LapisanKonteks $lapisan = null, ?LokasiKonteks $lokasi = null): KartuStok
     {
         if ($qty <= 0) {
             throw new RuntimeException('Qty mutasi stok harus lebih dari 0.');
         }
 
-        return DB::transaction(function () use ($tipe, $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal, $lapisan) {
+        return DB::transaction(function () use ($tipe, $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal, $lapisan, $lokasi) {
             $row = DB::table('stok')->lockForUpdate()
                 ->where('produk_id', $produkId)->where('gudang_id', $gudangId)->first();
             $saldo = $row ? (float) $row->qty_saat_ini : 0.0;
@@ -89,12 +94,15 @@ class StokService
             // Produk jadi: bulatkan 2 desimal seperti kolom stok/kartu_stok (PostgreSQL membulatkan saat tulis,
             // SQLite tidak), agar lapisan FIFO bergerak persis sebesar yang tersimpan di ledger.
             $isProdukJadi = DB::table('produk')->where('id', $produkId)->value('tipe') === 'produk_jadi';
-            if ($isProdukJadi) {
+            // Barang rak ikut 2 desimal agar lot sama persis dengan saldo gudang.
+            $barangRak = $this->lokasiRak->berlaku($produkId, $gudangId);
+            $duaDesimal = $isProdukJadi || $barangRak;
+            if ($duaDesimal) {
                 $qty = round($qty, 2);
             }
 
             $delta = $tipe === 'in' ? $qty : -$qty;
-            $saldoBaru = $isProdukJadi ? round($saldo + $delta, 2) : $saldo + $delta;
+            $saldoBaru = $duaDesimal ? round($saldo + $delta, 2) : $saldo + $delta;
 
             if ($tipe === 'out' && $saldoBaru < 0) {
                 $gudang = Gudang::find($gudangId);
@@ -129,6 +137,10 @@ class StokService
                 } else {
                     $this->lapisanBiaya->catatKeluar($kartu, $lapisan);
                 }
+            }
+
+            if ($barangRak && $qty > 0) {
+                $this->lokasiRak->catat($kartu, $lokasi);
             }
 
             return $kartu;
