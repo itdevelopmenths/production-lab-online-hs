@@ -10,6 +10,7 @@ use App\Http\Controllers\GudangController;
 use App\Http\Controllers\HppProdukJadiController;
 use App\Http\Controllers\AnalisaController;
 use App\Http\Controllers\KategoriController;
+use App\Http\Controllers\LokasiRakController;
 use App\Http\Controllers\KlasifikasiAbcController;
 use App\Http\Controllers\ProdukController;
 use App\Http\Controllers\QaToolsController;
@@ -69,6 +70,15 @@ Route::middleware('auth')->group(function () {
     Route::middleware('can:kategori.view')->group(function () {
         Route::get('kategori/data', [KategoriController::class, 'data'])->name('kategori.data');
         Route::resource('kategori', KategoriController::class)->except(['show']);
+    });
+
+    Route::middleware('can:lokasi.kelola')->prefix('lokasi-rak')->name('lokasi-rak.')->group(function () {
+        Route::get('/', [LokasiRakController::class, 'index'])->name('index');
+        Route::get('data', [LokasiRakController::class, 'data'])->name('data');
+        Route::post('/', [LokasiRakController::class, 'store'])->name('store');
+        Route::post('import', [LokasiRakController::class, 'import'])->name('import');
+        Route::put('{lokasi}', [LokasiRakController::class, 'update'])->name('update');
+        Route::delete('{lokasi}', [LokasiRakController::class, 'destroy'])->name('destroy');
     });
 
     Route::middleware('can:varian.view')->group(function () {

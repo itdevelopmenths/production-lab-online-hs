@@ -1,0 +1,126 @@
+<x-app-layout title="Lokasi Rak">
+    <div x-data="{
+            formOpen: false,
+            importOpen: false,
+            kosong: { url: null, rak: '', level: '', bin: '', tipe: 'simpan', is_active: true, keterangan: '' },
+            form: {},
+        }"
+        x-init="form = { ...kosong }"
+        @ubah-lokasi.window="form = { ...$event.detail }; formOpen = true">
+    <x-page-header
+        title="Master Lokasi Rak"
+        subtitle="Daftar bin penyimpanan per gudang"
+        :breadcrumbs="['Master Data' => null, 'Lokasi Rak' => null]"
+    >
+        <x-slot:actions>
+            @if ($dipilih)
+            <x-button type="button" @click="importOpen = true" variant="secondary" size="sm">Import CSV</x-button>
+            <x-button type="button" @click="form = { ...kosong }; formOpen = true" variant="primary" size="sm">Tambah Lokasi</x-button>
+            @endif
+        </x-slot:actions>
+    </x-page-header>
+
+    <x-card class="tbl-modern" title="Daftar Lokasi" :subtitle="$dipilih ? $dipilih->nama . ($dipilih->pakai_lokasi_rak ? ' (lokasi rak aktif)' : ' (lokasi rak belum aktif)') : 'Tidak ada gudang yang dapat Anda akses'" :noPadding="true">
+        <form method="GET" class="px-4 py-3 border-b border-border">
+            <label class="text-xs text-text-muted" for="pilih-gudang">Gudang</label>
+            <select id="pilih-gudang" name="gudang_id" onchange="this.form.submit()" class="ml-2 rounded-lg border border-border bg-white dark:bg-gray-900 px-3 py-1.5 text-sm">
+                @foreach ($gudangs as $g)
+                    <option value="{{ $g->id }}" @selected($dipilih?->id === $g->id)>{{ $g->nama }}</option>
+                @endforeach
+            </select>
+        </form>
+        <div tabindex="0" role="region" aria-label="Daftar Lokasi Rak" class="overflow-x-auto">
+            <table id="tbl-lokasi" class="w-full text-sm">
+                <thead class="sticky top-0 z-10 bg-[#f8fafb] dark:bg-gray-800/95">
+                    <tr class="border-b border-[#E8E8E8] dark:border-gray-800 text-[#667085] dark:text-gray-400 text-[13px] font-medium">
+                        <th class="px-4 py-3 text-left">Kode Lokasi</th>
+                        <th class="px-4 py-3 text-left">Rak</th>
+                        <th class="px-4 py-3 text-left">Level</th>
+                        <th class="px-4 py-3 text-left">Bin</th>
+                        <th class="px-4 py-3 text-left">Tipe</th>
+                        <th class="px-4 py-3 text-left">Isi</th>
+                        <th class="px-4 py-3 text-left">Status</th>
+                        <th class="px-4 py-3 text-center w-28">Aksi</th>
+                    </tr>
+                </thead>
+            </table>
+        </div>
+    </x-card>
+
+    @if ($dipilih)
+    <form method="POST" :action="form.url || '{{ route('lokasi-rak.store') }}'">
+        @csrf
+        <input type="hidden" name="_method" value="PUT" :disabled="! form.url">
+        <input type="hidden" name="gudang_id" value="{{ $dipilih->id }}">
+        <x-modal name="formOpen" title="Lokasi Rak" :subtitle="$dipilih->nama" maxWidth="lg">
+            @include('lokasi-rak._form')
+            <x-slot:footer>
+                <x-button type="button" variant="secondary" size="sm" @click="formOpen = false">Batal</x-button>
+                <x-button type="submit" variant="primary" size="sm">Simpan Lokasi</x-button>
+            </x-slot:footer>
+        </x-modal>
+    </form>
+
+    <form method="POST" action="{{ route('lokasi-rak.import') }}" enctype="multipart/form-data">
+        @csrf
+        <input type="hidden" name="gudang_id" value="{{ $dipilih->id }}">
+        <x-modal name="importOpen" title="Import CSV" :subtitle="$dipilih->nama" maxWidth="lg">
+            <p class="text-xs text-text-muted">Kolom wajib: Kode Lokasi, Rak, Level, Bin. Kolom lain diabaikan. Kode yang sudah ada dilewati.</p>
+            <input type="file" name="file" accept=".csv,text/csv" required class="text-sm">
+            <x-slot:footer>
+                <x-button type="button" variant="secondary" size="sm" @click="importOpen = false">Batal</x-button>
+                <x-button type="submit" variant="primary" size="sm">Import</x-button>
+            </x-slot:footer>
+        </x-modal>
+    </form>
+    @endif
+    </div>
+
+    @if ($dipilih)
+    @push('scripts')
+    <script>
+    function hapus(url){
+        Swal.fire({
+            title: 'Hapus lokasi ini?',
+            text: 'Lokasi yang sudah punya riwayat tidak dapat dihapus, hanya dinonaktifkan.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#18181b',
+            cancelButtonColor: '#71717a',
+            confirmButtonText: 'Ya, Hapus',
+            cancelButtonText: 'Batal'
+        }).then(r => {
+            if (! r.isConfirmed) return;
+            fetch(url, { method: 'DELETE', headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' } })
+                .then(async res => {
+                    const d = await res.json();
+                    Swal.fire({ icon: res.ok ? 'success' : 'error', title: res.ok ? 'Terhapus' : 'Gagal Menghapus', text: d.message, confirmButtonColor: '#18181b' });
+                    if (res.ok) $('#tbl-lokasi').DataTable().ajax.reload();
+                })
+                .catch(() => Swal.fire({ icon: 'error', title: 'Kesalahan Sistem', text: 'Tidak dapat terhubung ke server.' }));
+        });
+    }
+
+    $(function(){
+        $('#tbl-lokasi').DataTable({
+            processing: true,
+            serverSide: true,
+            pageLength: 25,
+            ajax: '{!! route("lokasi-rak.data", ["gudang_id" => $dipilih->id]) !!}',
+            order: [[0, 'asc']],
+            columns: [
+                { data: 'kode', render: d => '<span class="font-mono text-xs font-medium">' + d + '</span>' },
+                { data: 'rak', defaultContent: '-' },
+                { data: 'level', defaultContent: '-' },
+                { data: 'bin', defaultContent: '-' },
+                { data: 'tipe_label', name: 'tipe' },
+                { data: 'isi', orderable: false, searchable: false },
+                { data: 'aktif', orderable: false, searchable: false },
+                { data: 'action', orderable: false, searchable: false, className: 'text-center' }
+            ]
+        });
+    });
+    </script>
+    @endpush
+    @endif
+</x-app-layout>
