@@ -223,6 +223,12 @@ Route::middleware('auth')->group(function () {
     });
 
     // ===== PRD v2.4 Requests (Permintaan Barang) =====
+    Route::middleware('can:transfer.view')->prefix('picking-list')->name('picking-list.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\PickingListController::class, 'index'])->name('index');
+        Route::get('data', [\App\Http\Controllers\PickingListController::class, 'data'])->name('data');
+        Route::get('export', [\App\Http\Controllers\PickingListController::class, 'export'])->name('export');
+    });
+
     Route::middleware('can:request.view')->prefix('requests')->name('requests.')->group(function () {
         Route::get('/', [\App\Http\Controllers\RequestController::class, 'index'])->name('index');
         Route::get('data', [\App\Http\Controllers\RequestController::class, 'data'])->name('data');

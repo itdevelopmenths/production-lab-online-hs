@@ -34,6 +34,10 @@
             </x-slot:actions>
         </x-page-header>
 
+        @can('transfer.view')
+            @include('picking-list._tab', ['aktif' => 'permintaan'])
+        @endcan
+
         <div class="mb-3.5 flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-gray-900 px-4 py-3 rounded-[12px] border border-[#E8E8E8] dark:border-border shadow-theme-xs">
             <div class="flex flex-wrap items-center gap-2.5">
                 <select id="filterJenis" class="h-8 border border-[#E8E8E8] dark:border-border bg-white dark:bg-gray-900 text-xs py-1 px-2.5 focus:border-[#111111] dark:focus:border-white text-[#101828] dark:text-white outline-none cursor-pointer rounded-[6px]">
