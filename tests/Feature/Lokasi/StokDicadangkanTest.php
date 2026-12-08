@@ -30,7 +30,7 @@ class StokDicadangkanTest extends TestCase
         $this->assertEquals([100, 70, 30], [$baris['qty'], $baris['dicadangkan'], $baris['tersedia']]);
         $this->assertStringContainsString('Dicadangkan', $csv);
         $this->assertStringContainsString('Tersedia', $csv);
-        $this->assertStringContainsString(',100,70,30,', $csv);
+        $this->assertStringContainsString(';100;70;30;', $csv);
     }
 
     public function test_lot_tanpa_cadangan_tersedia_penuh(): void
