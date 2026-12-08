@@ -7,6 +7,8 @@ use App\Models\PickingList;
 use App\Models\StokLokasi;
 use App\Models\Transfer;
 use App\Models\TransferItem;
+use App\Models\User;
+use App\Services\Authorization\LocationScopeService;
 use App\Services\Lokasi\CadanganService;
 use App\Services\Lokasi\LokasiService;
 use Illuminate\Support\Collection;
@@ -22,6 +24,7 @@ class PickingListService
     public function __construct(
         private readonly CadanganService $cadangan,
         private readonly LokasiService $lokasiRak,
+        private readonly LocationScopeService $akses,
     ) {}
 
     public function perlu(Transfer $transfer): bool
@@ -105,6 +108,169 @@ class PickingListService
             $item->qty_dikirim = $total;
             $item->save();
         });
+    }
+
+    public function pilihPic(PickingList $picking, ?int $userId): void
+    {
+        $this->ubah($picking, function (PickingList $picking) use ($userId) {
+            if ($userId !== null) {
+                $orang = User::find($userId);
+
+                if (! $orang || ! $this->akses->canAccessWarehouse($orang, (int) $picking->gudang_id)) {
+                    throw ValidationException::withMessages(['pic_user_id' => 'PIC harus user yang punya akses ke gudang asal.']);
+                }
+            }
+
+            $picking->update(['pic_user_id' => $userId]);
+        });
+    }
+
+    /** @param array<int|string, float|int|string> $ambil [stok_lokasi_id => qty] */
+    public function nonFifo(PickingList $picking, TransferItem $item, array $ambil, string $alasan): void
+    {
+        $this->ubah($picking, function (PickingList $picking) use ($item, $ambil, $alasan) {
+            $item = $this->itemMilik($picking, $item);
+            $alasan = trim($alasan);
+            $ambil = array_filter($ambil, fn ($qty) => (float) $qty != 0);
+
+            if ($alasan === '') {
+                throw ValidationException::withMessages(['alasan' => 'Alasan wajib diisi untuk pengambilan NON FIFO.']);
+            }
+            if ($ambil === []) {
+                throw ValidationException::withMessages(['ambil' => 'Isi qty pada minimal satu lot.']);
+            }
+            foreach ($ambil as $qty) {
+                $this->pastikanBulat((float) $qty, 'ambil');
+            }
+            if (array_sum($ambil) > (float) $item->qty_diminta) {
+                throw ValidationException::withMessages(['ambil' => 'Total qty melebihi qty yang diminta.']);
+            }
+
+            // Baris lama dilepas dulu agar qty-nya ikut terhitung bebas.
+            $picking->items()->where('transfer_item_id', $item->id)->delete();
+
+            $lots = $this->lotCalon((int) $picking->gudang_id, (int) $item->produk_id)->keyBy('id');
+            $dicadangkan = $this->cadangan->perLot($lots->keys()->all());
+            $urutan = 0;
+
+            foreach ($ambil as $lotId => $qty) {
+                $lot = $lots->get((int) $lotId);
+
+                if (! $lot || (float) $qty > round($lot->qty_sisa - ($dicadangkan[$lot->id] ?? 0), 2)) {
+                    throw ValidationException::withMessages(['ambil' => 'Qty melebihi yang tersedia di lot, atau lot bukan milik barang ini.']);
+                }
+
+                $this->tulisBaris($picking, $item, $lot, ++$urutan, 'non_fifo', (float) $qty, $alasan);
+            }
+
+            $item->qty_dikirim = array_sum($ambil);
+            $item->save();
+        });
+    }
+
+    public function kembaliFifo(PickingList $picking, TransferItem $item): void
+    {
+        $this->ubah($picking, fn (PickingList $picking) => $this->isiFifo($picking, $this->itemMilik($picking, $item)));
+    }
+
+    /**
+     * Qty ambil aktual. Hanya baris yang berubah yang disentuh; di bawah rekomendasi wajib beralasan.
+     *
+     * @param  array<string, float|int|string>  $qty  [picking_list_item_id => qty]
+     */
+    public function ubahQty(PickingList $picking, array $qty, ?string $alasan): void
+    {
+        $this->ubah($picking, function (PickingList $picking) use ($qty, $alasan) {
+            $alasan = trim((string) $alasan);
+            $baris = $picking->items()->get()->keyBy('id');
+            $disentuh = [];
+
+            foreach ($qty as $barisId => $jumlah) {
+                $ini = $baris->get($barisId)
+                    ?? throw ValidationException::withMessages(['qty' => 'Baris tidak ada di Picking List ini.']);
+                $jumlah = (float) $jumlah;
+
+                if ($jumlah == $ini->qty_ambil) {
+                    continue;
+                }
+
+                $this->pastikanBulat($jumlah, 'qty');
+
+                if ($jumlah > $ini->qty_rekomendasi) {
+                    throw ValidationException::withMessages(['qty' => 'Qty ambil tidak boleh melebihi rekomendasi.']);
+                }
+                if ($jumlah < $ini->qty_rekomendasi && $alasan === '') {
+                    throw ValidationException::withMessages(['alasan' => 'Alasan wajib diisi bila qty ambil di bawah rekomendasi.']);
+                }
+                if ($jumlah > $ini->qty_ambil) {
+                    $lot = StokLokasi::lockForUpdate()->find($ini->stok_lokasi_id);
+                    $dipakaiLain = ($this->cadangan->perLot([$ini->stok_lokasi_id])[$ini->stok_lokasi_id] ?? 0) - $ini->qty_ambil;
+
+                    if (! $lot || $jumlah > round($lot->qty_sisa - $dipakaiLain, 2)) {
+                        throw ValidationException::withMessages(['qty' => 'Qty di lot sudah dipakai dokumen lain.']);
+                    }
+                }
+
+                $ini->qty_ambil = $jumlah;
+                $ini->alasan_override = match (true) {
+                    $jumlah < $ini->qty_rekomendasi => $alasan,
+                    $ini->metode === 'non_fifo' => $ini->alasan_override,
+                    default => null,
+                };
+                $ini->save();
+                $disentuh[$ini->transfer_item_id] = true;
+            }
+
+            foreach (array_keys($disentuh) as $transferItemId) {
+                TransferItem::whereKey($transferItemId)->update([
+                    'qty_dikirim' => $picking->items()->where('transfer_item_id', $transferItemId)->sum('qty_ambil'),
+                ]);
+            }
+        });
+    }
+
+    public function siapAmbil(PickingList $picking): void
+    {
+        $this->ubah($picking, function (PickingList $picking) {
+            if ($picking->status !== 'draft') {
+                throw ValidationException::withMessages(['status' => 'Picking List ini sudah ditandai Siap Ambil.']);
+            }
+
+            $picking->update(['status' => 'siap_ambil']);
+        });
+    }
+
+    /** Kunci Transfer lalu Picking List (urutan yang sama dengan kirim), dan tolak form yang sudah basi. */
+    private function ubah(PickingList $picking, callable $aksi): void
+    {
+        DB::transaction(function () use ($picking, $aksi) {
+            $transfer = Transfer::lockForUpdate()->findOrFail($picking->transfer_id);
+            $terkunci = PickingList::lockForUpdate()->findOrFail($picking->id);
+
+            if ($transfer->status !== 'draft' || ! $terkunci->bisaDiubah()) {
+                throw ValidationException::withMessages(['status' => 'Picking List ini sudah tidak dapat diubah.']);
+            }
+
+            $aksi($terkunci);
+        });
+    }
+
+    private function itemMilik(PickingList $picking, TransferItem $item): TransferItem
+    {
+        $milik = TransferItem::where('transfer_id', $picking->transfer_id)->find($item->id);
+
+        if (! $milik || ! $this->lokasiRak->berlaku((int) $milik->produk_id, (int) $picking->gudang_id)) {
+            throw ValidationException::withMessages(['items' => 'Barang ini tidak ada di Picking List tersebut.']);
+        }
+
+        return $milik;
+    }
+
+    private function pastikanBulat(float $qty, string $kunci): void
+    {
+        if ($qty < 0 || floor($qty) != $qty) {
+            throw ValidationException::withMessages([$kunci => 'Qty harus bilangan bulat dan tidak negatif.']);
+        }
     }
 
     /**
