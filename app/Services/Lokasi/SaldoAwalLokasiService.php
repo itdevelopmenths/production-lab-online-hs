@@ -6,6 +6,7 @@ use App\Exceptions\LokasiException;
 use App\Models\Gudang;
 use App\Models\LokasiRak;
 use App\Models\MutasiLokasi;
+use App\Models\PickingList;
 use App\Models\Stok;
 use App\Models\StokLokasi;
 use Illuminate\Support\Carbon;
@@ -168,6 +169,12 @@ class SaldoAwalLokasiService
 
             if (! $gudang->pakai_lokasi_rak) {
                 throw new LokasiException('Lokasi rak gudang ini tidak aktif.');
+            }
+
+            $menahan = PickingList::aktif()->where('gudang_id', $gudangId)->orderBy('no_picking')->pluck('no_picking');
+
+            if ($menahan->isNotEmpty()) {
+                throw new LokasiException('Selesaikan atau batalkan dulu Picking List yang masih aktif: '.$menahan->take(20)->implode(', ').'.');
             }
 
             $this->catatSemuaLot($gudangId, 'keluar', 'nonaktifkan');

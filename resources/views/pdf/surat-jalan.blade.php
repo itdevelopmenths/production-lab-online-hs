@@ -4,6 +4,8 @@
 
 @section('isi')
     @php($pengirim = $transfer->sender?->name ?? $transfer->creator?->name)
+    {{-- Barang tanpa stok rak (qty 0) tidak ikut dikirim. --}}
+    @php($barang = $transfer->items->filter(fn ($item) => (float) $item->qty_dikirim > 0)->values())
 
     <div class="judul-dokumen">SURAT JALAN</div>
 
@@ -56,7 +58,7 @@
             </tr>
         </thead>
         <tbody>
-            @forelse($transfer->items as $item)
+            @forelse($barang as $item)
                 <tr>
                     <td class="tengah">{{ $loop->iteration }}</td>
                     <td>{{ strtoupper($item->produk?->sku ?? '—') }}</td>
@@ -84,7 +86,7 @@
         <table style="margin-top: 10px;">
             <tr>
                 <td class="tebal" style="width: 18%;">Total Item</td>
-                <td style="width: 32%;">: {{ $transfer->items->count() }} produk</td>
+                <td style="width: 32%;">: {{ $barang->count() }} produk</td>
                 <td class="tebal" style="width: 18%;">Dibuat Oleh</td>
                 <td>: {{ $transfer->creator?->name ?? 'Logistik' }}</td>
             </tr>

@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Lokasi;
 
-use App\Exceptions\LokasiException;
 use App\Models\BarangDatang;
 use App\Models\Gudang;
 use App\Models\PoStage;
@@ -16,6 +15,7 @@ use App\Services\Purchasing\PurchasingStageService;
 use App\Services\StokService;
 use App\Services\TransferService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class PenerimaanKeRakTest extends TestCase
@@ -155,7 +155,7 @@ class PenerimaanKeRakTest extends TestCase
         try {
             app(TransferService::class)->ship($transfer, $this->manager);
             $this->fail('Seharusnya ditolak.');
-        } catch (LokasiException) {
+        } catch (ValidationException) {
             $this->assertSame('draft', $transfer->fresh()->status);
             $this->assertEquals(100, app(StokService::class)->saldo($this->botol->id, $this->pusat->id));
         }

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\BarangDatangRincian;
 use App\Models\BatchProduksi;
 use App\Models\Gudang;
+use App\Models\PickingList;
 use App\Models\OperationalAudit;
 use App\Models\Produk;
 use App\Models\StockOpname;
@@ -232,6 +233,10 @@ class TransferService
                 'alasan_batal' => $alasan,
             ]);
 
+            // Draft yang batal melepas cadangannya. Picking List yang sudah selesai tetap sebagai riwayat.
+            PickingList::aktif()->where('transfer_id', $lockedTransfer->id)->get()
+                ->each(fn (PickingList $picking) => $picking->update(['status' => 'dibatalkan', 'alasan_batal' => Str::limit($alasan, 250)]));
+
             // Kembalikan status request ke disetujui jika ada agar dapat dibuatkan Transfer pengganti
             if ($lockedTransfer->request_id) {
                 $req = StockRequest::find($lockedTransfer->request_id);
@@ -240,6 +245,41 @@ class TransferService
                 }
             }
         });
+    }
+
+    /**
+     * Gudang berlokasi hanya boleh mengirim lewat Picking List Siap Ambil. Statusnya diubah
+     * sebelum stok dipotong supaya cadangannya sendiri tidak menghalangi.
+     *
+     * @return array<string, array<int, float>> [transfer_item_id => [stok_lokasi_id => qty]]
+     */
+    private function selesaikanPicking(Transfer $transfer): array
+    {
+        $picking = PickingList::with('items')->where('transfer_id', $transfer->id)->lockForUpdate()->first();
+
+        if ($this->picking->perlu($transfer)) {
+            if ($picking?->status !== 'siap_ambil') {
+                throw ValidationException::withMessages([
+                    'status' => 'Transfer dari gudang berlokasi baru dapat dikirim setelah Picking List Siap Ambil.',
+                ]);
+            }
+            if ((float) $transfer->items->sum('qty_dikirim') <= 0) {
+                throw ValidationException::withMessages([
+                    'status' => 'Tidak ada barang yang dikirim: semua qty ambil 0.',
+                ]);
+            }
+        }
+
+        if (! $picking?->bisaDiubah()) {
+            return [];
+        }
+
+        $picking->update(['status' => 'selesai']);
+
+        return $picking->items->where('qty_ambil', '>', 0)
+            ->groupBy('transfer_item_id')
+            ->map(fn ($baris) => $baris->pluck('qty_ambil', 'stok_lokasi_id')->all())
+            ->all();
     }
 
     /**
@@ -283,9 +323,16 @@ class TransferService
                 ]);
             }
 
+            $barisAmbil = $this->selesaikanPicking($locked);
+
             // Potong stok asal
             if ($locked->gudang_asal_id) {
                 foreach ($locked->items as $item) {
+                    // Item tanpa stok rak tetap ada di dokumen dengan qty 0.
+                    if ((float) $item->qty_dikirim <= 0) {
+                        continue;
+                    }
+
                     $this->stokService->keluar(
                         $item->produk_id,
                         $locked->gudang_asal_id,
@@ -294,6 +341,7 @@ class TransferService
                         $locked->id,
                         "Transfer Keluar {$locked->no_transaksi}",
                         lapisan: LapisanKonteks::transferKirim($item->id),
+                        lokasi: isset($barisAmbil[$item->id]) ? LokasiKonteks::dariLot($barisAmbil[$item->id]) : null,
                     );
                 }
             }
