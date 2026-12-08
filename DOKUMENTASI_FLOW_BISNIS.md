@@ -768,11 +768,11 @@ Stok gudang bisa dirinci per lokasi (bin) tanpa mengubah angka stok gudang. **At
 
 1. **Kapan dibuat:** Otomatis saat Transfer disimpan, bila gudang asal berlokasi rak dan minimal satu barang dicatat di rak (semua jenis Transfer, dengan atau tanpa Request). Nomor `PL-YYYYMM-0001`. Draft Transfer yang dibuat sebelum aktivasi punya tombol **Buat Picking List**.
 2. **Rekomendasi FIFO:** Urut tanggal FIFO, kode lokasi, lalu waktu lot dibuat. Lokasi nonaktif dan karantina tidak diambil; `RCV` ikut. Hanya qty bulat.
-3. **Cadangan:** Qty yang tertulis di Picking List Draft atau Siap Ambil ditahan sejak Transfer disimpan. **Tersedia = sisa lot - cadangan.** Pindah lokasi, mutasi manual keluar, dan pengurangan rusak penerimaan PO hanya boleh memakai Tersedia. Draft yang tidak jadi dikirim harus dibatalkan agar stoknya lepas.
+3. **Cadangan:** Qty yang tertulis di Picking List Draft atau Siap Ambil ditahan sejak Transfer disimpan. **Tersedia = sisa lot - cadangan.** Pindah lokasi, mutasi manual keluar, dan pengurangan rusak penerimaan PO hanya boleh memakai Tersedia. Lokasi yang sedang dicadangkan tidak bisa diubah menjadi karantina. Draft yang tidak jadi dikirim harus dibatalkan agar stoknya lepas.
 4. **Stok kurang:** Qty kirim turun ke yang tersedia, barang ditandai **Tidak Cukup**, sisanya lewat Request baru. Bila seluruh barang tidak ada stoknya, Transfer ditolak.
 5. **Perubahan oleh Gudang:** Memilih PIC; **NON FIFO** (pilih lot sendiri, alasan wajib, izin `picking.override`, tidak boleh melebihi qty diminta); kembali ke FIFO; menurunkan qty ambil bila fisik kurang (alasan wajib). Sistem **tidak** mengoreksi stok otomatis: selisih fisik dikoreksi lewat Mutasi Manual.
 6. **Status:** Draft → Siap Ambil → Selesai, atau Dibatalkan. Transfer hanya bisa dikirim saat **Siap Ambil**; saat dikirim, lot dipotong sesuai Picking List. Batal Transfer draft melepas cadangan; batal setelah kirim mengembalikan barang ke lot asal.
-7. **Cetak:** PDF untuk status Siap Ambil atau Selesai: baris rak urut kode lokasi, barang non-rak di bawahnya, barang tanpa stok ditulis "Tidak tersedia". Surat Jalan tidak memuat barang ber-qty 0.
+7. **Cetak:** PDF untuk status Siap Ambil atau Selesai: baris rak urut kode lokasi, barang non-rak di bawahnya, barang tanpa stok ditulis "Tidak tersedia". Lembar milik Transfer yang dibatalkan tidak bisa dicetak lagi. Surat Jalan tidak memuat barang ber-qty 0.
 8. **Riwayat:** Menu Permintaan → tab **Picking List** (filter tanggal, status, PIC, kode barang, ada selisih; export CSV).
 9. **Hak akses:** `picking.kelola`, `picking.override`, `picking.cetak` untuk Manager dan Gudang; melihat cukup `transfer.view`. Semua tindakan dibatasi akses gudang asal.
 

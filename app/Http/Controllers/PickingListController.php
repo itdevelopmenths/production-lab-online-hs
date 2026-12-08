@@ -143,6 +143,9 @@ class PickingListController extends Controller
         $this->pastikanAkses($transfer);
         $picking = $this->milik($transfer)->load(['transfer', 'stockRequest', 'pic']);
 
+        if ($transfer->status === 'dibatalkan') {
+            return back()->with('error', 'Transfer ini sudah dibatalkan; Picking List-nya tidak dapat dicetak.');
+        }
         if (! $picking->bisaDicetak()) {
             return back()->with('error', 'Tandai Siap Ambil dulu sebelum mencetak Picking List.');
         }

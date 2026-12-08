@@ -150,4 +150,12 @@ class LayarPickingTest extends TestCase
 
         $this->assertEquals([[85.0, 80.0]], $pilihan->map(fn ($l) => [$l['bebas'], $l['dipilih']])->all());
     }
+
+    public function test_panel_menahan_form_lain_selama_qty_belum_disimpan(): void
+    {
+        $this->isi($this->binA, 100);
+        $t = $this->transfer([[$this->botol->id, 80]]);
+
+        $this->get(route('transfers.show', $t))->assertSee('Klik Simpan Qty dulu', false);
+    }
 }

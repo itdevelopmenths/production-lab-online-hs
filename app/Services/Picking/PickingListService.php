@@ -241,9 +241,11 @@ class PickingListService
         });
     }
 
-    public function bisaDicetakOleh(PickingList $picking, User $user): bool
+    /** Lembar milik Transfer batal tidak dicetak lagi: lotnya bisa sudah dipakai dokumen lain. */
+    public function bisaDicetakOleh(PickingList $picking, Transfer $transfer, User $user): bool
     {
-        return $picking->bisaDicetak()
+        return $transfer->status !== 'dibatalkan'
+            && $picking->bisaDicetak()
             && $user->can('picking.cetak')
             && $this->akses->canAccessWarehouse($user, (int) $picking->gudang_id);
     }

@@ -134,6 +134,22 @@
                     @endif
                 </div>
             </div>
+
+            @push('scripts')
+            <script>
+                // Mengirim form lain memuat ulang halaman dan membuang qty yang belum disimpan.
+                document.addEventListener('submit', function (event) {
+                    if (event.target.id === 'form-qty-picking' || event.target.action.endsWith('/cancel')) return;
+
+                    const belum = [...document.querySelectorAll('input[form="form-qty-picking"]')].some(input => input.value !== input.defaultValue);
+                    if (belum) {
+                        event.preventDefault();
+                        event.stopImmediatePropagation();
+                        alert('Qty ambil sudah diubah tetapi belum disimpan. Klik Simpan Qty dulu.');
+                    }
+                }, true);
+            </script>
+            @endpush
         @endif
     @endif
 </x-card>

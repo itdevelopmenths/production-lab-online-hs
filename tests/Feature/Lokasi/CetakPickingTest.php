@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\Lokasi\LokasiKonteks;
 use App\Services\Picking\PickingListService;
 use App\Services\StokService;
+use App\Services\TransferService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -160,5 +161,22 @@ class CetakPickingTest extends TestCase
         foreach (['PICKING LIST', $pl->no_picking, 'REQ-CETAK-1', $t->no_transfer, 'B-RAK-1', 'RB01-L01-B01', '01/11/2026', 'PARAF', 'Tidak tersedia', 'B-KOSONG'] as $teks) {
             $this->assertStringContainsString(e($teks), $html);
         }
+    }
+
+    public function test_transfer_batal_tidak_bisa_dicetak_lagi(): void
+    {
+        $this->isi($this->binA, 100);
+        $request = $this->request();
+        $t = $this->transfer([[$this->botol->id, 80]], ['request_id' => $request->id]);
+        $this->siap($t);
+        app(TransferService::class)->ship($t->fresh(), auth()->user());
+        app(TransferService::class)->cancel($t->fresh(), auth()->user(), 'Salah kirim');
+        $url = route('transfers.picking.cetak', $t);
+
+        $this->get(route('transfers.show', $t))->assertDontSee($url);
+        $this->get(route('requests.show', $request))->assertDontSee($url);
+        $this->assertStringNotContainsString($url, implode(' ', array_column($this->getJson(route('requests.data'))->json('data'), 'action')));
+        $this->get($url)->assertRedirect()->assertSessionHas('error');
+        $this->assertSame(0, (int) $t->pickingList->fresh()->jumlah_cetak);
     }
 }

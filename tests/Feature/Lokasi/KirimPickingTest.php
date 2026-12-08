@@ -15,6 +15,7 @@ use App\Services\Lokasi\SaldoAwalLokasiService;
 use App\Services\Picking\PickingListService;
 use App\Services\StokService;
 use App\Services\TransferService;
+use App\Services\Lokasi\LokasiRakService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -179,5 +180,38 @@ class KirimPickingTest extends TestCase
         $this->assertEquals(0, $lot->fresh()->qty_sisa);
         $this->assertEquals(0, $this->saldo($this->botol));
         $this->assertThrows(fn () => $this->kirim($t1), ValidationException::class);
+    }
+
+    public function test_batal_setelah_kirim_tetap_bisa_walau_ada_item_nol(): void
+    {
+        $this->isi($this->binA, 100);
+        $kosong = $this->produkRak('B-KOSONG');
+        $t = $this->transfer([[$this->botol->id, 50], [$kosong->id, 4]]);
+        app(PickingListService::class)->siapAmbil($t->pickingList);
+        app(TransferService::class)->ship($t->fresh(), auth()->user());
+
+        app(TransferService::class)->cancel($t->fresh(), auth()->user(), 'Salah kirim');
+
+        $this->assertSame('dibatalkan', $t->fresh()->status);
+        $this->assertEquals(100, $this->saldoRak());
+    }
+
+    public function test_lokasi_yang_dicadangkan_tidak_bisa_dijadikan_karantina(): void
+    {
+        $this->isi($this->binA, 100);
+        $t = $this->transfer([[$this->botol->id, 50]]);
+        $data = ['rak' => 'RB01', 'level' => 'L01', 'bin' => 'B01', 'tipe' => 'karantina', 'is_active' => true];
+
+        try {
+            app(LokasiRakService::class)->simpan($this->pusat->id, $data, $this->binA);
+            $this->fail('Seharusnya ditolak.');
+        } catch (LokasiException $e) {
+            $this->assertStringContainsString($t->pickingList->no_picking, $e->getMessage());
+        }
+        $this->assertSame('simpan', $this->binA->fresh()->tipe);
+
+        app(TransferService::class)->cancel($t->fresh(), auth()->user(), 'uji');
+        app(LokasiRakService::class)->simpan($this->pusat->id, $data, $this->binA);
+        $this->assertSame('karantina', $this->binA->fresh()->tipe);
     }
 }

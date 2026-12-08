@@ -4,6 +4,7 @@ namespace App\Services\Lokasi;
 
 use App\Exceptions\LokasiException;
 use App\Models\LokasiRak;
+use App\Models\StokLokasi;
 use Illuminate\Support\Facades\DB;
 
 /** Master lokasi rak: tambah, ubah, hapus, dan import dari sheet MASTER LOKASI. */
@@ -11,7 +12,7 @@ class LokasiRakService
 {
     private const KOLOM_IMPORT = ['kode lokasi', 'rak', 'level', 'bin'];
 
-    public function __construct(private LokasiService $lokasiRak) {}
+    public function __construct(private LokasiService $lokasiRak, private CadanganService $cadangan) {}
 
     public function simpan(int $gudangId, array $data, ?LokasiRak $lokasi = null): LokasiRak
     {
@@ -30,6 +31,14 @@ class LokasiRakService
 
             if ($lokasi && ! $aktif && $this->berisi($lokasi)) {
                 throw new LokasiException("Lokasi {$lokasi->kode} masih berisi stok. Pindahkan dulu isinya sebelum dinonaktifkan.");
+            }
+
+            if ($lokasi && ($data['tipe'] ?? null) === LokasiRak::TIPE_KARANTINA) {
+                $lotIds = StokLokasi::where('lokasi_id', $lokasi->id)->lockForUpdate()->pluck('id')->all();
+
+                if ($this->cadangan->perLot($lotIds) !== []) {
+                    throw new LokasiException("Lokasi {$lokasi->kode} sedang dicadangkan Picking List {$this->cadangan->nomorPenahan($lotIds)}. Selesaikan atau batalkan dulu.");
+                }
             }
 
             if ($lokasi && $lokasi->kode !== $kode && $this->pernahDipakai($lokasi)) {

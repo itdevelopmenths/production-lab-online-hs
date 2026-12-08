@@ -136,7 +136,7 @@ class RequestController extends Controller
                 }
 
                 foreach ($r->transfers as $transfer) {
-                    if ($transfer->pickingList && $this->picking->bisaDicetakOleh($transfer->pickingList, $user)) {
+                    if ($transfer->pickingList && $this->picking->bisaDicetakOleh($transfer->pickingList, $transfer, $user)) {
                         $buttons[] = UiTableHelper::actionLink(route('transfers.picking.cetak', $transfer), 'Cetak Picking List', 'printer', 'default', ['target' => '_blank']);
                     }
                 }
@@ -429,7 +429,7 @@ class RequestController extends Controller
             ($isManager || (int) $stockRequest->created_by === (int) $user->id);
 
         $cetakPicking = $stockRequest->transfers
-            ->filter(fn ($transfer) => $transfer->pickingList && $this->picking->bisaDicetakOleh($transfer->pickingList, $user))
+            ->filter(fn ($transfer) => $transfer->pickingList && $this->picking->bisaDicetakOleh($transfer->pickingList, $transfer, $user))
             ->pluck('id')
             ->all();
 

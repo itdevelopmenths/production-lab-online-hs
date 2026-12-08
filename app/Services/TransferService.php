@@ -215,6 +215,11 @@ class TransferService
             // Kembalikan stok asal apabila transfer sudah sempat dikirim (In Transit)
             if ($wasInTransit && $lockedTransfer->gudang_asal_id) {
                 foreach ($lockedTransfer->items as $item) {
+                    // Barang tanpa stok rak tidak ikut dikirim, jadi tidak ada yang dikembalikan.
+                    if ((float) $item->qty_dikirim <= 0) {
+                        continue;
+                    }
+
                     $this->stokService->masuk(
                         $item->produk_id,
                         $lockedTransfer->gudang_asal_id,
