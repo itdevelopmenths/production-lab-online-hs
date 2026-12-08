@@ -14,6 +14,7 @@ use App\Models\Transfer;
 use App\Models\User;
 use App\Services\AnalisaService;
 use App\Services\Authorization\LocationScopeService;
+use App\Services\Lokasi\LokasiRingkasanService;
 use App\Services\DashboardChartService;
 use App\Services\DashboardPipelineService;
 use App\Services\StokService;
@@ -77,7 +78,12 @@ class DashboardController extends Controller
 
         $roleData['kpis'] = $this->decorateKpis($roleData['kpis'] ?? []);
 
+        $ringkasanRak = $user->can('stok.view')
+            ? app(LokasiRingkasanService::class)->untuk($this->locationScope->getAccessibleWarehouseIds($user))
+            : null;
+
         return view('dashboard', array_merge([
+            'ringkasanRak' => $ringkasanRak,
             'generatedAt' => now(),
             'alur' => $this->pipeline->forRole($role, $user),
             'grafik' => $this->charts->forRole($role, $user),

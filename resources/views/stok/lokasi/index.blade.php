@@ -30,6 +30,10 @@
         <x-card title="Belum ada gudang berlokasi rak" subtitle="Data tampil setelah lokasi rak sebuah gudang diaktifkan di Master Data."></x-card>
     @endif
 
+    @if ($ringkasanRak)
+        <div class="mb-4">@include('stok.lokasi._ringkasan')</div>
+    @endif
+
     <div class="mb-3">
         <x-status-tabs :items="collect($daftarTab)->map(fn ($label, $kunci) => ['key' => $kunci, 'label' => $label, 'href' => route('stok.lokasi.index', ['tab' => $kunci] + $aktif)])->values()->all()" :active="$tab" />
     </div>

@@ -37,6 +37,11 @@
             @endforeach
         </div>
 
+        {{-- Ringkasan lokasi rak (hanya bila ada gudang berlokasi yang boleh diakses) --}}
+        @if (! empty($ringkasanRak))
+            @include('stok.lokasi._ringkasan')
+        @endif
+
         {{-- Tier 2: alur / pipeline (hanya untuk lima role sistem) --}}
         <x-dashboard.pipeline :alur="$alur ?? null" />
 

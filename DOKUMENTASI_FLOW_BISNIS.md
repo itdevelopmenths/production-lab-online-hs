@@ -383,6 +383,7 @@ Menu **Stok & Mutasi** adalah pusat pemantauan fisik dan nilai persediaan di sel
 3. **Mutasi Manual & Opname Fisik:**
    - **Mutasi Manual:** Mencatat penyesuaian masuk/keluar langsung dengan alasan wajib.
    - **Opname Fisik:** Pengguna cukup memasukkan **Jumlah Fisik Aktual** hasil perhitungan di rak. Sistem otomatis menghitung selisihnya ($\Delta = \text{Jumlah Fisik Baru} - \text{Saldo Sistem Saat Ini}$) dan mencatat penyesuaian `MASUK` (jika $\Delta > 0$) atau `KELUAR` (jika $\Delta < 0$) di Kartu Stok.
+   - Untuk barang yang dicatat per lokasi rak, aturan mutasi dan opname berbeda; lihat [5.12](#512-lokasi-rak).
 4. **HPP Produk Jadi (Menu Terpisah):**
    - Menu **HPP Produk Jadi** (grup Stok) menampilkan biaya produksi per batch dan sisa stok per lapisan FIFO. Kolom HPP dan Nilai Stok di layar Stok & Mutasi **tidak berubah** (tetap HPP BOM saat ini). Rumus dan aturannya ada di [5.9](#59-hpp-produk-jadi-snapshot-per-batch--lapisan-fifo).
 
@@ -746,6 +747,22 @@ Menu **Laporan → Performa Supplier (OTIF)** meranking supplier dari penerimaan
 Contoh: dari 10 PO, 8 tepat waktu, 7 lengkap, dan 6 memenuhi keduanya, maka On Time 80%, In Full 70%, OTIF 60%.
 
 Ranking diurutkan dari OTIF tertinggi, lalu In Full, jumlah PO, dan nama. Tidak ada minimum jumlah PO. Klik nama supplier untuk membuka halaman detail berisi ringkasan serta daftar invoice dan bahan per PO.
+
+---
+
+### 5.12 Lokasi Rak
+
+Stok gudang bisa dirinci per lokasi (bin) tanpa mengubah angka stok gudang. **Aturan rak berlaku hanya bila gudang sudah mengaktifkan lokasi rak DAN kategori barang bertanda "Dicatat di rak".** Barang dan gudang lain berjalan seperti biasa.
+
+1. **Master:** Lokasi diberi kode `Rak-Level-Bin` (unik per gudang), tipe **simpan** atau **karantina**, diisi satu per satu atau lewat import CSV (`Kode Lokasi, Rak, Level, Bin`). Setiap gudang berlokasi punya Area Penerimaan `RCV` yang dibuat otomatis. Lokasi berisi stok tidak bisa dinonaktifkan; lokasi yang punya riwayat tidak bisa dihapus atau diganti kodenya.
+2. **Lot dan FIFO:** Isi lokasi dicatat per lot (barang, lokasi, tanggal FIFO, sumber). Qty lot tidak pernah negatif, sehingga gudang berlokasi tidak boleh mengizinkan stok negatif.
+3. **Barang masuk:** Penerimaan PO dan penerimaan transfer masuk ke `RCV` dengan tanggal FIFO = tanggal terima. Barang rusak saat penerimaan dikurangi dari lot yang sama. Mutasi manual masuk boleh memilih lokasi dan tanggal FIFO.
+4. **Barang keluar:** Wajib menyebut lokasi atau lot. Mutasi manual keluar mengambil lot tertua di lokasi; memilih lot tertentu wajib beralasan. **Pengiriman transfer dan Stock Opname untuk barang rak ditolak** (pengiriman menunggu fitur Picking List). Pembatalan transfer mengembalikan barang ke lot asalnya.
+5. **Pindah / penempatan:** Satu lot bisa dipecah ke beberapa lokasi dalam satu simpan. Stok gudang, tanggal FIFO, dan asal lot tidak berubah. Mengembalikan barang ke `RCV` hanya untuk pemegang `lokasi.koreksi`.
+6. **Saldo awal dan aktivasi:** Muat CSV sheet STOK FIFO (`Kode Barang, Tanggal FIFO, Lokasi, Sisa Stok FIFO`; titik = pemisah ribuan; tanggal `12 November 2026` atau `12/11/2026`). Satu baris salah membatalkan seluruh file. Laporan selisih membandingkan jumlah per lokasi dengan stok sistem. Aktivasi hanya bila selisih nol. Nonaktifkan mengosongkan isi lokasi (riwayat disimpan). **Tombol Aktifkan masih dikunci** lewat `config/lokasi.php` (`aktivasi_dibuka`) sampai Picking List selesai.
+7. **Layar:** Stok & Mutasi → **Stok per Rak** (Stok per Lokasi, Stok FIFO, Belum Ditempatkan, Log Mutasi Lokasi), masing-masing bisa di-export CSV. Ringkasan bin tampil di layar itu dan di Beranda.
+8. **Hak akses:** `lokasi.kelola` (master, import, saldo awal) dan `lokasi.mutasi` (pindah) untuk Manager dan Gudang; `lokasi.koreksi` (aktifkan, nonaktifkan, pindah balik ke `RCV`) untuk Manager. Melihat cukup `stok.view`. Data dibatasi gudang yang boleh diakses pengguna.
+9. **Rekonsiliasi:** `php artisan stok:rekonsiliasi-lokasi` (hanya melaporkan; exit 1 bila ada selisih) dijadwalkan harian.
 
 ---
 

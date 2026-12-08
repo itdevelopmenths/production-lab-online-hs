@@ -11,6 +11,7 @@ use App\Rules\QtyBulat;
 use App\Services\Authorization\LocationScopeService;
 use App\Services\Lokasi\BacaCsv;
 use App\Services\Lokasi\LokasiQuery;
+use App\Services\Lokasi\LokasiRingkasanService;
 use App\Services\Lokasi\LokasiService;
 use App\Support\UiTableHelper;
 use Illuminate\Database\Eloquent\Builder;
@@ -41,7 +42,7 @@ class StokLokasiController extends Controller
 
     public function __construct(private LokasiQuery $query, private LocationScopeService $scope) {}
 
-    public function index(Request $request): View
+    public function index(Request $request, LokasiRingkasanService $ringkasan): View
     {
         $tab = array_key_exists($request->query('tab', 'lokasi'), self::TAB) ? $request->query('tab', 'lokasi') : 'lokasi';
         $ids = $this->scope->getAccessibleWarehouseIds($request->user());
@@ -61,6 +62,7 @@ class StokLokasiController extends Controller
             'kategori' => Kategori::where('dicatat_di_rak', true)->orderBy('nama')->pluck('nama', 'id'),
             'produk' => $request->filled('produk_id') ? Produk::find($request->integer('produk_id')) : null,
             'filter' => $this->filter($request),
+            'ringkasanRak' => $ringkasan->untuk($ids),
         ]);
     }
 
