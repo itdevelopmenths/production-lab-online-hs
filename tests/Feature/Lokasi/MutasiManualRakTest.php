@@ -130,4 +130,13 @@ class MutasiManualRakTest extends TestCase
         // Dropdown dipindah ke <body>; tanpa penerusan event, form tidak pernah tahu barang mana yang dipilih.
         $this->get(route('stok.index'))->assertSee('<template x-teleport="body" @product-selected', false);
     }
+
+    public function test_form_mutasi_dikirim_dengan_pengecekan_isian_wajib(): void
+    {
+        $html = $this->get(route('stok.index'))->assertOk()->getContent();
+
+        // form.submit() melewati validasi browser, sehingga halaman termuat ulang dan isian hilang.
+        $this->assertStringNotContainsString("getElementById('form-mutasi-manual').submit()", $html);
+        $this->assertStringContainsString('form="form-mutasi-manual"', $html);
+    }
 }

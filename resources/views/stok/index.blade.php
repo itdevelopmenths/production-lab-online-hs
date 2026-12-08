@@ -242,7 +242,7 @@
                     <div class="space-y-3 p-3 border border-border rounded-xl">
                         <label class="block text-xs font-medium text-foreground">
                             <span x-text="tipe === 'in' ? 'Lokasi Tujuan' : 'Lokasi Asal'"></span>
-                            <select name="lokasi_id" x-model="lokasiId" @change="lotId = ''" class="mt-1 w-full rounded-lg border border-border bg-white dark:bg-gray-900 px-3 py-2 text-sm">
+                            <select name="lokasi_id" x-model="lokasiId" @change="lotId = ''" :required="tipe === 'out' && !lotId" class="mt-1 w-full rounded-lg border border-border bg-white dark:bg-gray-900 px-3 py-2 text-sm">
                                 <option value="" x-text="tipe === 'in' ? 'Area Penerimaan (RCV)' : '— Pilih lokasi —'"></option>
                                 <template x-for="l in rak.lokasi.filter(l => tipe === 'out' || l.tipe !== 'penerimaan')" :key="l.id">
                                     <option :value="l.id" x-text="l.kode"></option>
@@ -267,7 +267,7 @@
                 </template>
 
                 <x-form-field name="catatan" label="Catatan / Alasan Mutasi">
-                    <x-input type="text" name="catatan" variant="seamless" placeholder="Penyesuaian stok / rusak / sampel" />
+                    <x-input type="text" name="catatan" variant="seamless" placeholder="Penyesuaian stok / rusak / sampel" x-bind:required="tipe === 'out' && !!lotId" />
                 </x-form-field>
             </form>
 
@@ -275,7 +275,7 @@
                 <x-button @click="openMutasi = false" variant="secondary" size="sm">
                     Batal
                 </x-button>
-                <x-button onclick="document.getElementById('form-mutasi-manual').submit()" variant="primary" size="sm">
+                <x-button type="submit" form="form-mutasi-manual" variant="primary" size="sm">
                     Simpan Mutasi
                 </x-button>
             </x-slot:footer>

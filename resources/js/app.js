@@ -48,6 +48,19 @@ window.hsTheme = {
     },
 };
 
+// Browser tidak memeriksa `required` pada input tersembunyi (dipakai pencarian produk). Tanpa ini form
+// kosong tetap terkirim, ditolak server, dan isian yang sudah diketik hilang.
+document.addEventListener('submit', (event) => {
+    const kosong = [...event.target.querySelectorAll('input[type="hidden"][required]')]
+        .some((input) => !input.disabled && !input.value && input.parentElement.offsetParent !== null);
+
+    if (!kosong) return;
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    Swal.fire({ icon: 'warning', title: 'Isian wajib belum diisi', text: 'Pilih produk / bahan terlebih dahulu.' });
+}, true);
+
 window.productSearchSelect = function(config) {
     return {
         open: false,
