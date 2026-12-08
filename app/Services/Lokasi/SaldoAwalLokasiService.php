@@ -1,0 +1,279 @@
+<?php
+
+namespace App\Services\Lokasi;
+
+use App\Exceptions\LokasiException;
+use App\Models\Gudang;
+use App\Models\LokasiRak;
+use App\Models\MutasiLokasi;
+use App\Models\Stok;
+use App\Models\StokLokasi;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Saldo awal dari sheet STOK FIFO, lalu aktivasi gudang berlokasi.
+ * Tidak mengubah stok gudang: hanya membagi stok yang sudah ada ke lokasi.
+ */
+class SaldoAwalLokasiService
+{
+    private const KOLOM = ['kode barang', 'tanggal fifo', 'lokasi', 'sisa stok fifo'];
+
+    private const BULAN = [
+        'januari' => 1, 'februari' => 2, 'maret' => 3, 'april' => 4, 'mei' => 5, 'juni' => 6,
+        'juli' => 7, 'agustus' => 8, 'september' => 9, 'oktober' => 10, 'november' => 11, 'desember' => 12,
+    ];
+
+    public function __construct(private LokasiService $lokasiRak) {}
+
+    /** Titik = pemisah ribuan, koma = desimal (maksimal 2). `1.5` tidak sah, bukan 15. */
+    public static function parseQty(string $teks): ?float
+    {
+        $teks = trim($teks);
+
+        if (! preg_match('/^-?(\d+|[1-9]\d{0,2}(\.\d{3})+)(,\d{1,2})?$/', $teks)) {
+            return null;
+        }
+
+        return (float) str_replace(['.', ','], ['', '.'], $teks);
+    }
+
+    /** `12 November 2026` atau `12/11/2026` (hari/bulan/tahun). */
+    public static function parseTanggal(string $teks): ?string
+    {
+        $teks = mb_strtolower(trim($teks));
+
+        if (preg_match('#^(\d{1,2})/(\d{1,2})/(\d{4})$#', $teks, $m)) {
+            [, $hari, $bulan, $tahun] = $m;
+        } elseif (preg_match('/^(\d{1,2})\s+([a-z]+)\s+(\d{4})$/', $teks, $m)) {
+            [, $hari, $nama, $tahun] = $m;
+            $bulan = self::BULAN[$nama] ?? 0;
+        } else {
+            return null;
+        }
+
+        return checkdate((int) $bulan, (int) $hari, (int) $tahun)
+            ? sprintf('%04d-%02d-%02d', $tahun, $bulan, $hari)
+            : null;
+    }
+
+    /** Mengganti seluruh saldo awal gudang. Mengembalikan jumlah lot. */
+    public function muat(int $gudangId, string $path): int
+    {
+        $this->pastikanBelumAktif($gudangId);
+
+        $lots = $this->bacaFile($gudangId, $path);
+
+        return DB::transaction(function () use ($gudangId, $lots) {
+            // Bagian D: bila picking_list_items kelak merujuk lot, penghapusan ini harus disesuaikan.
+            StokLokasi::where('gudang_id', $gudangId)->delete();
+
+            foreach ($lots as $lot) {
+                StokLokasi::create($lot + ['gudang_id' => $gudangId, 'sumber_tipe' => 'saldo_awal', 'sumber_id' => '']);
+            }
+
+            return count($lots);
+        });
+    }
+
+    /**
+     * Barang rak (atau barang yang punya lot) yang stok sistemnya beda dengan jumlah per lokasi.
+     *
+     * @return Collection<int, array{produk_id: int, sku: string, nama: string, stok_sistem: float, saldo_rak: float, selisih: float}>
+     */
+    public function selisih(int $gudangId): Collection
+    {
+        $sistem = DB::table('stok')->where('gudang_id', $gudangId)->pluck('qty_saat_ini', 'produk_id');
+        $rak = DB::table('stok_lokasi')->where('gudang_id', $gudangId)
+            ->groupBy('produk_id')
+            ->selectRaw('produk_id, sum(qty_sisa) as jumlah')
+            ->pluck('jumlah', 'produk_id');
+
+        return DB::table('produk')
+            ->join('kategori', 'kategori.id', '=', 'produk.kategori_id')
+            ->where(fn ($q) => $q
+                ->where(fn ($q) => $q->where('kategori.dicatat_di_rak', true)->whereIn('produk.id', $sistem->keys()))
+                ->orWhereIn('produk.id', $rak->keys()))
+            ->orderBy('produk.sku')
+            ->get(['produk.id', 'produk.sku', 'produk.nama'])
+            ->map(function ($p) use ($sistem, $rak) {
+                $stokSistem = (float) ($sistem[$p->id] ?? 0);
+                $saldoRak = (float) ($rak[$p->id] ?? 0);
+
+                return [
+                    'produk_id' => (int) $p->id,
+                    'sku' => $p->sku,
+                    'nama' => $p->nama,
+                    'stok_sistem' => $stokSistem,
+                    'saldo_rak' => $saldoRak,
+                    'selisih' => round($stokSistem - $saldoRak, 2),
+                ];
+            })
+            ->filter(fn (array $baris) => abs($baris['selisih']) >= 0.005)
+            ->values();
+    }
+
+    public function aktifkan(int $gudangId): void
+    {
+        if (! config('lokasi.aktivasi_dibuka')) {
+            throw new LokasiException('Aktivasi lokasi rak belum dibuka. Menunggu fitur Picking List.');
+        }
+
+        DB::transaction(function () use ($gudangId) {
+            $gudang = Gudang::lockForUpdate()->findOrFail($gudangId);
+
+            if ($gudang->pakai_lokasi_rak) {
+                throw new LokasiException('Lokasi rak gudang ini sudah aktif.');
+            }
+            if ($gudang->allow_negative_stock) {
+                throw new LokasiException('Matikan dulu "Izinkan Saldo Stok Negatif" pada gudang ini.');
+            }
+
+            // Kunci stok agar tidak berubah antara pemeriksaan selisih dan aktivasi.
+            Stok::where('gudang_id', $gudangId)->lockForUpdate()->get(['id']);
+
+            $bukanRak = DB::table('stok_lokasi')
+                ->join('produk', 'produk.id', '=', 'stok_lokasi.produk_id')
+                ->join('kategori', 'kategori.id', '=', 'produk.kategori_id')
+                ->where('stok_lokasi.gudang_id', $gudangId)
+                ->where('kategori.dicatat_di_rak', false)
+                ->distinct()
+                ->pluck('produk.sku');
+
+            if ($bukanRak->isNotEmpty()) {
+                throw new LokasiException('Barang di saldo awal ini bukan lagi kategori rak: '.$bukanRak->take(20)->implode(', ').'. Muat ulang saldo awal.');
+            }
+
+            $selisih = $this->selisih($gudangId);
+
+            if ($selisih->isNotEmpty()) {
+                throw new LokasiException("Masih ada {$selisih->count()} barang yang selisih: ".$selisih->take(20)->pluck('sku')->implode(', ').'.');
+            }
+
+            $this->lokasiRak->areaPenerimaan($gudangId);
+            $gudang->update(['pakai_lokasi_rak' => true]);
+            $this->catatSemuaLot($gudangId, 'masuk', 'saldo_awal');
+        });
+    }
+
+    /** Jalan keluar bila ada masalah. Riwayat mutasi disimpan; aktif lagi wajib muat saldo awal baru. */
+    public function nonaktifkan(int $gudangId): void
+    {
+        DB::transaction(function () use ($gudangId) {
+            $gudang = Gudang::lockForUpdate()->findOrFail($gudangId);
+
+            if (! $gudang->pakai_lokasi_rak) {
+                throw new LokasiException('Lokasi rak gudang ini tidak aktif.');
+            }
+
+            $this->catatSemuaLot($gudangId, 'keluar', 'nonaktifkan');
+            StokLokasi::where('gudang_id', $gudangId)->delete();
+            $gudang->update(['pakai_lokasi_rak' => false]);
+        });
+    }
+
+    private function catatSemuaLot(int $gudangId, string $jenis, string $referensi): void
+    {
+        $kelompok = (string) Str::uuid();
+
+        foreach (StokLokasi::where('gudang_id', $gudangId)->where('qty_sisa', '>', 0)->get() as $lot) {
+            MutasiLokasi::create([
+                'waktu' => now(),
+                'tanggal' => now()->toDateString(),
+                'gudang_id' => $gudangId,
+                'produk_id' => $lot->produk_id,
+                'jenis' => $jenis,
+                'dari_lokasi_id' => $jenis === 'keluar' ? $lot->lokasi_id : null,
+                'ke_lokasi_id' => $jenis === 'masuk' ? $lot->lokasi_id : null,
+                'qty' => $lot->qty_sisa,
+                'tanggal_fifo' => $lot->tanggal_fifo->toDateString(),
+                'sumber_tipe' => $lot->sumber_tipe,
+                'sumber_id' => $lot->sumber_id,
+                'referensi_tipe' => $referensi,
+                'kelompok_id' => $kelompok,
+                'created_by' => auth()->id(),
+            ]);
+        }
+    }
+
+    private function pastikanBelumAktif(int $gudangId): void
+    {
+        if (Gudang::whereKey($gudangId)->where('pakai_lokasi_rak', true)->exists()) {
+            throw ValidationException::withMessages(['file' => 'Lokasi rak sudah aktif; saldo awal tidak dapat dimuat ulang.']);
+        }
+    }
+
+    /** @return array<int, array{lokasi_id: int, produk_id: int, tanggal_fifo: string, qty_sisa: float}> */
+    private function bacaFile(int $gudangId, string $path): array
+    {
+        $baris = BacaCsv::baris($path);
+
+        if ($baris !== [] && array_diff(self::KOLOM, array_keys(reset($baris))) !== []) {
+            throw ValidationException::withMessages(['file' => 'File harus berisi kolom Kode Barang, Tanggal FIFO, Lokasi, Sisa Stok FIFO.']);
+        }
+
+        $produk = DB::table('produk')
+            ->leftJoin('kategori', 'kategori.id', '=', 'produk.kategori_id')
+            ->get(['produk.id', 'produk.sku', 'kategori.dicatat_di_rak'])
+            ->keyBy(fn ($p) => mb_strtoupper(trim((string) $p->sku)));
+        $lokasi = LokasiRak::where('gudang_id', $gudangId)->where('is_active', true)
+            ->pluck('id', 'kode')
+            ->mapWithKeys(fn ($id, $kode) => [mb_strtoupper($kode) => $id]);
+
+        $lots = [];
+        $salah = [];
+        $besok = Carbon::tomorrow()->toDateString();
+
+        foreach ($baris as $nomor => $data) {
+            $qty = self::parseQty($data['sisa stok fifo']);
+
+            if ($qty === 0.0 || ($data['kode barang'] === '' && $data['sisa stok fifo'] === '')) {
+                continue;
+            }
+
+            $barang = $produk->get(mb_strtoupper($data['kode barang']));
+            $lokasiId = $lokasi->get(mb_strtoupper($data['lokasi']));
+            $tanggal = self::parseTanggal($data['tanggal fifo']);
+
+            $alasan = match (true) {
+                ! $barang => "kode barang \"{$data['kode barang']}\" tidak dikenal",
+                ! $barang->dicatat_di_rak => "barang {$data['kode barang']} bukan kategori yang dicatat di rak",
+                ! $lokasiId => "lokasi \"{$data['lokasi']}\" tidak dikenal atau nonaktif",
+                $qty === null => "qty \"{$data['sisa stok fifo']}\" tidak terbaca (titik = ribuan, koma = desimal)",
+                $qty < 0 => "qty {$data['sisa stok fifo']} negatif",
+                $tanggal === null => "tanggal FIFO \"{$data['tanggal fifo']}\" kosong atau tidak terbaca",
+                $tanggal >= $besok => "tanggal FIFO {$data['tanggal fifo']} di masa depan",
+                default => null,
+            };
+
+            if ($alasan) {
+                $salah[] = "Baris {$nomor}: {$alasan}.";
+
+                continue;
+            }
+
+            $kunci = "{$lokasiId}|{$barang->id}|{$tanggal}";
+            $lots[$kunci] ??= ['lokasi_id' => (int) $lokasiId, 'produk_id' => (int) $barang->id, 'tanggal_fifo' => $tanggal, 'qty_sisa' => 0.0];
+            $lots[$kunci]['qty_sisa'] = round($lots[$kunci]['qty_sisa'] + $qty, 2);
+        }
+
+        if ($salah !== []) {
+            $sisa = count($salah) - 20;
+
+            throw ValidationException::withMessages(['file' => array_merge(
+                array_slice($salah, 0, 20),
+                $sisa > 0 ? ["Dan {$sisa} baris bermasalah lainnya."] : [],
+            )]);
+        }
+
+        // File kosong tidak boleh diam-diam menghapus saldo awal yang sudah dimuat.
+        if ($lots === []) {
+            throw ValidationException::withMessages(['file' => 'File tidak berisi baris saldo yang dapat dimuat.']);
+        }
+
+        return array_values($lots);
+    }
+}

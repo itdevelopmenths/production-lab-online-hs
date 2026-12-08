@@ -14,6 +14,7 @@
     >
         <x-slot:actions>
             @if ($dipilih)
+            <a href="{{ route('gudang.lokasi.show', $dipilih->id) }}" class="text-sm font-medium underline underline-offset-4">Saldo Awal &amp; Aktivasi</a>
             <x-button type="button" @click="importOpen = true" variant="secondary" size="sm">Import CSV</x-button>
             <x-button type="button" @click="form = { ...kosong }; formOpen = true" variant="primary" size="sm">Tambah Lokasi</x-button>
             @endif

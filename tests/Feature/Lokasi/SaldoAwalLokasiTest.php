@@ -1,0 +1,207 @@
+<?php
+
+namespace Tests\Feature\Lokasi;
+
+use App\Exceptions\LokasiException;
+use App\Models\Kategori;
+use App\Models\MutasiLokasi;
+use App\Models\Produk;
+use App\Models\StokLokasi;
+use App\Models\User;
+use App\Services\Lokasi\SaldoAwalLokasiService;
+use App\Services\StokService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+class SaldoAwalLokasiTest extends TestCase
+{
+    use RefreshDatabase;
+    use SiapkanRak;
+
+    private const JUDUL = "Kode Barang,Tanggal FIFO,Nama Barang,Lokasi,Sisa Stok FIFO\n";
+
+    private SaldoAwalLokasiService $saldoAwal;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->siapkanRak();
+        $this->pusat->forceFill(['pakai_lokasi_rak' => false])->save();
+        $this->saldoAwal = app(SaldoAwalLokasiService::class);
+        config(['lokasi.aktivasi_dibuka' => true]);
+    }
+
+    private function csv(string $isi): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'saldo');
+        file_put_contents($path, $isi);
+
+        return $path;
+    }
+
+    private function muat(string $baris): int
+    {
+        return $this->saldoAwal->muat($this->pusat->id, $this->csv(self::JUDUL.$baris));
+    }
+
+    private function stok(float $qty, ?Produk $produk = null): void
+    {
+        app(StokService::class)->setAbsolut(($produk ?? $this->botol)->id, $this->pusat->id, $qty);
+    }
+
+    private function ditolak(callable $aksi): string
+    {
+        try {
+            $aksi();
+        } catch (ValidationException $e) {
+            return implode(' ', $e->errors()['file']);
+        } catch (LokasiException $e) {
+            return $e->getMessage();
+        }
+        $this->fail('Seharusnya ditolak.');
+    }
+
+    public function test_parse_qty_dan_tanggal(): void
+    {
+        foreach (['3.647' => 3647.0, '1000' => 1000.0, '219.000' => 219000.0, '12,5' => 12.5, '-1.944' => -1944.0] as $teks => $nilai) {
+            $this->assertSame($nilai, SaldoAwalLokasiService::parseQty((string) $teks), (string) $teks);
+        }
+        foreach (['1.5', '12,555', 'abc', '1.00.000', '0.500', ''] as $teks) {
+            $this->assertNull(SaldoAwalLokasiService::parseQty($teks), $teks);
+        }
+        $this->assertSame('2026-11-12', SaldoAwalLokasiService::parseTanggal('12 November 2026'));
+        $this->assertSame('2026-01-02', SaldoAwalLokasiService::parseTanggal('2 Januari 2026'));
+        $this->assertSame('2026-11-12', SaldoAwalLokasiService::parseTanggal('12/11/2026'));
+        $this->assertNull(SaldoAwalLokasiService::parseTanggal('31 Februari 2026'));
+        $this->assertNull(SaldoAwalLokasiService::parseTanggal(''));
+    }
+
+    public function test_muat_lalu_selisih_lalu_aktifkan(): void
+    {
+        $this->stok(3700);
+
+        $this->assertSame(1, $this->muat("B-RAK-1,12 November 2026,x,RB01-L01-B01,3.647\n,,,,0\n"));
+        $this->assertEquals(53, $this->saldoAwal->selisih($this->pusat->id)->first()['selisih']);
+
+        $this->stok(3647);
+        $this->saldoAwal->aktifkan($this->pusat->id);
+
+        $this->assertTrue((bool) $this->pusat->fresh()->pakai_lokasi_rak);
+        $this->assertSame(1, MutasiLokasi::where('referensi_tipe', 'saldo_awal')->where('jenis', 'masuk')->count());
+    }
+
+    public function test_file_bermasalah_ditolak_seluruhnya_dengan_nomor_baris(): void
+    {
+        $kategori = Kategori::create(['nama' => 'Tanpa Rak']);
+        Produk::create(['kategori_id' => $kategori->id, 'sku' => 'NR-1', 'nama' => 'Bukan Rak', 'tipe' => 'kemas', 'satuan' => 'pcs', 'is_active' => true]);
+        $this->muat("B-RAK-1,01/11/2026,x,RB01-L01-B01,10\n");
+
+        $buruk = [
+            'XXX,01/11/2026,x,RB01-L01-B01,10',
+            'B-RAK-1,01/11/2026,x,RB99-L01-B01,10',
+            'NR-1,01/11/2026,x,RB01-L01-B01,10',
+            'B-RAK-1,01/11/2026,x,RB01-L01-B01,-1.944',
+            'B-RAK-1,,x,RB01-L01-B01,10',
+            'B-RAK-1,01/11/2026,x,RB01-L01-B01,1.5',
+        ];
+
+        foreach ($buruk as $baris) {
+            $pesan = $this->ditolak(fn () => $this->muat("B-RAK-1,01/11/2026,x,RB01-L01-B02,5\n{$baris}\n"));
+            $this->assertStringContainsString('Baris 3', $pesan, $baris);
+        }
+
+        $this->assertEquals(10, StokLokasi::sum('qty_sisa'));
+        $this->ditolak(fn () => $this->muat(",,,,0\n"));
+        $this->assertEquals(10, StokLokasi::sum('qty_sisa'));
+    }
+
+    public function test_baris_sama_dijumlahkan_dan_muat_ulang_mengganti(): void
+    {
+        $this->assertSame(1, $this->muat("B-RAK-1,01/11/2026,x,RB01-L01-B01,10\nB-RAK-1,1 November 2026,x,RB01-L01-B01,5\n"));
+        $this->assertEquals(15, StokLokasi::sum('qty_sisa'));
+
+        $this->muat("B-RAK-1,01/11/2026,x,RB01-L01-B02,7\n");
+
+        $this->assertEquals(7, StokLokasi::sum('qty_sisa'));
+        $this->assertSame($this->binB->id, StokLokasi::firstOrFail()->lokasi_id);
+    }
+
+    public function test_barang_berstok_yang_tidak_ada_di_file_muncul_di_selisih(): void
+    {
+        $lain = $this->produkRak('B-RAK-2');
+        $this->stok(10);
+        $this->stok(4, $lain);
+        $this->muat("B-RAK-1,01/11/2026,x,RB01-L01-B01,10\n");
+
+        $selisih = $this->saldoAwal->selisih($this->pusat->id);
+
+        $this->assertSame(['B-RAK-2'], $selisih->pluck('sku')->all());
+        $this->assertStringContainsString('B-RAK-2', $this->ditolak(fn () => $this->saldoAwal->aktifkan($this->pusat->id)));
+        $this->assertFalse((bool) $this->pusat->fresh()->pakai_lokasi_rak);
+    }
+
+    public function test_aktivasi_ditolak_saat_stok_negatif_diizinkan_atau_masih_dikunci(): void
+    {
+        $this->pusat->forceFill(['allow_negative_stock' => true])->save();
+        $this->assertStringContainsString('Negatif', $this->ditolak(fn () => $this->saldoAwal->aktifkan($this->pusat->id)));
+
+        $this->pusat->forceFill(['allow_negative_stock' => false])->save();
+        config(['lokasi.aktivasi_dibuka' => false]);
+        $this->assertStringContainsString('Picking List', $this->ditolak(fn () => $this->saldoAwal->aktifkan($this->pusat->id)));
+
+        $this->assertFalse((bool) $this->pusat->fresh()->pakai_lokasi_rak);
+    }
+
+    public function test_aktivasi_ditolak_bila_barang_saldo_awal_bukan_lagi_kategori_rak(): void
+    {
+        $this->stok(10);
+        $this->muat("B-RAK-1,01/11/2026,x,RB01-L01-B01,10\n");
+        $this->botol->update(['kategori_id' => Kategori::create(['nama' => 'Tanpa Rak'])->id]);
+
+        $this->assertStringContainsString('B-RAK-1', $this->ditolak(fn () => $this->saldoAwal->aktifkan($this->pusat->id)));
+    }
+
+    public function test_muat_ditolak_saat_aktif_dan_bisa_lagi_setelah_dinonaktifkan(): void
+    {
+        $this->stok(10);
+        $this->muat("B-RAK-1,01/11/2026,x,RB01-L01-B01,10\n");
+        $this->saldoAwal->aktifkan($this->pusat->id);
+
+        $this->ditolak(fn () => $this->muat("B-RAK-1,01/11/2026,x,RB01-L01-B02,10\n"));
+
+        $this->saldoAwal->nonaktifkan($this->pusat->id);
+
+        $this->assertFalse((bool) $this->pusat->fresh()->pakai_lokasi_rak);
+        $this->assertSame(0, StokLokasi::count());
+        $this->assertSame(1, MutasiLokasi::where('referensi_tipe', 'nonaktifkan')->where('jenis', 'keluar')->count());
+        $this->assertSame(1, $this->muat("B-RAK-1,01/11/2026,x,RB01-L01-B02,10\n"));
+    }
+
+    public function test_halaman_unggah_dan_tombol_aktifkan_terkunci(): void
+    {
+        config(['lokasi.aktivasi_dibuka' => false]);
+        $this->stok(12);
+
+        $this->post(route('gudang.lokasi.muat', $this->pusat), [
+            'file' => UploadedFile::fake()->createWithContent('saldo.csv', self::JUDUL."B-RAK-1,01/11/2026,x,RB01-L01-B01,10\n"),
+        ])->assertSessionHas('success');
+
+        $this->get(route('gudang.lokasi.show', $this->pusat))
+            ->assertOk()
+            ->assertSee('B-RAK-1')
+            ->assertSee('Menunggu fitur Picking List');
+
+        $this->get(route('lokasi-rak.index', ['gudang_id' => $this->pusat->id]))->assertSee(route('gudang.lokasi.show', $this->pusat));
+    }
+
+    public function test_role_gudang_bisa_muat_tapi_tidak_bisa_aktifkan(): void
+    {
+        $this->actingAs(User::where('email', 'gudang@heavenscent.id')->firstOrFail());
+
+        $this->get(route('gudang.lokasi.show', $this->pusat))->assertOk();
+        $this->post(route('gudang.lokasi.aktifkan', $this->pusat))->assertForbidden();
+        $this->post(route('gudang.lokasi.nonaktifkan', $this->pusat))->assertForbidden();
+    }
+}

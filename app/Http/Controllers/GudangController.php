@@ -30,6 +30,7 @@ class GudangController extends Controller
         // Cek izin sekali per request, bukan per baris
         $canEdit = auth()->user()->can('gudang.edit');
         $canDelete = auth()->user()->can('gudang.delete');
+        $canLokasi = auth()->user()->can('lokasi.kelola');
 
         $query = Gudang::query()->select('gudang.*')->with('parent:id,nama');
 
@@ -52,8 +53,11 @@ class GudangController extends Controller
             })
             ->addColumn('parent', fn ($g) => $g->parent?->nama ?? '-')
             ->editColumn('status', fn ($g) => UiTableHelper::statusPill(ucfirst($g->status), $g->status === 'aktif' ? 'completed' : 'draft'))
-            ->addColumn('action', function ($g) use ($canEdit, $canDelete) {
+            ->addColumn('action', function ($g) use ($canEdit, $canDelete, $canLokasi) {
                 $buttons = [];
+                if ($canLokasi) {
+                    $buttons[] = UiTableHelper::actionLink(route('gudang.lokasi.show', $g), 'Lokasi Rak', 'eye', 'default');
+                }
                 if ($canEdit) {
                     $buttons[] = UiTableHelper::actionLink(route('gudang.edit', $g), 'Edit', 'pencil', 'default');
                 }

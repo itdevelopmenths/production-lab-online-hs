@@ -7,6 +7,7 @@ use App\Http\Controllers\BomController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DivisiController;
 use App\Http\Controllers\GudangController;
+use App\Http\Controllers\GudangLokasiController;
 use App\Http\Controllers\HppProdukJadiController;
 use App\Http\Controllers\AnalisaController;
 use App\Http\Controllers\KategoriController;
@@ -70,6 +71,14 @@ Route::middleware('auth')->group(function () {
     Route::middleware('can:kategori.view')->group(function () {
         Route::get('kategori/data', [KategoriController::class, 'data'])->name('kategori.data');
         Route::resource('kategori', KategoriController::class)->except(['show']);
+    });
+
+    // Saldo awal & aktivasi: di luar grup gudang.view agar staf gudang bisa mengaksesnya.
+    Route::prefix('gudang/{gudang}/lokasi')->name('gudang.lokasi.')->group(function () {
+        Route::get('/', [GudangLokasiController::class, 'show'])->middleware('can:lokasi.kelola')->name('show');
+        Route::post('muat', [GudangLokasiController::class, 'muat'])->middleware('can:lokasi.kelola')->name('muat');
+        Route::post('aktifkan', [GudangLokasiController::class, 'aktifkan'])->middleware('can:lokasi.koreksi')->name('aktifkan');
+        Route::post('nonaktifkan', [GudangLokasiController::class, 'nonaktifkan'])->middleware('can:lokasi.koreksi')->name('nonaktifkan');
     });
 
     Route::middleware('can:lokasi.kelola')->prefix('lokasi-rak')->name('lokasi-rak.')->group(function () {
