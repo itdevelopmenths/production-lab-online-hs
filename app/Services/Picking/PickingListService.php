@@ -217,11 +217,7 @@ class PickingListService
                 }
 
                 $ini->qty_ambil = $jumlah;
-                $ini->alasan_override = match (true) {
-                    $jumlah < $ini->qty_rekomendasi => $alasan,
-                    $ini->metode === 'non_fifo' => $ini->alasan_override,
-                    default => null,
-                };
+                $ini->alasan_qty = $jumlah < $ini->qty_rekomendasi ? $alasan : null;
                 $ini->save();
                 $disentuh[$ini->transfer_item_id] = true;
             }

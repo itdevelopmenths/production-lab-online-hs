@@ -192,4 +192,13 @@ class LayarPickingTest extends TestCase
             ->assertSee('setTimeout(() => { this.submitting = true; });', false)
             ->assertDontSee("\n                    this.submitting = true;\n", false);
     }
+
+    public function test_alasan_lama_di_alasan_override_tetap_tampil(): void
+    {
+        $this->isi($this->binA, 100);
+        $t = $this->transfer([[$this->botol->id, 80]]);
+        $t->pickingList->items()->update(['alasan_override' => 'Alasan lama']);
+
+        $this->get(route('transfers.show', $t))->assertSee('Alasan lama');
+    }
 }

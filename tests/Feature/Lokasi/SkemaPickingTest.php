@@ -25,7 +25,7 @@ class SkemaPickingTest extends TestCase
     public function test_tabel_dan_kolom_tersedia(): void
     {
         $this->assertTrue(Schema::hasColumns('picking_list', ['no_picking', 'transfer_id', 'request_id', 'gudang_id', 'status', 'pic_user_id', 'dicetak_pada', 'jumlah_cetak', 'alasan_batal', 'created_by']));
-        $this->assertTrue(Schema::hasColumns('picking_list_items', ['transfer_item_id', 'produk_id', 'stok_lokasi_id', 'lokasi_id', 'tanggal_fifo', 'sumber_tipe', 'sumber_id', 'urutan', 'metode', 'qty_rekomendasi', 'qty_ambil', 'alasan_override']));
+        $this->assertTrue(Schema::hasColumns('picking_list_items', ['transfer_item_id', 'produk_id', 'stok_lokasi_id', 'lokasi_id', 'tanggal_fifo', 'sumber_tipe', 'sumber_id', 'urutan', 'metode', 'qty_rekomendasi', 'qty_ambil', 'alasan_override', 'alasan_qty']));
         $this->assertTrue(Schema::hasColumn('transfer_items', 'qty_diminta'));
     }
 }

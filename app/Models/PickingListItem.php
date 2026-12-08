@@ -15,7 +15,7 @@ class PickingListItem extends Model
     protected $fillable = [
         'picking_list_id', 'transfer_item_id', 'produk_id', 'stok_lokasi_id', 'lokasi_id',
         'tanggal_fifo', 'sumber_tipe', 'sumber_id', 'urutan', 'metode',
-        'qty_rekomendasi', 'qty_ambil', 'alasan_override',
+        'qty_rekomendasi', 'qty_ambil', 'alasan_override', 'alasan_qty',
     ];
 
     protected $casts = [

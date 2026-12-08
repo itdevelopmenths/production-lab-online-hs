@@ -60,7 +60,12 @@
                                     @endif
                                 </td>
                                 <td class="px-4 py-2 text-xs">
-                                    {{ $baris->alasan_override }}
+                                    @if($baris->alasan_override)
+                                        <span class="block">{{ $baris->alasan_override }}</span>
+                                    @endif
+                                    @if($baris->alasan_qty)
+                                        <span class="block">{{ $baris->alasan_qty }}</span>
+                                    @endif
                                     @if($baris->qty_ambil < $baris->qty_rekomendasi)
                                         <span class="block text-amber-700 dark:text-amber-400">Koreksi lewat Mutasi Manual bila fisiknya memang kurang.</span>
                                     @endif

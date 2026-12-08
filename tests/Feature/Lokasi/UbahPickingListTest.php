@@ -89,10 +89,10 @@ class UbahPickingListTest extends TestCase
 
         $this->assertEquals(60, $t->items[0]->fresh()->qty_dikirim);
         $this->assertEquals([$lot->id => 60], app(CadanganService::class)->perLot([$lot->id]));
-        $this->assertSame([80.0, 60.0, 'Fisik hanya 60'], [$baris->fresh()->qty_rekomendasi, $baris->fresh()->qty_ambil, $baris->fresh()->alasan_override]);
+        $this->assertSame([80.0, 60.0, 'Fisik hanya 60'], [$baris->fresh()->qty_rekomendasi, $baris->fresh()->qty_ambil, $baris->fresh()->alasan_qty]);
 
         $this->picking->ubahQty($t->pickingList, [$baris->id => 80], null);
-        $this->assertNull($baris->fresh()->alasan_override);
+        $this->assertNull($baris->fresh()->alasan_qty);
     }
 
     public function test_qty_di_luar_batas_ditolak(): void
@@ -192,5 +192,19 @@ class UbahPickingListTest extends TestCase
         $this->ditolak(fn () => $this->picking->nonFifo($t->pickingList, $t->items[0], [$lot->id => 40, '0'.$lot->id => 40], 'uji'));
 
         $this->assertSame(1, $t->pickingList->items()->count());
+    }
+
+    public function test_alasan_non_fifo_tetap_ada_saat_qty_dikurangi(): void
+    {
+        $lot = $this->isi($this->binA, 100);
+        $t = $this->transfer([[$this->botol->id, 80]]);
+        $this->picking->nonFifo($t->pickingList, $t->items[0], [$lot->id => 50], 'Bin atas');
+        $baris = $t->pickingList->items()->firstOrFail();
+
+        $this->picking->ubahQty($t->pickingList, [$baris->id => 30], 'Fisik 30');
+        $this->assertSame(['Bin atas', 'Fisik 30'], [$baris->fresh()->alasan_override, $baris->fresh()->alasan_qty]);
+
+        $this->picking->ubahQty($t->pickingList, [$baris->id => 50], null);
+        $this->assertSame(['Bin atas', null], [$baris->fresh()->alasan_override, $baris->fresh()->alasan_qty]);
     }
 }
