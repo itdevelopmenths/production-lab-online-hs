@@ -5,6 +5,7 @@
         :breadcrumbs="['Master Data' => null, 'Lokasi Rak' => route('lokasi-rak.index', ['gudang_id' => $gudang->id]), $gudang->nama => null]"
     />
 
+    <div class="space-y-4">
     <x-card title="Status" :subtitle="$gudang->pakai_lokasi_rak ? 'Aktif: stok barang rak dicatat per lokasi' : 'Belum aktif'">
         <p class="text-sm">{{ number_format($jumlahLot, 0, ',', '.') }} lot tersimpan, {{ number_format($selisih->count(), 0, ',', '.') }} barang selisih.</p>
 
@@ -66,4 +67,5 @@
             </table>
         </div>
     </x-card>
+    </div>
 </x-app-layout>

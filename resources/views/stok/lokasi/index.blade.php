@@ -40,30 +40,38 @@
 
     <form method="GET" action="{{ route('stok.lokasi.index') }}" class="mb-4 flex flex-wrap items-center gap-3">
         <input type="hidden" name="tab" value="{{ $tab }}">
+        <div class="w-full sm:w-48">
         <select name="gudang_id" onchange="this.form.submit()" class="{{ $pilih }}" aria-label="Gudang">
             <option value="">Semua Gudang</option>
             @foreach ($gudangs as $g)
                 <option value="{{ $g->id }}" @selected($filter['gudang_id'] === $g->id)>{{ $g->nama }}</option>
             @endforeach
         </select>
+        </div>
+        <div class="w-full sm:w-48">
         <select name="rak" onchange="this.form.submit()" class="{{ $pilih }}" aria-label="Rak">
             <option value="">Semua Rak</option>
             @foreach ($rak as $r)
                 <option value="{{ $r }}" @selected($filter['rak'] === $r)>{{ $r }}</option>
             @endforeach
         </select>
+        </div>
+        <div class="w-full sm:w-48">
         <select name="kategori_id" onchange="this.form.submit()" class="{{ $pilih }}" aria-label="Kategori">
             <option value="">Semua Kategori</option>
             @foreach ($kategori as $id => $nama)
                 <option value="{{ $id }}" @selected($filter['kategori_id'] === $id)>{{ $nama }}</option>
             @endforeach
         </select>
+        </div>
         @if ($tab === 'lokasi')
+            <div class="w-full sm:w-48">
             <select name="status_bin" onchange="this.form.submit()" class="{{ $pilih }}" aria-label="Status Bin">
                 <option value="">Semua Bin</option>
                 <option value="terisi" @selected($filter['status_bin'] === 'terisi')>Terisi</option>
                 <option value="kosong" @selected($filter['status_bin'] === 'kosong')>Kosong</option>
             </select>
+            </div>
         @endif
         @if ($produk)
             <input type="hidden" name="produk_id" value="{{ $produk->id }}">

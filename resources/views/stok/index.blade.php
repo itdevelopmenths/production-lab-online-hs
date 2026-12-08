@@ -244,7 +244,7 @@
                             <span x-text="tipe === 'in' ? 'Lokasi Tujuan' : 'Lokasi Asal'"></span>
                             <select name="lokasi_id" x-model="lokasiId" @change="lotId = ''" class="mt-1 w-full rounded-lg border border-border bg-white dark:bg-gray-900 px-3 py-2 text-sm">
                                 <option value="" x-text="tipe === 'in' ? 'Area Penerimaan (RCV)' : '— Pilih lokasi —'"></option>
-                                <template x-for="l in rak.lokasi" :key="l.id">
+                                <template x-for="l in rak.lokasi.filter(l => tipe === 'out' || l.tipe !== 'penerimaan')" :key="l.id">
                                     <option :value="l.id" x-text="l.kode"></option>
                                 </template>
                             </select>
