@@ -76,7 +76,7 @@ class SaldoAwalLokasiTest extends TestCase
         $hasil = $this->saldoAwal->muat($this->pusat->id, $this->csv(self::JUDUL
             ."B-RAK-1,01/11/2026,x,RB01-L01-B01,10\nB-RAK-1,,x,RB01-L01-B02,5\n"), '2026-10-01');
 
-        $this->assertSame(['lot' => 2, 'total' => 15.0, 'lot_tanggal_pengganti' => 1, 'barang_baru' => []], $hasil);
+        $this->assertSame(['lot' => 2, 'total' => 15.0, 'lot_tanggal_pengganti' => 1, 'barang_baru' => [], 'dinolkan' => []], $hasil);
         $this->assertSame(['2026-10-01', '2026-11-01'], StokLokasi::orderBy('tanggal_fifo')->get()->map(fn ($l) => $l->tanggal_fifo->toDateString())->all());
 
         $pesan = $this->ditolak(fn () => $this->saldoAwal->muat($this->pusat->id, $this->csv(self::JUDUL."B-RAK-1,kemarin,x,RB01-L01-B01,10\n"), '2026-10-01'));
@@ -130,6 +130,39 @@ class SaldoAwalLokasiTest extends TestCase
         $this->assertSame(1, Produk::where('sku', 'B10')->count());
         $this->assertSame($kartu, KartuStok::count());
         $this->assertEquals(10, StokLokasi::sum('qty_sisa'));
+    }
+
+    public function test_muat_ulang_lengkap_menolkan_stok_yang_dihapus_dari_file(): void
+    {
+        $this->muatLengkap("B-1O,01/11/2026,Salah,RB01-L01-B01,10\n");
+
+        $hasil = $this->muatLengkap("B-10,01/11/2026,Benar,RB01-L01-B01,10\n");
+
+        $this->assertSame(['B-1O'], $hasil['dinolkan']);
+        $salah = Produk::where('sku', 'B-1O')->firstOrFail();
+        $this->assertEquals(0, app(StokService::class)->saldo($salah->id, $this->pusat->id));
+        $this->assertTrue($this->saldoAwal->selisih($this->pusat->id)->isEmpty());
+    }
+
+    public function test_stok_yang_diubah_transaksi_lain_tidak_dinolkan(): void
+    {
+        $this->muatLengkap("B-RAK-1,01/11/2026,x,RB01-L01-B01,10\nB10,01/11/2026,Botol,RB01-L01-B02,5\n");
+        $this->stok(12);
+
+        $this->assertSame([], $this->muatLengkap("B10,01/11/2026,Botol,RB01-L01-B02,5\n")['dinolkan']);
+        $this->assertEquals(12, app(StokService::class)->saldo($this->botol->id, $this->pusat->id));
+    }
+
+    public function test_stok_yang_tidak_berasal_dari_saldo_awal_tidak_dinolkan(): void
+    {
+        $this->stok(10);
+        $this->muat("B-RAK-1,01/11/2026,x,RB01-L01-B01,10\n");
+
+        $this->assertSame([], $this->muatLengkap("B10,01/11/2026,Botol,RB01-L01-B01,5\n")['dinolkan']);
+        // Muat tanpa mode lengkap tidak pernah mengubah stok.
+        $this->muat("B-RAK-1,01/11/2026,x,RB01-L01-B01,10\n");
+        $this->assertEquals(5, app(StokService::class)->saldo(Produk::where('sku', 'B10')->value('id'), $this->pusat->id));
+        $this->assertEquals(10, app(StokService::class)->saldo($this->botol->id, $this->pusat->id));
     }
 
     public function test_lengkap_ditolak_seluruhnya_tanpa_menyimpan_apa_pun(): void
@@ -381,7 +414,7 @@ class SaldoAwalLokasiTest extends TestCase
     {
         $this->get(route('gudang.lokasi.show', $this->pusat))
             ->assertSee('Memuat ulang mengganti isi rak sebelumnya')
-            ->assertSee('nolkan dulu lewat Stock Opname, baru nonaktifkan');
+            ->assertSee('Muat ulang menolkan stok barang');
     }
 
     public function test_spasi_tak_terlihat_tidak_membuat_barang_kembar(): void
