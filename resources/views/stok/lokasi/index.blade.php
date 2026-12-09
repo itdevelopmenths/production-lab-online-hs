@@ -60,8 +60,8 @@
         <div class="w-full sm:w-48">
         <select name="lokasi_id" onchange="this.form.submit()" class="{{ $pilih }}" aria-label="Lokasi">
             <option value="">Semua Lokasi</option>
-            @foreach ($filter['gudang_id'] ? $lokasi->where('gudang_id', $filter['gudang_id']) : $lokasi as $l)
-                <option value="{{ $l->id }}" @selected($filter['lokasi_id'] === $l->id)>{{ $l->kode }}</option>
+            @foreach ($lokasiPilihan as $l)
+                <option value="{{ $l->id }}" @selected($filter['lokasi_id'] === $l->id)>{{ $l->kode }}{{ $namaGudang ? ' — '.$namaGudang[$l->gudang_id] : '' }}</option>
             @endforeach
         </select>
         </div>

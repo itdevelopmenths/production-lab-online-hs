@@ -56,17 +56,22 @@ class StokLokasiController extends Controller
             ? $this->query->stokFifo($ids)->where('stok_lokasi.id', (int) old('stok_lokasi_id'))->first()
             : null;
 
+        $filter = $this->filter($request);
+        $lokasiGudang = $filter['gudang_id'] ? $lokasi->where('gudang_id', $filter['gudang_id']) : $lokasi;
+
         return view('stok.lokasi.index', [
             'tab' => $tab,
             'daftarTab' => self::TAB,
-            'kolom' => self::KOLOM[$tab],
+            'kolom' => $this->kolom($tab, $request),
+            'namaGudang' => $this->tampilkanGudang($request) ? $gudangs->pluck('nama', 'id') : null,
+            'lokasiPilihan' => $lokasiGudang,
             'gudangs' => $gudangs,
             'lokasi' => $lokasi,
             'lotLama' => $lotLama ? $this->detailLot($lotLama) : null,
-            'rak' => $lokasi->pluck('rak')->filter()->unique()->values(),
+            'rak' => $lokasiGudang->pluck('rak')->filter()->unique()->values(),
             'kategori' => Kategori::where('dicatat_di_rak', true)->orderBy('nama')->pluck('nama', 'id'),
             'produk' => $request->filled('produk_id') ? Produk::find($request->integer('produk_id')) : null,
-            'filter' => $this->filter($request),
+            'filter' => $filter,
             'ringkasanRak' => $ringkasan->untuk($ids),
         ]);
     }
@@ -76,7 +81,9 @@ class StokLokasiController extends Controller
         $table = DataTables::eloquent($this->kueri($request, $tab))
             ->filter(fn ($q) => $this->cariDi($q, (string) $request->input('search.value'), $tab));
 
-        foreach (array_keys(self::KOLOM[$tab]) as $kunci) {
+        $kunciKolom = array_keys($this->kolom($tab, $request));
+
+        foreach ($kunciKolom as $kunci) {
             $table->addColumn($kunci, fn ($baris) => $this->nilai($baris, $kunci));
         }
 
@@ -84,7 +91,7 @@ class StokLokasiController extends Controller
 
         return $table
             ->addColumn('action', fn ($baris) => $bolehPindah ? $this->tombolPindah($baris, $tab) : '')
-            ->only([...array_keys(self::KOLOM[$tab]), 'action'])
+            ->only([...$kunciKolom, 'action'])
             ->rawColumns(['action'])
             ->toJson();
     }
@@ -93,19 +100,20 @@ class StokLokasiController extends Controller
     {
         $query = $this->kueri($request, $tab);
         $this->cariDi($query, (string) $request->query('cari'), $tab);
+        $kolom = $this->kolom($tab, $request);
 
-        return response()->streamDownload(function () use ($query, $tab) {
+        return response()->streamDownload(function () use ($query, $kolom) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\u{FEFF}");
             // Pemisah ';' agar Excel berbahasa Indonesia langsung membagi kolom.
-            fputcsv($out, array_values(self::KOLOM[$tab]), ';', '"', '');
+            fputcsv($out, array_values($kolom), ';', '"', '');
 
             foreach ($query->get() as $baris) {
                 fputcsv($out, array_map(function (string $kunci) use ($baris) {
                     $nilai = $this->nilai($baris, $kunci);
 
                     return is_string($nilai) ? BacaCsv::amankan($nilai) : $nilai;
-                }, array_keys(self::KOLOM[$tab])), ';', '"', '');
+                }, array_keys($kolom)), ';', '"', '');
             }
 
             fclose($out);
@@ -133,6 +141,27 @@ class StokLokasiController extends Controller
         );
 
         return back()->with('success', 'Barang berhasil dipindahkan.');
+    }
+
+    /** Kolom layar dan export; "Gudang" ditambahkan hanya bila isinya bisa berasal dari beberapa gudang. */
+    private function kolom(string $tab, Request $request): array
+    {
+        abort_unless(array_key_exists($tab, self::TAB), 404);
+
+        return ($this->tampilkanGudang($request) ? ['gudang' => 'Gudang'] : []) + self::KOLOM[$tab];
+    }
+
+    private function tampilkanGudang(Request $request): bool
+    {
+        if ($request->integer('gudang_id')) {
+            return false;
+        }
+
+        $ids = $this->scope->getAccessibleWarehouseIds($request->user());
+
+        return Gudang::where('pakai_lokasi_rak', true)
+            ->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))
+            ->count() > 1;
     }
 
     /** Pencarian tabel; dipakai juga oleh export supaya isinya sama dengan layar. */
@@ -174,12 +203,18 @@ class StokLokasiController extends Controller
             $lokasiId = null;
         }
 
+        $rak = $request->string('rak')->toString() ?: null;
+
+        if ($gudangId && $rak && ! LokasiRak::where('gudang_id', $gudangId)->where('rak', $rak)->exists()) {
+            $rak = null;
+        }
+
         return [
             'gudang_id' => $gudangId,
             'produk_id' => $request->integer('produk_id') ?: null,
             'lokasi_id' => $lokasiId,
             'kategori_id' => $request->integer('kategori_id') ?: null,
-            'rak' => $request->string('rak')->toString() ?: null,
+            'rak' => $rak,
             'status_bin' => $request->string('status_bin')->toString() ?: null,
         ];
     }
@@ -188,6 +223,7 @@ class StokLokasiController extends Controller
     private function nilai(object $baris, string $kunci): string|float
     {
         return match ($kunci) {
+            'gudang' => (string) $baris->nama_gudang,
             'qty' => (float) ($baris->qty_sisa ?? $baris->qty),
             'dicadangkan', 'tersedia' => round((float) $baris->{$kunci}, 2),
             'umur' => (float) floor($baris->created_at->diffInDays(now())),
