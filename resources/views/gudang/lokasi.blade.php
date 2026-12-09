@@ -34,6 +34,10 @@
         <form method="POST" action="{{ route('gudang.lokasi.muat', $gudang) }}" enctype="multipart/form-data" class="flex flex-wrap items-center gap-3">
             @csrf
             <input type="file" name="file" accept=".csv,text/csv" required class="text-sm">
+            <label class="flex flex-wrap items-center gap-2 text-sm">
+                Tanggal untuk lot tanpa tanggal (opsional)
+                <input type="date" name="tanggal_pengganti" max="{{ now()->toDateString() }}" value="{{ old('tanggal_pengganti') }}" class="rounded-md border border-border px-2 py-1 text-sm">
+            </label>
             <x-button type="submit" variant="primary" size="sm">Muat</x-button>
         </form>
     </x-card>

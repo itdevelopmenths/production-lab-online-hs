@@ -8,6 +8,7 @@ use App\Services\Authorization\LocationScopeService;
 use App\Services\Lokasi\SaldoAwalLokasiService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 
 /** Saldo awal dan aktivasi lokasi rak per gudang. */
@@ -30,11 +31,20 @@ class GudangLokasiController extends Controller
     public function muat(Request $request, Gudang $gudang): RedirectResponse
     {
         $this->pastikanAkses($gudang);
-        $request->validate(['file' => ['required', 'file', 'mimes:csv,txt', 'max:2048']], [], ['file' => 'File CSV']);
+        $data = $request->validate([
+            'file' => ['required', 'file', 'mimes:csv,txt', 'max:2048'],
+            'tanggal_pengganti' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+        ], [], ['file' => 'File CSV', 'tanggal_pengganti' => 'Tanggal untuk lot tanpa tanggal']);
 
-        $jumlah = $this->saldoAwal->muat($gudang->id, $request->file('file')->getRealPath());
+        $tanggal = $data['tanggal_pengganti'] ?? null;
+        $hasil = $this->saldoAwal->muat($gudang->id, $request->file('file')->getRealPath(), $tanggal);
 
-        return redirect()->route('gudang.lokasi.show', $gudang)->with('success', "Saldo awal dimuat: {$jumlah} lot.");
+        $pesan = "Saldo awal dimuat: {$hasil['lot']} lot, total ".number_format($hasil['total'], 0, ',', '.').' pcs.';
+        if ($hasil['lot_tanggal_pengganti'] > 0) {
+            $pesan .= " {$hasil['lot_tanggal_pengganti']} lot memakai tanggal ".Carbon::parse($tanggal)->format('d/m/Y').'.';
+        }
+
+        return redirect()->route('gudang.lokasi.show', $gudang)->with('success', $pesan);
     }
 
     public function aktifkan(Gudang $gudang): RedirectResponse

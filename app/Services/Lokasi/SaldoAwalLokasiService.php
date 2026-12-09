@@ -61,14 +61,19 @@ class SaldoAwalLokasiService
             : null;
     }
 
-    /** Mengganti seluruh saldo awal gudang. Mengembalikan jumlah lot. */
-    public function muat(int $gudangId, string $path): int
+    /**
+     * Mengganti seluruh saldo awal gudang.
+     *
+     * @param  ?string  $tanggalPengganti  `Y-m-d` untuk sel tanggal FIFO yang kosong.
+     * @return array{lot: int, total: float, lot_tanggal_pengganti: int, barang_baru: array<int, string>}
+     */
+    public function muat(int $gudangId, string $path, ?string $tanggalPengganti = null): array
     {
         $this->pastikanBelumAktif($gudangId);
 
-        $lots = $this->bacaFile($gudangId, $path);
+        ['lots' => $lots, 'pengganti' => $pengganti] = $this->bacaFile($gudangId, $path, $tanggalPengganti);
 
-        return DB::transaction(function () use ($gudangId, $lots) {
+        return DB::transaction(function () use ($gudangId, $lots, $pengganti) {
             // Dikunci dan diperiksa ulang: gudang bisa diaktifkan selagi file dibaca.
             Gudang::lockForUpdate()->findOrFail($gudangId);
             $this->pastikanBelumAktif($gudangId);
@@ -80,7 +85,12 @@ class SaldoAwalLokasiService
                 StokLokasi::create($lot + ['gudang_id' => $gudangId, 'sumber_tipe' => 'saldo_awal', 'sumber_id' => '']);
             }
 
-            return count($lots);
+            return [
+                'lot' => count($lots),
+                'total' => round(array_sum(array_column($lots, 'qty_sisa')), 2),
+                'lot_tanggal_pengganti' => $pengganti,
+                'barang_baru' => [],
+            ];
         });
     }
 
@@ -218,8 +228,8 @@ class SaldoAwalLokasiService
         }
     }
 
-    /** @return array<int, array{lokasi_id: int, produk_id: int, tanggal_fifo: string, qty_sisa: float}> */
-    private function bacaFile(int $gudangId, string $path): array
+    /** @return array{lots: array<int, array{lokasi_id: int, produk_id: int, tanggal_fifo: string, qty_sisa: float}>, pengganti: int} */
+    private function bacaFile(int $gudangId, string $path, ?string $tanggalPengganti): array
     {
         $baris = BacaCsv::baris($path);
 
@@ -237,6 +247,7 @@ class SaldoAwalLokasiService
 
         $lots = [];
         $salah = [];
+        $pengganti = [];
         $besok = Carbon::tomorrow()->toDateString();
 
         foreach ($baris as $nomor => $data) {
@@ -248,7 +259,8 @@ class SaldoAwalLokasiService
 
             $barang = $produk->get(mb_strtoupper($data['kode barang']));
             $lokasiId = $lokasi->get(mb_strtoupper($data['lokasi']));
-            $tanggal = self::parseTanggal($data['tanggal fifo']);
+            $tanggalKosong = $data['tanggal fifo'] === '';
+            $tanggal = $tanggalKosong ? $tanggalPengganti : self::parseTanggal($data['tanggal fifo']);
 
             $alasan = match (true) {
                 ! $barang => "kode barang \"{$data['kode barang']}\" tidak dikenal",
@@ -271,6 +283,10 @@ class SaldoAwalLokasiService
             $kunci = "{$lokasiId}|{$barang->id}|{$tanggal}";
             $lots[$kunci] ??= ['lokasi_id' => (int) $lokasiId, 'produk_id' => (int) $barang->id, 'tanggal_fifo' => $tanggal, 'qty_sisa' => 0.0];
             $lots[$kunci]['qty_sisa'] = round($lots[$kunci]['qty_sisa'] + $qty, 2);
+
+            if ($tanggalKosong) {
+                $pengganti[$kunci] = true;
+            }
         }
 
         if ($salah !== []) {
@@ -287,6 +303,6 @@ class SaldoAwalLokasiService
             throw ValidationException::withMessages(['file' => 'File tidak berisi baris saldo yang dapat dimuat.']);
         }
 
-        return array_values($lots);
+        return ['lots' => array_values($lots), 'pengganti' => count($pengganti)];
     }
 }

@@ -44,7 +44,7 @@ class SaldoAwalLokasiTest extends TestCase
 
     private function muat(string $baris): int
     {
-        return $this->saldoAwal->muat($this->pusat->id, $this->csv(self::JUDUL.$baris));
+        return $this->saldoAwal->muat($this->pusat->id, $this->csv(self::JUDUL.$baris))['lot'];
     }
 
     private function stok(float $qty, ?Produk $produk = null): void
@@ -67,6 +67,31 @@ class SaldoAwalLokasiTest extends TestCase
     public function test_aktivasi_dibuka_secara_bawaan(): void
     {
         $this->assertTrue((require config_path('lokasi.php'))['aktivasi_dibuka']);
+    }
+
+    public function test_tanggal_pengganti_hanya_mengisi_sel_tanggal_yang_kosong(): void
+    {
+        $hasil = $this->saldoAwal->muat($this->pusat->id, $this->csv(self::JUDUL
+            ."B-RAK-1,01/11/2026,x,RB01-L01-B01,10\nB-RAK-1,,x,RB01-L01-B02,5\n"), '2026-10-01');
+
+        $this->assertSame(['lot' => 2, 'total' => 15.0, 'lot_tanggal_pengganti' => 1, 'barang_baru' => []], $hasil);
+        $this->assertSame(['2026-10-01', '2026-11-01'], StokLokasi::orderBy('tanggal_fifo')->get()->map(fn ($l) => $l->tanggal_fifo->toDateString())->all());
+
+        $pesan = $this->ditolak(fn () => $this->saldoAwal->muat($this->pusat->id, $this->csv(self::JUDUL."B-RAK-1,kemarin,x,RB01-L01-B01,10\n"), '2026-10-01'));
+        $this->assertStringContainsString('tidak terbaca', $pesan);
+    }
+
+    public function test_unggah_dengan_tanggal_pengganti_menampilkan_total(): void
+    {
+        $file = fn () => UploadedFile::fake()->createWithContent('saldo.csv', self::JUDUL."B-RAK-1,,x,RB01-L01-B01,3.647\n");
+
+        $this->post(route('gudang.lokasi.muat', $this->pusat), ['file' => $file(), 'tanggal_pengganti' => '2026-10-01'])
+            ->assertSessionHas('success', 'Saldo awal dimuat: 1 lot, total 3.647 pcs. 1 lot memakai tanggal 01/10/2026.');
+
+        $this->post(route('gudang.lokasi.muat', $this->pusat), ['file' => $file(), 'tanggal_pengganti' => now()->addDay()->toDateString()])
+            ->assertSessionHasErrors('tanggal_pengganti');
+
+        $this->get(route('gudang.lokasi.show', $this->pusat))->assertSee('name="tanggal_pengganti"', false);
     }
 
     public function test_qty_desimal_ditolak_dan_tidak_menyimpan_apa_pun(): void
