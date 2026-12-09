@@ -30,7 +30,7 @@
     </x-card>
 
     @unless ($gudang->pakai_lokasi_rak)
-    <x-card title="Muat Saldo Awal" subtitle="CSV sheet STOK FIFO: Kode Barang, Tanggal FIFO, Lokasi, Sisa Stok FIFO. Memuat ulang mengganti isi sebelumnya.">
+    <x-card title="Muat Saldo Awal" subtitle="CSV sheet STOK FIFO: Kode Barang, Tanggal FIFO, Nama Barang, Lokasi, Sisa Stok FIFO. Memuat ulang mengganti isi sebelumnya.">
         <form method="POST" action="{{ route('gudang.lokasi.muat', $gudang) }}" enctype="multipart/form-data" class="flex flex-wrap items-center gap-3">
             @csrf
             <input type="file" name="file" accept=".csv,text/csv" required class="text-sm">
@@ -38,6 +38,27 @@
                 Tanggal untuk lot tanpa tanggal (opsional)
                 <input type="date" name="tanggal_pengganti" max="{{ now()->toDateString() }}" value="{{ old('tanggal_pengganti') }}" class="rounded-md border border-border px-2 py-1 text-sm">
             </label>
+            @if ($bolehLengkap)
+                <div class="flex w-full flex-wrap items-center gap-3">
+                    <label class="flex items-center gap-2 text-sm">
+                        <input type="checkbox" name="lengkap" value="1" @checked(old('lengkap'))>
+                        Buat barang baru dan isi stok gudang dari file
+                    </label>
+                    @if ($kategoriRak->isEmpty())
+                        <p class="text-xs text-text-muted">Centang "Dicatat di rak" pada kategori di Master Kategori dulu.</p>
+                    @else
+                        <label class="flex items-center gap-2 text-sm">
+                            Kategori barang baru
+                            <select name="kategori_id" class="rounded-md border border-border px-2 py-1 text-sm">
+                                <option value="">-- pilih --</option>
+                                @foreach ($kategoriRak as $kategori)
+                                    <option value="{{ $kategori->id }}" @selected(old('kategori_id') == $kategori->id)>{{ $kategori->nama }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                    @endif
+                </div>
+            @endif
             <x-button type="submit" variant="primary" size="sm">Muat</x-button>
         </form>
     </x-card>

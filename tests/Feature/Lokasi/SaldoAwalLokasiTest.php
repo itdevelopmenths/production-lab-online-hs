@@ -14,6 +14,7 @@ use App\Services\StokService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -335,6 +336,36 @@ class SaldoAwalLokasiTest extends TestCase
             ->assertSee('sedang dikunci');
 
         $this->get(route('lokasi-rak.index', ['gudang_id' => $this->pusat->id]))->assertSee(route('gudang.lokasi.show', $this->pusat));
+    }
+
+    private function unggahLengkap(): TestResponse
+    {
+        return $this->post(route('gudang.lokasi.muat', $this->pusat), [
+            'file' => UploadedFile::fake()->createWithContent('saldo.csv', self::JUDUL."B10,01/11/2026,Botol Hitam,RB01-L01-B01,10\n"),
+            'lengkap' => '1',
+            'kategori_id' => $this->botol->kategori_id,
+        ]);
+    }
+
+    public function test_mode_lengkap_lewat_halaman(): void
+    {
+        $this->get(route('gudang.lokasi.show', $this->pusat))->assertSee('name="lengkap"', false)->assertSee('Kemasan Rak');
+
+        $this->unggahLengkap()->assertSessionHas('success', 'Saldo awal dimuat: 1 lot, total 10 pcs. 1 barang baru: B10.');
+    }
+
+    public function test_mode_lengkap_butuh_izin_buat_barang_dan_opname(): void
+    {
+        $gudang = User::where('email', 'gudang@heavenscent.id')->firstOrFail();
+        $this->actingAs($gudang);
+
+        $this->get(route('gudang.lokasi.show', $this->pusat))->assertOk()->assertDontSee('name="lengkap"', false);
+        $this->unggahLengkap()->assertForbidden();
+
+        $gudang->givePermissionTo('stok.opname');
+        $this->unggahLengkap()->assertForbidden();
+
+        $this->assertFalse(Produk::where('sku', 'B10')->exists());
     }
 
     public function test_role_gudang_bisa_muat_tapi_tidak_bisa_aktifkan(): void
