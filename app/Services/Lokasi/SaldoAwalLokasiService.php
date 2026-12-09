@@ -27,6 +27,8 @@ class SaldoAwalLokasiService
 {
     private const KOLOM = ['kode barang', 'tanggal fifo', 'lokasi', 'sisa stok fifo'];
 
+    private const ERROR_RUMUS = '~^#(N/A|REF!|VALUE!|NAME\?|DIV/0!|NUM!|NULL!|ERROR!|SPILL!|CALC!)~i';
+
     private const BULAN = [
         'januari' => 1, 'februari' => 2, 'maret' => 3, 'april' => 4, 'mei' => 5, 'juni' => 6,
         'juli' => 7, 'agustus' => 8, 'september' => 9, 'oktober' => 10, 'november' => 11, 'desember' => 12,
@@ -265,6 +267,14 @@ class SaldoAwalLokasiService
         }
     }
 
+    private static function bersihkan(string $teks): string
+    {
+        // Modifier /u menghasilkan null untuk teks bukan UTF-8; dibiarkan agar ditolak oleh pemeriksaan.
+        $bersih = preg_replace(['/[\x{200B}\x{FEFF}]/u', '/\x{00A0}/u'], ['', ' '], $teks);
+
+        return $bersih === null ? $teks : trim($bersih);
+    }
+
     private function pastikanBelumAktif(int $gudangId): void
     {
         if (Gudang::whereKey($gudangId)->where('pakai_lokasi_rak', true)->exists()) {
@@ -284,6 +294,17 @@ class SaldoAwalLokasiService
         if ($baris !== [] && array_diff(self::KOLOM, array_keys(reset($baris))) !== []) {
             throw ValidationException::withMessages(['file' => 'File harus berisi kolom Kode Barang, Tanggal FIFO, Lokasi, Sisa Stok FIFO.']);
         }
+
+        // Spasi tak terlihat dari spreadsheet tidak boleh membuat barang kembar.
+        $baris = array_map(function (array $data) {
+            foreach (['kode barang', 'nama barang'] as $kolom) {
+                if (isset($data[$kolom])) {
+                    $data[$kolom] = self::bersihkan($data[$kolom]);
+                }
+            }
+
+            return $data;
+        }, $baris);
 
         $produk = DB::table('produk')
             ->leftJoin('kategori', 'kategori.id', '=', 'produk.kategori_id')
@@ -326,6 +347,7 @@ class SaldoAwalLokasiService
             $alasan = match (true) {
                 $baru && $kode === '' => 'kode barang kosong',
                 $baru && (! mb_check_encoding($kode, 'UTF-8') || ! mb_check_encoding($nama, 'UTF-8')) => 'kode atau nama barang bukan teks UTF-8 (simpan ulang sebagai CSV UTF-8)',
+                $baru && preg_grep(self::ERROR_RUMUS, [$kode, $nama]) !== [] => 'kode atau nama barang berisi error rumus spreadsheet',
                 $baru && mb_strlen($kode) > 30 => 'kode barang lebih dari 30 karakter',
                 $baru && $nama === '' => 'nama barang kosong',
                 $baru && mb_strlen($nama) > 150 => 'nama barang lebih dari 150 karakter',

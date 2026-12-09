@@ -29,8 +29,14 @@
         @endcan
     </x-card>
 
+    @if (session('ringkasan_saldo'))
+    <x-card title="Hasil Muat Terakhir">
+        <p class="break-words text-sm">{{ session('ringkasan_saldo') }}</p>
+    </x-card>
+    @endif
+
     @unless ($gudang->pakai_lokasi_rak)
-    <x-card title="Muat Saldo Awal" subtitle="CSV sheet STOK FIFO: Kode Barang, Tanggal FIFO, Nama Barang, Lokasi, Sisa Stok FIFO. Memuat ulang mengganti isi sebelumnya.">
+    <x-card title="Muat Saldo Awal" subtitle="CSV sheet STOK FIFO: Kode Barang, Tanggal FIFO, Nama Barang, Lokasi, Sisa Stok FIFO. Memuat ulang mengganti isi rak sebelumnya.">
         <form method="POST" action="{{ route('gudang.lokasi.muat', $gudang) }}" enctype="multipart/form-data" class="flex flex-wrap items-center gap-3">
             @csrf
             <input type="file" name="file" accept=".csv,text/csv" required class="text-sm">
@@ -57,6 +63,7 @@
                             </select>
                         </label>
                     @endif
+                    <p class="w-full text-xs text-text-muted">Memuat ulang tidak menghapus stok atau barang dari muat sebelumnya. Untuk barang yang salah: nolkan dulu lewat Stock Opname, baru nonaktifkan di Master Produk.</p>
                 </div>
             @endif
             <x-button type="submit" variant="primary" size="sm">Muat</x-button>

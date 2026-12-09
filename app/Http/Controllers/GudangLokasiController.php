@@ -57,7 +57,8 @@ class GudangLokasiController extends Controller
             $pesan .= ' '.count($hasil['barang_baru']).' barang baru: '.implode(', ', $hasil['barang_baru']).'.';
         }
 
-        return redirect()->route('gudang.lokasi.show', $gudang)->with('success', $pesan);
+        // Notifikasi sukses hilang sendiri setelah beberapa detik; ringkasan perlu bisa dicocokkan.
+        return redirect()->route('gudang.lokasi.show', $gudang)->with('success', $pesan)->with('ringkasan_saldo', $pesan);
     }
 
     public function aktifkan(Gudang $gudang): RedirectResponse

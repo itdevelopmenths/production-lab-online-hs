@@ -368,6 +368,45 @@ class SaldoAwalLokasiTest extends TestCase
         $this->assertFalse(Produk::where('sku', 'B10')->exists());
     }
 
+    public function test_hasil_muat_tetap_tampil_di_halaman(): void
+    {
+        $this->followingRedirects();
+
+        $this->unggahLengkap()
+            ->assertSee('Hasil Muat Terakhir')
+            ->assertSee('Saldo awal dimuat: 1 lot, total 10 pcs. 1 barang baru: B10.');
+    }
+
+    public function test_halaman_menjelaskan_cara_membereskan_stok_dari_muat_sebelumnya(): void
+    {
+        $this->get(route('gudang.lokasi.show', $this->pusat))
+            ->assertSee('Memuat ulang mengganti isi rak sebelumnya')
+            ->assertSee('nolkan dulu lewat Stock Opname, baru nonaktifkan');
+    }
+
+    public function test_spasi_tak_terlihat_tidak_membuat_barang_kembar(): void
+    {
+        $hasil = $this->muatLengkap("N2\u{00A0},01/11/2026,Botol,RB01-L01-B01,10\n\u{200B}N2,02/11/2026,Botol,RB01-L01-B02,5\n");
+
+        $this->assertSame(['N2'], $hasil['barang_baru']);
+        $this->assertSame(1, Produk::where('sku', 'like', '%N2%')->count());
+
+        // Juga cocok dengan barang yang sudah ada.
+        $this->assertSame(1, $this->muat("B-RAK-1\u{00A0},01/11/2026,x,RB01-L01-B01,10\n"));
+    }
+
+    public function test_error_rumus_tidak_menjadi_barang(): void
+    {
+        $sebelum = Produk::count();
+
+        foreach (['#N/A,01/11/2026,Botol', '#REF!,01/11/2026,Botol', 'B15,01/11/2026,#N/A', 'B16,01/11/2026,#VALUE!'] as $awal) {
+            $pesan = $this->ditolak(fn () => $this->muatLengkap("{$awal},RB01-L01-B01,10\n"));
+            $this->assertStringContainsString('error rumus', $pesan, $awal);
+        }
+
+        $this->assertSame($sebelum, Produk::count());
+    }
+
     public function test_role_gudang_bisa_muat_tapi_tidak_bisa_aktifkan(): void
     {
         $this->actingAs(User::where('email', 'gudang@heavenscent.id')->firstOrFail());

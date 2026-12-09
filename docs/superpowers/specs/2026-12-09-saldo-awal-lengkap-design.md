@@ -56,7 +56,7 @@ Tanggal untuk lot tanpa tanggal: [ dd/mm/yyyy ]   (opsional)
 
 ## Akibat yang perlu diketahui
 
-- Kode yang salah ketik menjadi barang baru. Muat ulang tidak menghapusnya; nonaktifkan lewat Master Produk.
+- Kode yang salah ketik menjadi barang baru. Muat ulang tidak menghapus barang maupun stoknya, sehingga aktivasi tertahan oleh selisih. Nolkan dulu stoknya lewat Stock Opname, baru nonaktifkan lewat Master Produk.
 - Bila barang yang sama sudah ada dengan SKU lain (misalnya `KEM-...`), hasilnya dua barang.
 - Lot bertanggal pengganti hanya seakurat tanggal yang diisi.
 
