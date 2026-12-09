@@ -17,6 +17,7 @@ use App\Services\Purchasing\RincianPenerimaanService;
 use App\Services\Lokasi\LokasiKonteks;
 use App\Services\Picking\PickingListService;
 use App\Services\Stok\LapisanKonteks;
+use App\Support\KunciNomor;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Query\Builder;
@@ -40,6 +41,7 @@ class TransferService
     public function nextNoTransaksi(): string
     {
         $prefix = 'TRF-' . date('Ym') . '-';
+        KunciNomor::ambil($prefix);
         $last = Transfer::where('no_transaksi', 'like', $prefix . '%')
             ->orderByDesc('no_transaksi')
             ->value('no_transaksi');
@@ -157,7 +159,7 @@ class TransferService
             $this->picking->buat($transfer);
 
             return $transfer;
-        });
+        }, 3);
     }
 
     /**
@@ -319,7 +321,7 @@ class TransferService
             }
         }
 
-        DB::transaction(function () use ($transfer) {
+        $terkirim = DB::transaction(function () use ($transfer) {
             // Kunci baris transfer & cek ulang status agar kirim ganda (double-submit) tidak memotong stok dua kali
             $locked = Transfer::with('items')->lockForUpdate()->findOrFail($transfer->id);
             if ($locked->status !== 'draft') {
@@ -351,11 +353,17 @@ class TransferService
                 }
             }
 
-            $transfer->update([
+            // Bukan $transfer milik pemanggil: setelah rollback ia masih menganggap dirinya 'dikirim',
+            // sehingga percobaan ulang tidak menyimpan status.
+            $locked->update([
                 'status' => 'dikirim',
                 'waktu_dikirim' => now(),
             ]);
-        });
+
+            return $locked;
+        }, 3);
+
+        $transfer->setRawAttributes($terkirim->getAttributes(), true);
     }
 
     /**

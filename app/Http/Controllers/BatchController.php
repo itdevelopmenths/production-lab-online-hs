@@ -1056,7 +1056,7 @@ class BatchController extends Controller
             );
 
             return $transfer;
-        });
+        }, 3);
 
         return redirect()->route('transfers.show', $transfer)->with('success', "Dokumen kirim {$transfer->no_transaksi} dibuat.");
     }
