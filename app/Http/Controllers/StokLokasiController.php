@@ -51,6 +51,10 @@ class StokLokasiController extends Controller
             ->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))
             ->orderBy('nama')->get(['id', 'nama']);
         $lokasi = LokasiRak::whereIn('gudang_id', $gudangs->pluck('id'))->orderBy('kode')->get(['id', 'gudang_id', 'kode', 'rak', 'tipe', 'is_active']);
+        // Modal Pindah yang ditolak dibuka lagi, selama lotnya masih ada dan boleh diakses.
+        $lotLama = old('_modal') === 'pindah'
+            ? $this->query->stokFifo($ids)->where('stok_lokasi.id', (int) old('stok_lokasi_id'))->first()
+            : null;
 
         return view('stok.lokasi.index', [
             'tab' => $tab,
@@ -58,6 +62,7 @@ class StokLokasiController extends Controller
             'kolom' => self::KOLOM[$tab],
             'gudangs' => $gudangs,
             'lokasi' => $lokasi,
+            'lotLama' => $lotLama ? $this->detailLot($lotLama) : null,
             'rak' => $lokasi->pluck('rak')->filter()->unique()->values(),
             'kategori' => Kategori::where('dicatat_di_rak', true)->orderBy('nama')->pluck('nama', 'id'),
             'produk' => $request->filled('produk_id') ? Produk::find($request->integer('produk_id')) : null,
@@ -198,15 +203,21 @@ class StokLokasiController extends Controller
         };
     }
 
-    private function tombolPindah(StokLokasi $lot, string $tab): string
+    /** Isi modal Pindah; `$lot` berasal dari LokasiQuery::stokFifo. */
+    private function detailLot(StokLokasi $lot): array
     {
-        $detail = json_encode([
+        return [
             'id' => $lot->id,
             'gudang_id' => $lot->gudang_id,
             'lokasi_id' => $lot->lokasi_id,
             'qty' => $lot->qty_sisa,
             'label' => "{$lot->sku} · {$lot->kode_lokasi} · FIFO ".$lot->tanggal_fifo->toDateString(),
-        ], JSON_THROW_ON_ERROR);
+        ];
+    }
+
+    private function tombolPindah(StokLokasi $lot, string $tab): string
+    {
+        $detail = json_encode($this->detailLot($lot), JSON_THROW_ON_ERROR);
         $judul = $tab === 'belum' ? 'Tempatkan' : 'Pindah';
 
         return UiTableHelper::actionGroup([
