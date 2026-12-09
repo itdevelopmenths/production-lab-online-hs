@@ -3,6 +3,7 @@
 namespace Tests\Feature\Lokasi;
 
 use App\Exceptions\LokasiException;
+use App\Models\KartuStok;
 use App\Models\Kategori;
 use App\Models\MutasiLokasi;
 use App\Models\Produk;
@@ -92,6 +93,90 @@ class SaldoAwalLokasiTest extends TestCase
             ->assertSessionHasErrors('tanggal_pengganti');
 
         $this->get(route('gudang.lokasi.show', $this->pusat))->assertSee('name="tanggal_pengganti"', false);
+    }
+
+    private function muatLengkap(string $baris): array
+    {
+        return $this->saldoAwal->muat($this->pusat->id, $this->csv(self::JUDUL.$baris), null, true, $this->botol->kategori_id);
+    }
+
+    public function test_lengkap_membuat_barang_mengisi_stok_dan_bisa_diaktifkan(): void
+    {
+        $this->stok(3700);
+
+        $hasil = $this->muatLengkap("B-RAK-1,01/11/2026,x,RB01-L01-B01,3.647\nB10,01/11/2026,,RB01-L01-B01,10\nb10,02/11/2026,Botol Hitam,RB01-L01-B02,5\n");
+
+        $this->assertSame(['B10'], $hasil['barang_baru']);
+        $baru = Produk::where('sku', 'B10')->firstOrFail();
+        $this->assertSame(
+            ['Botol Hitam', 'Botol Hitam', 'kemas', 'pcs', $this->botol->kategori_id],
+            [$baru->nama, $baru->nama_produk, $baru->tipe, $baru->satuan, $baru->kategori_id],
+        );
+        $this->assertSame(1, Produk::whereRaw('upper(sku) = ?', ['B10'])->count());
+        $this->assertEquals(15, app(StokService::class)->saldo($baru->id, $this->pusat->id));
+        $this->assertEquals(3647, app(StokService::class)->saldo($this->botol->id, $this->pusat->id));
+        $this->assertTrue($this->saldoAwal->selisih($this->pusat->id)->isEmpty());
+        $this->saldoAwal->aktifkan($this->pusat->id);
+    }
+
+    public function test_lengkap_dimuat_dua_kali_tidak_menggandakan(): void
+    {
+        $baris = "B10,01/11/2026,Botol Hitam,RB01-L01-B01,10\n";
+        $this->muatLengkap($baris);
+        $kartu = KartuStok::count();
+
+        $this->assertSame([], $this->muatLengkap($baris)['barang_baru']);
+        $this->assertSame(1, Produk::where('sku', 'B10')->count());
+        $this->assertSame($kartu, KartuStok::count());
+        $this->assertEquals(10, StokLokasi::sum('qty_sisa'));
+    }
+
+    public function test_lengkap_ditolak_seluruhnya_tanpa_menyimpan_apa_pun(): void
+    {
+        $tanpaRak = Kategori::create(['nama' => 'Tanpa Rak']);
+        Produk::create(['kategori_id' => $tanpaRak->id, 'sku' => 'NR-1', 'nama' => 'Bukan Rak', 'tipe' => 'kemas', 'satuan' => 'pcs', 'is_active' => true]);
+        $sebelum = [Produk::count(), KartuStok::count(), 0];
+
+        $buruk = [
+            'B11,01/11/2026,Botol,RB01-L01-B01,-1.944' => 'negatif',
+            'B12,01/11/2026,,RB01-L01-B01,10' => 'nama barang kosong',
+            str_repeat('K', 31).',01/11/2026,Botol,RB01-L01-B01,10' => '30 karakter',
+            'B13,01/11/2026,'.str_repeat('n', 151).',RB01-L01-B01,10' => '150 karakter',
+            "B14,01/11/2026,Botol \xE9,RB01-L01-B01,10" => 'UTF-8',
+            ',01/11/2026,Botol,RB01-L01-B01,10' => 'kode barang kosong',
+            'NR-1,01/11/2026,x,RB01-L01-B01,10' => 'bukan kategori',
+        ];
+
+        foreach ($buruk as $baris => $alasan) {
+            $pesan = $this->ditolak(fn () => $this->muatLengkap("B10,01/11/2026,Botol Hitam,RB01-L01-B01,10\n{$baris}\n"));
+            $this->assertStringContainsString('Baris 3', $pesan, $alasan);
+            $this->assertStringContainsString($alasan, $pesan);
+            $this->assertTrue(mb_check_encoding($pesan, 'UTF-8'), $alasan);
+        }
+
+        $this->assertSame($sebelum, [Produk::count(), KartuStok::count(), StokLokasi::count()]);
+    }
+
+    public function test_lengkap_butuh_kategori_rak_hanya_bila_ada_barang_baru(): void
+    {
+        $tanpaRak = Kategori::create(['nama' => 'Tanpa Rak']);
+        $file = $this->csv(self::JUDUL."B10,01/11/2026,Botol Hitam,RB01-L01-B01,10\n");
+
+        foreach ([null, $tanpaRak->id] as $kategoriId) {
+            $this->assertStringContainsString('kategori', $this->ditolak(fn () => $this->saldoAwal->muat($this->pusat->id, $file, null, true, $kategoriId)));
+        }
+
+        $lama = $this->csv(self::JUDUL."B-RAK-1,01/11/2026,x,RB01-L01-B01,10\n");
+        $this->assertSame(1, $this->saldoAwal->muat($this->pusat->id, $lama, null, true)['lot']);
+    }
+
+    // Penjaga perilaku lama: sudah lulus sebelum implementasi.
+    public function test_tanpa_mode_lengkap_stok_tidak_berubah(): void
+    {
+        $this->stok(12);
+        $this->muat("B-RAK-1,01/11/2026,x,RB01-L01-B01,10\n");
+
+        $this->assertEquals(12, app(StokService::class)->saldo($this->botol->id, $this->pusat->id));
     }
 
     public function test_qty_desimal_ditolak_dan_tidak_menyimpan_apa_pun(): void
