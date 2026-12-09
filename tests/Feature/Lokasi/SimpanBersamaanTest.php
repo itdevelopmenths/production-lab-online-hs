@@ -2,12 +2,15 @@
 
 namespace Tests\Feature\Lokasi;
 
+use App\Models\BatchProduksi;
 use App\Models\KartuStok;
 use App\Models\PickingList;
+use App\Models\Produk;
 use App\Models\Transfer;
 use App\Services\Picking\PickingListService;
 use App\Services\StokService;
 use App\Services\TransferService;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -53,6 +56,34 @@ class SimpanBersamaanTest extends TestCase
                 $hasil = DB::connection('kedua')->selectOne('select pg_try_advisory_xact_lock(hashtext(?)) as bebas', [$jenis.date('Ym').'-']);
                 $this->assertFalse((bool) $hasil->bebas, $jenis);
             }
+        } finally {
+            DB::rollBack();
+            DB::purge('kedua');
+        }
+    }
+
+    public function test_kirim_hasil_batch_mengunci_baris_batch(): void
+    {
+        $batch = BatchProduksi::create([
+            'no_batch' => 'BATCH-KUNCI',
+            'produk_id' => Produk::create(['sku' => 'PJ-KUNCI', 'nama' => 'Produk Jadi Uji', 'tipe' => 'produk_jadi', 'satuan' => 'pcs', 'is_active' => true])->id,
+            'qty_rencana' => 10,
+            'qty_baik' => 10,
+            'gudang_operasional_id' => $this->ops()->id,
+            'status' => 'selesai',
+            'tanggal' => now()->toDateString(),
+            'created_by' => auth()->id(),
+        ]);
+        config(['database.connections.kedua' => config('database.connections.pgsql')]);
+
+        DB::beginTransaction();
+        try {
+            $this->post(route('batches.kirim', $batch))->assertSessionHas('success');
+
+            $this->expectException(QueryException::class);
+            $this->expectExceptionMessage('55P03');
+            // NO KEY UPDATE tidak bentrok dengan kunci foreign key, hanya dengan kunci eksplisit.
+            DB::connection('kedua')->select('select id from batch_produksi where id = ? for no key update nowait', [$batch->id]);
         } finally {
             DB::rollBack();
             DB::purge('kedua');

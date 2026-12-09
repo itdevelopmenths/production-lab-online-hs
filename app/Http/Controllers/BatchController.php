@@ -1002,14 +1002,15 @@ class BatchController extends Controller
         abort_unless($batch->status === 'selesai', 422, 'Batch harus Selesai untuk dikirim.');
         abort_unless((float) $batch->qty_baik > 0, 422, 'Tidak ada qty baik untuk dikirim.');
 
-        $existing = Transfer::where('referensi_batch_id', $batch->id)
+        $transferAktif = fn () => Transfer::where('referensi_batch_id', $batch->id)
             ->where('jenis', 'kirim_produk_jadi')
             ->where('status', '!=', 'dibatalkan')
             ->first();
+        $sudahAda = fn (Transfer $transfer) => redirect()->route('transfers.show', $transfer)
+            ->with('info', "Dokumen transfer untuk batch {$batch->no_batch} sudah dibuat ({$transfer->no_transaksi}).");
 
-        if ($existing) {
-            return redirect()->route('transfers.show', $existing)
-                ->with('info', "Dokumen transfer untuk batch {$batch->no_batch} sudah dibuat ({$existing->no_transaksi}).");
+        if ($existing = $transferAktif()) {
+            return $sudahAda($existing);
         }
 
         $gudangTujuanId = $batch->gudang_tujuan_rencana_id
@@ -1035,7 +1036,14 @@ class BatchController extends Controller
             'Anda tidak memiliki izin Transfer Produk Jadi untuk mengirim hasil batch ini.'
         );
 
-        $transfer = DB::transaction(function () use ($batch, $gudangTujuanId, $items, $transferService) {
+        $transfer = DB::transaction(function () use ($batch, $gudangTujuanId, $items, $transferService, $transferAktif) {
+            // Klik ganda: permintaan kedua menunggu di sini, lalu melihat Transfer milik yang pertama.
+            BatchProduksi::whereKey($batch->id)->lockForUpdate()->first(['id']);
+
+            if ($existing = $transferAktif()) {
+                return $existing;
+            }
+
             $transfer = $transferService->create([
                 'jenis' => 'kirim_produk_jadi',
                 'gudang_asal_id' => $batch->gudang_operasional_id,
@@ -1057,6 +1065,10 @@ class BatchController extends Controller
 
             return $transfer;
         }, 3);
+
+        if (! $transfer->wasRecentlyCreated) {
+            return $sudahAda($transfer);
+        }
 
         return redirect()->route('transfers.show', $transfer)->with('success', "Dokumen kirim {$transfer->no_transaksi} dibuat.");
     }
