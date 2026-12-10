@@ -389,7 +389,8 @@ class StokController extends Controller
         $detail = json_encode([
             'produk_id' => $s->produk_id,
             'gudang_id' => $s->gudang_id,
-            'label' => "{$s->produk?->sku} · {$s->produk?->nama} · {$s->gudang?->nama}",
+            'label' => $s->produk?->nama,
+            'rincian' => "{$s->produk?->sku} · {$s->gudang?->nama}",
             'satuan' => $s->produk?->satuan,
         ], JSON_THROW_ON_ERROR);
 
