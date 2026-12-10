@@ -9,7 +9,9 @@ use App\Models\MutasiLokasi;
 use App\Models\PickingList;
 use App\Models\PickingListItem;
 use App\Models\Produk;
+use App\Models\StokLokasi;
 use App\Models\Transfer;
+use App\Models\TransferItem;
 use App\Services\Lokasi\CadanganService;
 use App\Services\Lokasi\SaldoAwalLokasiService;
 use App\Services\Picking\PickingListService;
@@ -213,5 +215,111 @@ class KirimPickingTest extends TestCase
         app(TransferService::class)->cancel($t->fresh(), auth()->user(), 'uji');
         app(LokasiRakService::class)->simpan($this->pusat->id, $data, $this->binA);
         $this->assertSame('karantina', $this->binA->fresh()->tipe);
+    }
+
+    private function oilBelumRak(): Produk
+    {
+        $kategori = Kategori::create(['nama' => 'Bibit Uji', 'dicatat_di_rak' => false]);
+        $oil = Produk::create(['kategori_id' => $kategori->id, 'sku' => 'OIL-UJI', 'nama' => 'Bibit', 'tipe' => 'bahan', 'satuan' => 'ml', 'is_active' => true]);
+        app(StokService::class)->masuk($oil->id, $this->pusat->id, 20, 'mutasi_manual');
+
+        return $oil;
+    }
+
+    private function jadikanRak(Produk $produk): void
+    {
+        $produk->kategori()->firstOrFail()->update(['dicatat_di_rak' => true]);
+    }
+
+    /** Draft yang dibuat sebelum kolom qty_diminta ada: nilainya kosong untuk barang non-rak. */
+    private function jadikanDraftLama(TransferItem $item): void
+    {
+        $item->forceFill(['qty_diminta' => null])->save();
+    }
+
+    private function isiRcv(): void
+    {
+        app(SaldoAwalLokasiService::class)->isiSelisihKeRcv($this->pusat->id, '2026-11-05');
+    }
+
+    public function test_draft_berpicking_bisa_dikirim_setelah_hitung_ulang_fifo(): void
+    {
+        $this->isi($this->binA, 100);
+        $oil = $this->oilBelumRak();
+        $t = $this->transfer([[$this->botol->id, 40], [$oil->id, 10]]);
+        $item = $t->items->firstWhere('produk_id', $oil->id);
+        $this->jadikanDraftLama($item);
+        $picking = app(PickingListService::class);
+        $this->jadikanRak($oil);
+        $picking->siapAmbil($t->pickingList);
+
+        try {
+            $this->kirim($t);
+            $this->fail('Seharusnya ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertSame('Barang OIL-UJI belum punya lot di Picking List. Tekan "Hitung ulang FIFO" pada barang itu.', $e->errors()['status'][0]);
+        }
+
+        // Ditekan sebelum stok masuk RCV: ditolak, supaya barang tidak diam-diam tertinggal saat dikirim.
+        $this->assertThrows(fn () => $picking->kembaliFifo($t->pickingList, $item->fresh()), ValidationException::class);
+        $this->assertEquals(10, $item->fresh()->qty_dikirim);
+        $this->assertThrows(fn () => $this->kirim($t), ValidationException::class);
+
+        $this->isiRcv();
+        $picking->kembaliFifo($t->pickingList, $item->fresh());
+        $this->kirim($t);
+
+        $this->assertSame('dikirim', $t->fresh()->status);
+        $this->assertEquals([10, 10], [$this->saldo($oil), $this->saldoRak($oil)]);
+    }
+
+    public function test_non_fifo_bisa_dipakai_pada_barang_yang_baru_jadi_barang_rak(): void
+    {
+        $this->isi($this->binA, 100);
+        $oil = $this->oilBelumRak();
+        $t = $this->transfer([[$this->botol->id, 40], [$oil->id, 10]]);
+        $item = $t->items->firstWhere('produk_id', $oil->id);
+        $this->jadikanDraftLama($item);
+        $this->jadikanRak($oil);
+        $this->isiRcv();
+        $lot = StokLokasi::where('produk_id', $oil->id)->firstOrFail();
+
+        app(PickingListService::class)->nonFifo($t->pickingList, $item, [$lot->id => 10], 'Uji');
+
+        $this->assertEquals([10, 10], [$item->fresh()->qty_dikirim, $item->fresh()->qty_diminta]);
+    }
+
+    public function test_draft_tanpa_picking_bisa_dibuatkan_setelah_rcv_terisi(): void
+    {
+        $oil = $this->oilBelumRak();
+        $t = $this->transfer([[$oil->id, 10]]);
+        $this->jadikanRak($oil);
+        $this->isiRcv();
+
+        $picking = app(PickingListService::class)->buat($t->fresh());
+        app(PickingListService::class)->siapAmbil($picking);
+        $this->kirim($t);
+
+        $this->assertEquals([10, 10], [$this->saldo($oil), $this->saldoRak($oil)]);
+    }
+
+    public function test_transfer_baru_sebelum_rcv_terisi_ditolak_bila_lot_tidak_cukup(): void
+    {
+        $this->isi($this->binA, 100);
+        $oil = $this->oilBelumRak();
+        $this->jadikanRak($oil);
+        // Penerimaan sesudah centang: hanya 5 yang berlokasi, 20 stok lama belum.
+        $this->isi($this->rcv, 5, '2026-11-05', $oil);
+
+        try {
+            $this->transfer([[$this->botol->id, 40], [$oil->id, 10]]);
+            $this->fail('Seharusnya ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertSame('Stok OIL-UJI di gudang ini belum semuanya punya lokasi. Tekan "Masukkan selisih ke RCV" di Lokasi Rak → Master Lokasi dulu.', $e->errors()['items'][0]);
+        }
+        $this->assertSame([0, 0], [Transfer::count(), PickingList::count()]);
+
+        // Permintaan yang tercukupi lot yang ada tetap jalan.
+        $this->assertEquals(5, $this->transfer([[$oil->id, 5]])->items[0]->qty_dikirim);
     }
 }

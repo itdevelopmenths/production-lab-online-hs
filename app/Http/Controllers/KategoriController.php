@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Kategori;
+use App\Services\Lokasi\SaldoAwalLokasiService;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -71,14 +72,14 @@ class KategoriController extends Controller
         return view('kategori.edit', compact('kategori'));
     }
 
-    public function update(Request $request, Kategori $kategori)
+    public function update(Request $request, Kategori $kategori, SaldoAwalLokasiService $saldoAwal)
     {
         $this->authorize('kategori.edit');
 
         $data = $this->validated($request, $kategori->id);
         $kategori->update($data);
 
-        return redirect()->route('kategori.index')->with('success', 'Kategori produk berhasil diperbarui.');
+        return redirect()->route('kategori.index')->with('success', 'Kategori produk berhasil diperbarui.'.$saldoAwal->petunjukRcv($kategori->produk()->pluck('id')->all()));
     }
 
     public function destroy(Kategori $kategori): JsonResponse

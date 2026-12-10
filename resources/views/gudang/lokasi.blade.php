@@ -105,8 +105,8 @@
     </x-card>
     @endunless
 
-    <x-card title="Laporan Selisih" subtitle="Stok sistem dibandingkan jumlah per lokasi. Bereskan selisih sebelum aktivasi." :noPadding="true" class="tbl-modern [&>div:first-child]:px-4 [&>div:first-child]:py-2.5">
-        @if (! $gudang->pakai_lokasi_rak && $selisih->contains(fn ($baris) => $baris['selisih'] > 0))
+    <x-card title="Laporan Selisih" :subtitle="$gudang->pakai_lokasi_rak ? 'Stok sistem dibandingkan jumlah per lokasi.' : 'Stok sistem dibandingkan jumlah per lokasi. Bereskan selisih sebelum aktivasi.'" :noPadding="true" class="tbl-modern [&>div:first-child]:px-4 [&>div:first-child]:py-2.5">
+        @if ($selisih->contains(fn ($baris) => $baris['selisih'] > 0))
             <form method="POST" action="{{ route('gudang.lokasi.isi-rcv', $gudang) }}" class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-4 py-2" onsubmit="return confirm('Masukkan semua selisih lebih ke RCV? Stok gudang tidak berubah.')">
                 @csrf
                 <label class="flex flex-wrap items-center gap-2 text-sm">
@@ -114,7 +114,7 @@
                     <input type="date" name="tanggal_fifo" required max="{{ now()->toDateString() }}" value="{{ old('tanggal_fifo', now()->toDateString()) }}" class="rounded-md border border-border px-2 py-1 text-sm">
                 </label>
                 <x-button type="submit" variant="secondary" size="sm">Masukkan selisih ke RCV</x-button>
-                <p class="min-w-64 flex-1 text-xs text-text-muted">Minus dan desimal lewat Stock Opname. Muat CSV akan menimpa hasilnya.</p>
+                <p class="min-w-64 flex-1 text-xs text-text-muted">{{ $gudang->pakai_lokasi_rak ? 'Hanya selisih lebih. Qty desimal ikut masuk RCV.' : 'Minus dan desimal lewat Stock Opname. Muat CSV akan menimpa hasilnya.' }}</p>
             </form>
         @endif
         @if ($selisih->isEmpty())

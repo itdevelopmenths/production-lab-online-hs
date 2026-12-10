@@ -498,16 +498,59 @@ class SaldoAwalLokasiTest extends TestCase
         $this->assertSame([0.0, 12.0, 3.0], [$this->saldoRak($desimal), $this->saldoRak($minus), $this->saldoRak($bukanRak)]);
     }
 
-    public function test_isi_rcv_ditolak_bila_tidak_ada_selisih_lebih_atau_sudah_aktif(): void
+    public function test_isi_rcv_ditolak_bila_tidak_ada_selisih_lebih(): void
     {
         $this->assertStringContainsString('Tidak ada selisih lebih', $this->ditolakIsi());
 
         $this->stok(2.5);
         $this->assertStringContainsString('B-RAK-1', $this->ditolakIsi());
-
-        $this->pusat->forceFill(['pakai_lokasi_rak' => true])->save();
-        $this->assertStringContainsString('sudah aktif', $this->ditolakIsi());
         $this->assertSame(0, StokLokasi::count());
+    }
+
+    private function aktif(): void
+    {
+        $this->pusat->forceFill(['pakai_lokasi_rak' => true])->save();
+    }
+
+    public function test_isi_rcv_saat_aktif_membuat_lot_dan_log_tanpa_mengubah_stok(): void
+    {
+        $this->stok(12.5);
+        $this->aktif();
+        $kartu = KartuStok::count();
+
+        $hasil = $this->saldoAwal->isiSelisihKeRcv($this->pusat->id, '2026-11-05');
+
+        $this->assertSame(['lot' => 1, 'total' => 12.5, 'desimal' => []], $hasil);
+        $this->assertSame(12.5, $this->saldoRak());
+        $this->assertEquals(12.5, app(StokService::class)->saldo($this->botol->id, $this->pusat->id));
+        $this->assertSame($kartu, KartuStok::count());
+        $this->assertSame(1, MutasiLokasi::where(['jenis' => 'masuk', 'referensi_tipe' => 'saldo_awal', 'ke_lokasi_id' => $this->rcv->id, 'produk_id' => $this->botol->id])->count());
+
+        $this->assertStringContainsString('Tidak ada selisih lebih', $this->ditolakIsi());
+        $this->assertSame(12.5, $this->saldoRak());
+    }
+
+    public function test_isi_rcv_saat_aktif_hanya_mengisi_yang_belum_punya_lot(): void
+    {
+        $this->stok(100);
+        $this->aktif();
+        $this->isi($this->rcv, 30, '2026-11-05');
+
+        $this->assertSame(100.0, $this->saldoAwal->isiSelisihKeRcv($this->pusat->id, '2026-11-05')['total']);
+        $this->assertSame(130.0, $this->saldoRak());
+    }
+
+    public function test_tombol_isi_rcv_saat_aktif(): void
+    {
+        $this->stok(12.5);
+        $this->aktif();
+
+        $this->get(route('gudang.lokasi.show', $this->pusat))
+            ->assertSee('Masukkan selisih ke RCV')
+            ->assertSee('Qty desimal ikut masuk RCV.');
+
+        $this->post(route('gudang.lokasi.isi-rcv', $this->pusat), ['tanggal_fifo' => now()->toDateString()])
+            ->assertSessionHas('success', '1 lot dimasukkan ke RCV, total 12,50.');
     }
 
     public function test_tombol_isi_rcv_di_halaman(): void

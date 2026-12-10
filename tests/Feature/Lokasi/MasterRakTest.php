@@ -7,7 +7,11 @@ use App\Models\Gudang;
 use App\Models\Kategori;
 use App\Models\LokasiRak;
 use App\Models\Produk;
+use App\Models\StokLokasi;
+use App\Services\Lokasi\LokasiKonteks;
+use App\Services\StokService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class MasterRakTest extends TestCase
@@ -68,15 +72,84 @@ class MasterRakTest extends TestCase
         $this->botol->update(['kategori_id' => $biasa->id]);
     }
 
-    public function test_produk_berstok_tidak_bisa_dipindah_ke_kategori_rak(): void
-    {
-        $rak = $this->botol->kategori_id;
-        $biasa = Kategori::create(['nama' => 'Tanpa Rak']);
-        $this->botol->update(['kategori_id' => $biasa->id]);
-        app(\App\Services\StokService::class)->masuk($this->botol->id, $this->pusat->id, 5, 'mutasi_manual', null);
+    private const PETUNJUK = ' belum punya lokasi: buka Lokasi Rak → Master Lokasi, pilih gudangnya, lalu tekan "Masukkan selisih ke RCV".';
 
-        $this->expectException(LokasiException::class);
-        $this->botol->update(['kategori_id' => $rak]);
+    private function barangBelumRak(float $qty, ?Gudang $gudang = null): Produk
+    {
+        $kategori = Kategori::create(['nama' => 'Bahan Uji', 'dicatat_di_rak' => false]);
+        $produk = Produk::create(['kategori_id' => $kategori->id, 'sku' => 'BHN-UJI', 'nama' => 'Bahan Uji', 'tipe' => 'bahan', 'satuan' => 'pcs', 'is_active' => true]);
+        app(StokService::class)->masuk($produk->id, ($gudang ?? $this->pusat)->id, $qty, 'mutasi_manual');
+
+        return $produk;
+    }
+
+    private function centang(Kategori $kategori): TestResponse
+    {
+        return $this->put(route('kategori.update', $kategori), ['nama' => $kategori->nama, 'dicatat_di_rak' => '1']);
+    }
+
+    public function test_centang_kategori_berstok_diizinkan_dan_memberi_petunjuk_rcv(): void
+    {
+        $produk = $this->barangBelumRak(12.5);
+
+        $this->centang($produk->kategori()->firstOrFail())
+            ->assertSessionHas('success', "Kategori produk berhasil diperbarui. Stok di {$this->pusat->nama}".self::PETUNJUK);
+
+        $this->assertTrue($produk->kategori()->firstOrFail()->dicatat_di_rak);
+        $this->assertSame(0, StokLokasi::count());
+        $this->assertEquals(12.5, app(StokService::class)->saldo($produk->id, $this->pusat->id));
+    }
+
+    public function test_barang_yang_belum_masuk_rcv_tidak_bisa_dikeluarkan(): void
+    {
+        $produk = $this->barangBelumRak(10);
+        $this->centang($produk->kategori()->firstOrFail());
+
+        $this->assertThrows(fn () => app(StokService::class)->keluar($produk->id, $this->pusat->id, 1, 'mutasi_manual', lokasi: LokasiKonteks::dariLokasi($this->rcv->id)), LokasiException::class);
+        $this->assertEquals(10, app(StokService::class)->saldo($produk->id, $this->pusat->id));
+    }
+
+    public function test_salah_centang_bisa_dibatalkan_selama_belum_ada_stok_di_rak(): void
+    {
+        $produk = $this->barangBelumRak(10);
+        $kategori = $produk->kategori()->firstOrFail();
+        $this->centang($kategori);
+
+        $this->put(route('kategori.update', $kategori), ['nama' => $kategori->nama])->assertSessionHas('success');
+
+        $this->assertFalse($kategori->fresh()->dicatat_di_rak);
+        $this->assertEquals(10, app(StokService::class)->saldo($produk->id, $this->pusat->id));
+    }
+
+    public function test_salah_pindah_ke_kategori_rak_bisa_dikembalikan_selama_belum_ada_stok_di_rak(): void
+    {
+        $produk = $this->barangBelumRak(10);
+        $asal = $produk->kategori_id;
+        $produk->update(['kategori_id' => $this->botol->kategori_id]);
+
+        $produk->update(['kategori_id' => $asal]);
+
+        $this->assertSame($asal, $produk->fresh()->kategori_id);
+    }
+
+    public function test_stok_di_gudang_tanpa_rak_tidak_memberi_petunjuk(): void
+    {
+        $produk = $this->barangBelumRak(10, Gudang::where('tipe', 'operasional')->firstOrFail());
+
+        $this->centang($produk->kategori()->firstOrFail())
+            ->assertSessionHas('success', 'Kategori produk berhasil diperbarui.');
+    }
+
+    public function test_produk_berstok_boleh_dipindah_ke_kategori_rak(): void
+    {
+        $produk = $this->barangBelumRak(5);
+
+        $this->put(route('produk.update', $produk), [
+            'sku' => $produk->sku, 'kategori_id' => $this->botol->kategori_id, 'nama_produk' => 'Bahan Uji',
+            'tipe' => 'bahan', 'satuan' => 'pcs', 'satuan_order_moq' => 0, 'is_active' => 1,
+        ])->assertSessionHas('success', "Produk berhasil diperbarui. Stok di {$this->pusat->nama}".self::PETUNJUK);
+
+        $this->assertSame($this->botol->kategori_id, $produk->fresh()->kategori_id);
     }
 
     public function test_gudang_rak_tidak_boleh_mengizinkan_stok_negatif(): void

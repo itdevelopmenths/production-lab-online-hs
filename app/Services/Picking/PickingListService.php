@@ -93,6 +93,25 @@ class PickingListService
         }, 3);
     }
 
+    /**
+     * SKU barang rak yang akan dikirim tetapi tidak punya lot di Picking List,
+     * yaitu barang yang baru dicatat di rak setelah Picking List dibuat.
+     *
+     * @return array<int, string>
+     */
+    public function skuTanpaLot(PickingList $picking, Transfer $transfer): array
+    {
+        $punyaLot = $picking->items->pluck('transfer_item_id')->flip();
+
+        $produkIds = $transfer->items
+            ->filter(fn (TransferItem $item) => (float) $item->qty_dikirim > 0
+                && ! $punyaLot->has($item->id)
+                && $this->lokasiRak->berlaku((int) $item->produk_id, (int) $picking->gudang_id))
+            ->pluck('produk_id');
+
+        return DB::table('produk')->whereIn('id', $produkIds)->orderBy('sku')->pluck('sku')->all();
+    }
+
     /** Ganti baris satu item dengan rekomendasi FIFO dari qty yang diminta. */
     public function isiFifo(PickingList $picking, TransferItem $item): void
     {
@@ -118,9 +137,24 @@ class PickingListService
                 $sisa -= $ambil;
             }
 
+            // Kurang karena stoknya belum berlokasi, bukan habis: jangan diam-diam mengurangi qty kirim.
+            if ($sisa > 0 && $this->punyaStokTanpaLokasi((int) $picking->gudang_id, (int) $item->produk_id)) {
+                $sku = DB::table('produk')->where('id', $item->produk_id)->value('sku');
+
+                throw ValidationException::withMessages(['items' => "Stok {$sku} di gudang ini belum semuanya punya lokasi. Tekan \"Masukkan selisih ke RCV\" di Lokasi Rak → Master Lokasi dulu."]);
+            }
+
             $item->qty_dikirim = $total;
             $item->save();
         });
+    }
+
+    private function punyaStokTanpaLokasi(int $gudangId, int $produkId): bool
+    {
+        $stok = (float) DB::table('stok')->where('gudang_id', $gudangId)->where('produk_id', $produkId)->value('qty_saat_ini');
+        $berlokasi = (float) StokLokasi::where('gudang_id', $gudangId)->where('produk_id', $produkId)->sum('qty_sisa');
+
+        return round($stok - $berlokasi, 2) > 0;
     }
 
     public function pilihPic(PickingList $picking, ?int $userId): void
@@ -326,6 +360,9 @@ class PickingListService
         if (! $milik || ! $this->lokasiRak->berlaku((int) $milik->produk_id, (int) $picking->gudang_id)) {
             throw ValidationException::withMessages(['items' => 'Barang ini tidak ada di Picking List tersebut.']);
         }
+
+        // Draft lama menyimpan qty_diminta kosong; tanpa ini hitung ulang saat lot belum ada menghapus permintaannya.
+        $milik->qty_diminta ??= $milik->qty_dikirim;
 
         return $milik;
     }

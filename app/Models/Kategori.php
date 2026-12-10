@@ -25,8 +25,10 @@ class Kategori extends Model
     protected static function booted(): void
     {
         static::updating(function (Kategori $kategori) {
+            // Menyalakan aman: stok lama dimasukkan ke RCV belakangan. Mematikan meninggalkan lot yatim.
             if ($kategori->isDirty('dicatat_di_rak')
-                && Produk::punyaStokDiGudangRak($kategori->produk()->pluck('id')->all())) {
+                && ! $kategori->dicatat_di_rak
+                && Produk::punyaLotDiGudangRak($kategori->produk()->pluck('id')->all())) {
                 throw new LokasiException("Centang \"Dicatat di rak\" kategori {$kategori->nama} tidak bisa diubah: masih ada stoknya di gudang berlokasi rak. Kosongkan stoknya dulu.");
             }
         });

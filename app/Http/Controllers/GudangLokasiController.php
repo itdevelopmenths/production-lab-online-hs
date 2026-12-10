@@ -76,7 +76,10 @@ class GudangLokasiController extends Controller
 
         $hasil = $this->saldoAwal->isiSelisihKeRcv($gudang->id, $data['tanggal_fifo']);
 
-        $pesan = "{$hasil['lot']} lot dimasukkan ke RCV, total ".number_format($hasil['total'], 0, ',', '.').' pcs.';
+        // Gudang aktif bisa berisi barang bersatuan lain (ml, gram), jadi totalnya tanpa "pcs".
+        $aktif = (bool) $gudang->pakai_lokasi_rak;
+        $total = number_format($hasil['total'], floor($hasil['total']) == $hasil['total'] ? 0 : 2, ',', '.');
+        $pesan = "{$hasil['lot']} lot dimasukkan ke RCV, total {$total}".($aktif ? '.' : ' pcs.');
         if ($hasil['desimal'] !== []) {
             $pesan .= ' Dilewati karena desimal: '.implode(', ', $hasil['desimal']).'.';
         }

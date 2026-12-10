@@ -12,6 +12,7 @@ use App\Models\Uom;
 use App\Models\Varian;
 use App\Rules\QtyBulat;
 use App\Services\AnalisaService;
+use App\Services\Lokasi\SaldoAwalLokasiService;
 use App\Services\StokService;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
@@ -299,7 +300,7 @@ class ProdukController extends Controller
         return view('produk.edit', compact('produk', 'kategoriList', 'uomList', 'suppliers', 'klasifikasiAbcList', 'tipeOptions'));
     }
 
-    public function update(Request $request, Produk $produk, AnalisaService $analisaService)
+    public function update(Request $request, Produk $produk, AnalisaService $analisaService, SaldoAwalLokasiService $saldoAwal)
     {
         $this->authorize(Produk::izinKelompok('edit', Produk::kelompokDariTipe($produk->tipe)));
         // Pindah kelompok (mis. bahan -> produk jadi) butuh izin ubah di kelompok tujuan juga.
@@ -331,7 +332,7 @@ class ProdukController extends Controller
             ]);
         }
 
-        return redirect()->to(Produk::indexUrl(Produk::kelompokDariTipe($produk->tipe)))->with('success', 'Produk berhasil diperbarui.');
+        return redirect()->to(Produk::indexUrl(Produk::kelompokDariTipe($produk->tipe)))->with('success', 'Produk berhasil diperbarui.'.$saldoAwal->petunjukRcv([$produk->id]));
     }
 
     public function destroy(Produk $produk): JsonResponse

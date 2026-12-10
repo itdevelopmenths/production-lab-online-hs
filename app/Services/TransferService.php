@@ -270,6 +270,11 @@ class TransferService
                     'status' => 'Transfer dari gudang berlokasi baru dapat dikirim setelah Picking List Siap Ambil.',
                 ]);
             }
+            if ($tanpaLot = $this->picking->skuTanpaLot($picking, $transfer)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Barang '.implode(', ', $tanpaLot).' belum punya lot di Picking List. Tekan "Hitung ulang FIFO" pada barang itu.',
+                ]);
+            }
             if ((float) $transfer->items->sum('qty_dikirim') <= 0) {
                 throw ValidationException::withMessages([
                     'status' => 'Tidak ada barang yang dikirim: semua qty ambil 0.',
