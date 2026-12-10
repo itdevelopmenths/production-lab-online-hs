@@ -83,20 +83,20 @@ class Produk extends Model
             : route('produk.index');
     }
 
-    /** Ada stok tidak nol di gudang yang sudah memakai lokasi rak. */
-    public static function punyaStokDiGudangRak(array $produkIds): bool
+    /** Ada lot berisi di gudang yang sudah memakai lokasi rak. Stok tanpa lot tidak dihitung. */
+    public static function punyaLotDiGudangRak(array $produkIds): bool
     {
-        return DB::table('stok')
-            ->join('gudang', 'gudang.id', '=', 'stok.gudang_id')
+        return DB::table('stok_lokasi')
+            ->join('gudang', 'gudang.id', '=', 'stok_lokasi.gudang_id')
             ->where('gudang.pakai_lokasi_rak', true)
-            ->whereIn('stok.produk_id', $produkIds)
-            ->where('stok.qty_saat_ini', '!=', 0)
+            ->whereIn('stok_lokasi.produk_id', $produkIds)
+            ->where('stok_lokasi.qty_sisa', '>', 0)
             ->exists();
     }
 
     protected static function booted(): void
     {
-        // Keluar dari aturan rak saat masih berstok meninggalkan lot yatim. Masuk aman: stok lama dimasukkan ke RCV belakangan.
+        // Keluar dari aturan rak saat masih ada isi rak meninggalkan lot yatim. Masuk aman: stok lama dimasukkan ke RCV belakangan.
         static::updating(function (Produk $produk) {
             if (! $produk->isDirty('kategori_id')) {
                 return;
@@ -105,7 +105,7 @@ class Produk extends Model
             $diRak = fn ($id) => (bool) Kategori::whereKey($id)->value('dicatat_di_rak');
 
             if ($diRak($produk->getOriginal('kategori_id')) && ! $diRak($produk->kategori_id)
-                && self::punyaStokDiGudangRak([$produk->id])) {
+                && self::punyaLotDiGudangRak([$produk->id])) {
                 throw new LokasiException("Kategori produk {$produk->sku} tidak bisa diubah: stoknya di gudang berlokasi rak masih ada dan kategori tujuan tidak dicatat di rak. Kosongkan stoknya dulu.");
             }
         });

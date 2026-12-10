@@ -137,9 +137,24 @@ class PickingListService
                 $sisa -= $ambil;
             }
 
+            // Kurang karena stoknya belum berlokasi, bukan habis: jangan diam-diam mengurangi qty kirim.
+            if ($sisa > 0 && $this->punyaStokTanpaLokasi((int) $picking->gudang_id, (int) $item->produk_id)) {
+                $sku = DB::table('produk')->where('id', $item->produk_id)->value('sku');
+
+                throw ValidationException::withMessages(['items' => "Stok {$sku} di gudang ini belum semuanya punya lokasi. Tekan \"Masukkan selisih ke RCV\" di Lokasi Rak → Master Lokasi dulu."]);
+            }
+
             $item->qty_dikirim = $total;
             $item->save();
         });
+    }
+
+    private function punyaStokTanpaLokasi(int $gudangId, int $produkId): bool
+    {
+        $stok = (float) DB::table('stok')->where('gudang_id', $gudangId)->where('produk_id', $produkId)->value('qty_saat_ini');
+        $berlokasi = (float) StokLokasi::where('gudang_id', $gudangId)->where('produk_id', $produkId)->sum('qty_sisa');
+
+        return round($stok - $berlokasi, 2) > 0;
     }
 
     public function pilihPic(PickingList $picking, ?int $userId): void

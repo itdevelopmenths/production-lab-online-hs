@@ -31,6 +31,11 @@ Centang "Dicatat di rak" pada kategori Bahan Baku ditolak karena stoknya sudah a
 - **Desimal:** setelah rak aktif, qty desimal ikut masuk `RCV`. Stock Opname menolak barang rak, jadi tanpa ini pecahan tertinggal tanpa lot selamanya. Picking List tetap hanya mengambil bagian bulat.
 - Tombol memasukkan **semua** selisih lebih di gudang itu, bukan per kategori. Selisih dari sebab lain ikut masuk `RCV`.
 
+## Tambahan sesudah review (disetujui pengguna)
+
+- Aturan rak boleh dimatikan selama belum ada lot barang itu di gudang berlokasi rak, walau stoknya ada. Ini menggantikan "mematikan centang saat masih ada stok tetap ditolak" di atas: yang ditolak hanya bila sudah ada lot.
+- Transfer baru dan Hitung ulang FIFO ditolak bila lot tidak cukup sementara masih ada stok tanpa lokasi.
+
 ## Batasan yang diterima
 
 - Semua stok lama mendapat tanggal FIFO yang sama.

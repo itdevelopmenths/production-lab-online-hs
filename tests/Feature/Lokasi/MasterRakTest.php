@@ -109,6 +109,29 @@ class MasterRakTest extends TestCase
         $this->assertEquals(10, app(StokService::class)->saldo($produk->id, $this->pusat->id));
     }
 
+    public function test_salah_centang_bisa_dibatalkan_selama_belum_ada_stok_di_rak(): void
+    {
+        $produk = $this->barangBelumRak(10);
+        $kategori = $produk->kategori()->firstOrFail();
+        $this->centang($kategori);
+
+        $this->put(route('kategori.update', $kategori), ['nama' => $kategori->nama])->assertSessionHas('success');
+
+        $this->assertFalse($kategori->fresh()->dicatat_di_rak);
+        $this->assertEquals(10, app(StokService::class)->saldo($produk->id, $this->pusat->id));
+    }
+
+    public function test_salah_pindah_ke_kategori_rak_bisa_dikembalikan_selama_belum_ada_stok_di_rak(): void
+    {
+        $produk = $this->barangBelumRak(10);
+        $asal = $produk->kategori_id;
+        $produk->update(['kategori_id' => $this->botol->kategori_id]);
+
+        $produk->update(['kategori_id' => $asal]);
+
+        $this->assertSame($asal, $produk->fresh()->kategori_id);
+    }
+
     public function test_stok_di_gudang_tanpa_rak_tidak_memberi_petunjuk(): void
     {
         $produk = $this->barangBelumRak(10, Gudang::where('tipe', 'operasional')->firstOrFail());

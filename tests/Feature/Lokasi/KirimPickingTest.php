@@ -260,9 +260,10 @@ class KirimPickingTest extends TestCase
             $this->assertSame('Barang OIL-UJI belum punya lot di Picking List. Tekan "Hitung ulang FIFO" pada barang itu.', $e->errors()['status'][0]);
         }
 
-        // Ditekan terlalu dini: qty turun ke 0 tetapi permintaan semula tersimpan.
-        $picking->kembaliFifo($t->pickingList, $item);
-        $this->assertEquals([0, 10], [$item->fresh()->qty_dikirim, $item->fresh()->qty_diminta]);
+        // Ditekan sebelum stok masuk RCV: ditolak, supaya barang tidak diam-diam tertinggal saat dikirim.
+        $this->assertThrows(fn () => $picking->kembaliFifo($t->pickingList, $item->fresh()), ValidationException::class);
+        $this->assertEquals(10, $item->fresh()->qty_dikirim);
+        $this->assertThrows(fn () => $this->kirim($t), ValidationException::class);
 
         $this->isiRcv();
         $picking->kembaliFifo($t->pickingList, $item->fresh());
@@ -300,5 +301,25 @@ class KirimPickingTest extends TestCase
         $this->kirim($t);
 
         $this->assertEquals([10, 10], [$this->saldo($oil), $this->saldoRak($oil)]);
+    }
+
+    public function test_transfer_baru_sebelum_rcv_terisi_ditolak_bila_lot_tidak_cukup(): void
+    {
+        $this->isi($this->binA, 100);
+        $oil = $this->oilBelumRak();
+        $this->jadikanRak($oil);
+        // Penerimaan sesudah centang: hanya 5 yang berlokasi, 20 stok lama belum.
+        $this->isi($this->rcv, 5, '2026-11-05', $oil);
+
+        try {
+            $this->transfer([[$this->botol->id, 40], [$oil->id, 10]]);
+            $this->fail('Seharusnya ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertSame('Stok OIL-UJI di gudang ini belum semuanya punya lokasi. Tekan "Masukkan selisih ke RCV" di Lokasi Rak → Master Lokasi dulu.', $e->errors()['items'][0]);
+        }
+        $this->assertSame([0, 0], [Transfer::count(), PickingList::count()]);
+
+        // Permintaan yang tercukupi lot yang ada tetap jalan.
+        $this->assertEquals(5, $this->transfer([[$oil->id, 5]])->items[0]->qty_dikirim);
     }
 }
