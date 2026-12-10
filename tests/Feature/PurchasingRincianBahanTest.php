@@ -9,6 +9,9 @@ use App\Models\User;
 use App\Services\Purchasing\PurchasingStageService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\View;
+use Illuminate\Testing\TestResponse;
+use Illuminate\Testing\TestView;
 use Tests\TestCase;
 
 class PurchasingRincianBahanTest extends TestCase
@@ -69,16 +72,31 @@ class PurchasingRincianBahanTest extends TestCase
         return $po->fresh();
     }
 
-    private function lembar(PurchaseOrder $po)
+    /** Respons route. Isi PDF terkompresi, jadi teksnya diperiksa lewat lembar(). */
+    private function unduh(PurchaseOrder $po): TestResponse
     {
         return $this->get(route('purchasing.rincian-bahan', $po));
+    }
+
+    /** HTML sumber PDF, dirender dari data yang dikirim controller. */
+    private function lembar(PurchaseOrder $po): TestView
+    {
+        $data = null;
+        View::composer('pdf.rincian-bahan', function ($view) use (&$data) {
+            $data ??= $view->getData();
+        });
+
+        $this->unduh($po)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertNotNull($data);
+
+        return $this->view('pdf.rincian-bahan', $data);
     }
 
     public function test_konfirmasi_supplier_menampilkan_lembar_permintaan_tanpa_harga_dan_catatan(): void
     {
         $po = $this->poKonfirmasi()->load('supplier', 'items.produk');
 
-        $response = $this->lembar($po)->assertOk()
+        $response = $this->lembar($po)
             ->assertSee('RINCIAN PERMINTAAN BAHAN')
             ->assertSee('Bukan PO resmi, menunggu konfirmasi')
             ->assertSee($po->no_po)
@@ -94,19 +112,38 @@ class PurchasingRincianBahanTest extends TestCase
         }
     }
 
+    public function test_menghasilkan_pdf_inline_dengan_format_surat_jalan(): void
+    {
+        $po = $this->poKonfirmasi();
+
+        $response = $this->unduh($po)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $disposition = $response->headers->get('Content-Disposition');
+        $this->assertStringContainsString('inline', $disposition);
+        $this->assertStringContainsString('Rincian-Bahan-'.str_replace('/', '-', $po->no_po).'.pdf', $disposition);
+        $this->assertStringStartsWith('%PDF', $response->getContent());
+
+        $this->lembar($po)
+            ->assertSee('PT. WANGI SURGANUSA KREASI')
+            ->assertSee('KEPADA (SUPPLIER)')
+            ->assertSee('SATUAN')
+            ->assertSee('Total Item')
+            ->assertSee('2 produk')
+            ->assertSee('Dikonfirmasi Oleh');
+    }
+
     public function test_perencanaan_dan_menunggu_approval_ditolak(): void
     {
         $po = $this->buatPo();
-        $this->lembar($po)->assertForbidden();
+        $this->unduh($po)->assertForbidden();
 
         $this->stages()->completeStage1($po, $this->purchasing);
         $this->stages()->completeStage3($po->fresh(), $this->purchasing);
-        $this->lembar($po)->assertForbidden();
+        $this->unduh($po)->assertForbidden();
     }
 
     public function test_disetujui_menampilkan_lembar_pemesanan_dengan_nama_dan_tanggal_manager(): void
     {
-        $this->lembar($this->poDisetujui())->assertOk()
+        $this->lembar($this->poDisetujui())
             ->assertSee('RINCIAN PEMESANAN BAHAN')
             ->assertSee('Disetujui '.$this->manager->name.', '.now()->format('d/m/Y'))
             ->assertDontSee('Bukan PO resmi');
@@ -117,11 +154,11 @@ class PurchasingRincianBahanTest extends TestCase
         $po = $this->poKonfirmasi();
         $this->stages()->completeStage3($po, $this->purchasing);
         $this->stages()->rejectStage2($po->fresh(), $this->manager, 'Qty salah');
-        $this->lembar($po)->assertOk()->assertSee('RINCIAN PERMINTAAN BAHAN');
+        $this->lembar($po)->assertSee('RINCIAN PERMINTAAN BAHAN');
 
         $this->stages()->completeStage3($po->fresh(), $this->purchasing);
         $this->stages()->approveStage2($po->fresh(), $this->manager);
-        $this->lembar($po)->assertOk()->assertSee('RINCIAN PEMESANAN BAHAN');
+        $this->lembar($po)->assertSee('RINCIAN PEMESANAN BAHAN');
     }
 
     public function test_po_dibatalkan_ditolak_walau_masih_di_konfirmasi_supplier(): void
@@ -129,7 +166,7 @@ class PurchasingRincianBahanTest extends TestCase
         $po = $this->poKonfirmasi();
         $this->stages()->cancelPo($po, $this->manager, 'Batal order');
 
-        $this->lembar($po)->assertForbidden();
+        $this->unduh($po)->assertForbidden();
     }
 
     public function test_po_alur_lama_yang_disetujui_menampilkan_disetujui_manager(): void
@@ -138,7 +175,7 @@ class PurchasingRincianBahanTest extends TestCase
         $po->stages()->delete();
         $po->update(['status' => 'dikirim_ke_gudang']);
 
-        $this->lembar($po)->assertOk()
+        $this->lembar($po)
             ->assertSee('RINCIAN PEMESANAN BAHAN')
             ->assertSee('Disetujui Manager');
     }
@@ -149,7 +186,7 @@ class PurchasingRincianBahanTest extends TestCase
         $item = $po->items()->with('produk')->orderByDesc('qty')->firstOrFail();
         $item->update(['qty_satuan_beli' => 2, 'satuan_beli' => 'drum', 'faktor_konversi' => 50]);
 
-        $this->lembar($po)->assertOk()->assertSee('2 drum (100 '.$item->produk->satuan.')');
+        $this->lembar($po)->assertSeeInOrder(['<td class="tengah">drum</td>', '>2', '(100 '.$item->produk->satuan.')'], false);
     }
 
     public function test_urutan_bahan_mengikuti_urutan_input_walau_database_mengembalikan_acak(): void
@@ -162,7 +199,7 @@ class PurchasingRincianBahanTest extends TestCase
         DB::statement('PRAGMA reverse_unordered_selects = ON');
 
         try {
-            $this->lembar($po)->assertOk()->assertSeeInOrder($sku);
+            $this->lembar($po)->assertSeeInOrder($sku);
         } finally {
             DB::statement('PRAGMA reverse_unordered_selects = OFF');
         }
@@ -173,7 +210,7 @@ class PurchasingRincianBahanTest extends TestCase
         $po = $this->poDisetujui();
         $this->actingAs(User::where('email', 'gudang@heavenscent.id')->firstOrFail());
 
-        $this->lembar($po)->assertForbidden();
+        $this->unduh($po)->assertForbidden();
     }
 
     private function aksiDaftar(PurchaseOrder $po): string

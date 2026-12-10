@@ -268,7 +268,7 @@ Penerimaan lama tanpa rincian tetap memakai aturan lama (selisih kurang dihitung
 
 User Gudang hanya dapat melihat PO mulai tahap PO Terbit; PO pada tahap sebelumnya tidak muncul di daftar dan tidak dapat dibuka lewat tautan langsung.
 
-**Lembar Rincian Bahan untuk Supplier.** Purchasing dapat mencetak daftar bahan dan qty sebuah PO (dari browser, bisa "Save as PDF"). Lembar tidak memuat harga maupun catatan internal PO, dan hanya untuk user dengan izin `purchasing.edit`.
+**Lembar Rincian Bahan untuk Supplier.** Purchasing dapat mencetak daftar bahan dan qty sebuah PO sebagai PDF berformat sama dengan Surat Jalan (kop perusahaan, tabel bahan, kolom tanda tangan). Lembar tidak memuat harga maupun catatan internal PO, dan hanya untuk user dengan izin `purchasing.edit`.
 
 | Kondisi PO | Letak tombol | Judul lembar |
 |---|---|---|

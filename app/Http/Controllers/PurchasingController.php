@@ -27,6 +27,7 @@ use App\Services\Purchasing\SupplierLeadTimeService;
 use App\Services\StokService;
 use App\Support\UiTableHelper;
 use App\Traits\ResolvesGudangOnlyUser;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -653,7 +654,9 @@ class PurchasingController extends Controller
                 ->first()
             : null;
 
-        return view('purchasing.rincian-bahan', ['po' => $purchaseOrder, 'jenis' => $jenis, 'approval' => $approval]);
+        return Pdf::loadView('pdf.rincian-bahan', ['po' => $purchaseOrder, 'jenis' => $jenis, 'approval' => $approval])
+            ->setPaper('a4')
+            ->stream('Rincian-Bahan-'.str_replace(['/', '\\'], '-', $purchaseOrder->no_po).'.pdf');
     }
 
     public function show(PurchaseOrder $purchaseOrder)

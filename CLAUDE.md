@@ -54,7 +54,7 @@ Rack lots (`stok_lokasi`, `mutasi_lokasi`) are written only by services in `app/
 
 **Eloquent strictness.** `Model::preventLazyLoading` is on in every non-production environment, **including tests**. Missing `with()`/`load()` throws. Eager-load relations you touch in views and services.
 
-**Frontend.** Blade views under `resources/views/<module>/` with shared `components/` and `partials/`. Alpine.js + Tailwind 4 via Vite, SweetAlert2 and Chart.js as bundled chunks. **jQuery and DataTables are not bundled.** `scripts/copy-vendor.mjs` copies them to `public/vendor` (gitignored) because page scripts in `@push('scripts')` call `$(...)` directly. List pages use yajra DataTables with a `<module>/data` JSON route next to each resource route. Printed PDF documents (PO lokal, surat jalan) are rendered by dompdf from `resources/views/pdf/` (shared layout + kop, company data in `config/dokumen.php`); that CSS has no Tailwind, flex or grid.
+**Frontend.** Blade views under `resources/views/<module>/` with shared `components/` and `partials/`. Alpine.js + Tailwind 4 via Vite, SweetAlert2 and Chart.js as bundled chunks. **jQuery and DataTables are not bundled.** `scripts/copy-vendor.mjs` copies them to `public/vendor` (gitignored) because page scripts in `@push('scripts')` call `$(...)` directly. List pages use yajra DataTables with a `<module>/data` JSON route next to each resource route. Printed PDF documents (PO lokal, surat jalan, rincian bahan) are rendered by dompdf from `resources/views/pdf/` (shared layout + kop, company data in `config/dokumen.php`); that CSS has no Tailwind, flex or grid.
 
 ## Deploy
 
