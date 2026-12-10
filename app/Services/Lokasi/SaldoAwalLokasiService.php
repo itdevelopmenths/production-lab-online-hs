@@ -191,6 +191,20 @@ class SaldoAwalLokasiService
     }
 
     /**
+     * Kalimat tambahan untuk pesan sukses bila barang punya stok yang belum berlokasi di gudang rak aktif.
+     *
+     * @param  array<int, int>  $produkIds
+     */
+    public function petunjukRcv(array $produkIds): string
+    {
+        $gudang = Gudang::where('pakai_lokasi_rak', true)->orderBy('nama')->get(['id', 'nama'])
+            ->filter(fn (Gudang $g) => $this->selisih($g->id)->whereIn('produk_id', $produkIds)->where('selisih', '>', 0)->isNotEmpty())
+            ->pluck('nama');
+
+        return $gudang->isEmpty() ? '' : " Stok di {$gudang->implode(', ')} belum punya lokasi: buka Lokasi Rak → Master Lokasi, pilih gudangnya, lalu tekan \"Masukkan selisih ke RCV\".";
+    }
+
+    /**
      * Jalan pintas tanpa CSV: stok sistem yang belum punya lokasi dijadikan lot di Area Penerimaan.
      * Stok gudang tidak berubah. Selisih minus dan desimal dibiarkan untuk dibereskan lewat Stock Opname.
      *

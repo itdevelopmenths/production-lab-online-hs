@@ -96,7 +96,7 @@ class Produk extends Model
 
     protected static function booted(): void
     {
-        // Pindah kategori yang mengubah aturan rak akan membuat saldo rak dan stok tidak cocok.
+        // Keluar dari aturan rak saat masih berstok meninggalkan lot yatim. Masuk aman: stok lama dimasukkan ke RCV belakangan.
         static::updating(function (Produk $produk) {
             if (! $produk->isDirty('kategori_id')) {
                 return;
@@ -104,9 +104,9 @@ class Produk extends Model
 
             $diRak = fn ($id) => (bool) Kategori::whereKey($id)->value('dicatat_di_rak');
 
-            if ($diRak($produk->getOriginal('kategori_id')) !== $diRak($produk->kategori_id)
+            if ($diRak($produk->getOriginal('kategori_id')) && ! $diRak($produk->kategori_id)
                 && self::punyaStokDiGudangRak([$produk->id])) {
-                throw new LokasiException("Kategori produk {$produk->sku} tidak bisa diubah: stoknya di gudang berlokasi rak masih ada dan aturan pencatatan raknya berbeda. Kosongkan stoknya dulu.");
+                throw new LokasiException("Kategori produk {$produk->sku} tidak bisa diubah: stoknya di gudang berlokasi rak masih ada dan kategori tujuan tidak dicatat di rak. Kosongkan stoknya dulu.");
             }
         });
 
