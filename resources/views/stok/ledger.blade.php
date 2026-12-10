@@ -17,6 +17,14 @@
                     @endforeach
                 </select>
             </div>
+            <div>
+                <label for="filter-dari" class="block text-xs font-medium text-[#667085] dark:text-gray-400 mb-1">Dari</label>
+                <input type="date" id="filter-dari" value="{{ $dari }}" autocomplete="off" class="h-9 border border-[#E8E8E8] dark:border-gray-700 bg-white dark:bg-gray-900 text-xs py-1.5 px-3 focus:border-[#111111] dark:focus:border-white text-[#101828] dark:text-white dark:[color-scheme:dark] w-full sm:w-auto max-w-full outline-none cursor-pointer rounded-[6px]">
+            </div>
+            <div>
+                <label for="filter-sampai" class="block text-xs font-medium text-[#667085] dark:text-gray-400 mb-1">Sampai</label>
+                <input type="date" id="filter-sampai" value="{{ $sampai }}" autocomplete="off" class="h-9 border border-[#E8E8E8] dark:border-gray-700 bg-white dark:bg-gray-900 text-xs py-1.5 px-3 focus:border-[#111111] dark:focus:border-white text-[#101828] dark:text-white dark:[color-scheme:dark] w-full sm:w-auto max-w-full outline-none cursor-pointer rounded-[6px]">
+            </div>
             @if($selectedGudang)
                 <div class="pt-4 sm:pt-0 self-end sm:self-center">
                     <x-badge variant="info" :pill="true">
@@ -61,6 +69,8 @@
                 url: '{{ route("stok.ledger.data", $produk) }}',
                 data: function(d) {
                     d.gudang_id = $('#filter-gudang').val();
+                    d.dari = $('#filter-dari').val();
+                    d.sampai = $('#filter-sampai').val();
                 }
             },
             order: [],
@@ -75,7 +85,7 @@
             ]
         });
 
-        $('#filter-gudang').on('change', function(){
+        $('#filter-gudang, #filter-dari, #filter-sampai').on('change', function(){
             tbl.ajax.reload();
         });
 

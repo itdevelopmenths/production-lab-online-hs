@@ -249,7 +249,32 @@ class StokController extends Controller
                 }
             });
 
+        // Filter tanggal: hanya barang yang bergerak pada rentang itu, dengan total per jenisnya.
+        [$dari, $sampai] = $this->rentangTanggal($request);
+        $adaRentang = $dari || $sampai;
+        if ($adaRentang) {
+            $pergerakan = DB::table('kartu_stok')
+                ->when($dari, fn ($q) => $q->whereDate('tanggal', '>=', $dari))
+                ->when($sampai, fn ($q) => $q->whereDate('tanggal', '<=', $sampai))
+                ->groupBy('produk_id', 'gudang_id')
+                ->select('produk_id', 'gudang_id')
+                ->selectRaw("SUM(CASE WHEN tipe = 'in' AND NOT is_free THEN qty ELSE 0 END) as gerak_masuk")
+                ->selectRaw("SUM(CASE WHEN tipe = 'in' AND is_free THEN qty ELSE 0 END) as gerak_masuk_free")
+                ->selectRaw("SUM(CASE WHEN tipe = 'out' THEN qty ELSE 0 END) as gerak_keluar");
+
+            $query->joinSub($pergerakan, 'gerak', fn ($join) => $join
+                ->on('gerak.produk_id', '=', 'stok.produk_id')
+                ->on('gerak.gudang_id', '=', 'stok.gudang_id'))
+                ->addSelect('gerak.gerak_masuk', 'gerak.gerak_masuk_free', 'gerak.gerak_keluar');
+        }
+        $totalGerak = fn (Stok $s, string $kolom) => $adaRentang
+            ? $this->formatQty((float) $s->{$kolom}).' '.$s->produk?->satuan
+            : '-';
+
         return DataTables::eloquent($query)
+            ->addColumn('masuk', fn ($s) => $totalGerak($s, 'gerak_masuk'))
+            ->addColumn('masuk_free', fn ($s) => $totalGerak($s, 'gerak_masuk_free'))
+            ->addColumn('keluar', fn ($s) => $totalGerak($s, 'gerak_keluar'))
             ->filter(function ($q) use ($request) {
                 $searchVal = trim((string) $request->input('search.value'));
                 if ($searchVal !== '') {
@@ -343,9 +368,9 @@ class StokController extends Controller
 
                 return $this->formatNilaiStok($nilai);
             })
-            ->addColumn('action', function ($s) use ($diRak) {
+            ->addColumn('action', function ($s) use ($diRak, $dari, $sampai) {
                 return UiTableHelper::actionGroup([
-                    UiTableHelper::actionLink(route('stok.ledger', ['produk' => $s->produk_id, 'gudang_id' => $s->gudang_id]), 'Kartu Stok', 'book', 'default'),
+                    UiTableHelper::actionLink(route('stok.ledger', array_filter(['produk' => $s->produk_id, 'gudang_id' => $s->gudang_id, 'dari' => $dari, 'sampai' => $sampai])), 'Kartu Stok', 'book', 'default'),
                     $diRak($s)
                         ? UiTableHelper::actionLink(route('stok.lokasi.index', ['tab' => 'lokasi', 'produk_id' => $s->produk_id, 'gudang_id' => $s->gudang_id]), 'Rincian Rak', 'eye', 'default')
                         : '',
@@ -353,6 +378,19 @@ class StokController extends Controller
             })
             ->rawColumns(['stok_berjalan', 'status_stok', 'action'])
             ->toJson();
+    }
+
+    /**
+     * Rentang tanggal filter; nilai yang bukan tanggal Y-m-d valid diabaikan.
+     *
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function rentangTanggal(Request $request): array
+    {
+        $valid = fn ($v) => is_string($v) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $v, $m)
+            && checkdate((int) $m[2], (int) $m[3], (int) $m[1]) ? $v : null;
+
+        return [$valid($request->input('dari')), $valid($request->input('sampai'))];
     }
 
     /**
@@ -590,13 +628,15 @@ class StokController extends Controller
         $gudangs = $this->locationScope->getAccessibleGudangs($user);
         $selectedGudangId = $request->query('gudang_id');
         $selectedGudang = $selectedGudangId ? Gudang::find($selectedGudangId) : null;
+        [$dari, $sampai] = $this->rentangTanggal($request);
 
-        return view('stok.ledger', compact('produk', 'gudangs', 'selectedGudangId', 'selectedGudang'));
+        return view('stok.ledger', compact('produk', 'gudangs', 'selectedGudangId', 'selectedGudang', 'dari', 'sampai'));
     }
 
     public function ledgerData(Request $request, Produk $produk): JsonResponse
     {
         $this->authorize('stok.ledger.view');
+        [$dari, $sampai] = $this->rentangTanggal($request);
 
         $query = KartuStok::query()->where('produk_id', $produk->id)
             ->select('kartu_stok.*')
@@ -604,6 +644,8 @@ class StokController extends Controller
             ->when($request->filled('gudang_id'), function ($q) use ($request) {
                 $q->where('kartu_stok.gudang_id', $request->gudang_id);
             })
+            ->when($dari, fn ($q) => $q->whereDate('kartu_stok.tanggal', '>=', $dari))
+            ->when($sampai, fn ($q) => $q->whereDate('kartu_stok.tanggal', '<=', $sampai))
             ->orderByDesc('id');
 
         return DataTables::eloquent($query)

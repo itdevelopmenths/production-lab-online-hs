@@ -53,6 +53,14 @@
                         <option value="produk_jadi">Produk Jadi</option>
                     </select>
                 </div>
+                <div>
+                    <label for="filter-dari" class="block text-[11px] font-medium text-[#667085] dark:text-gray-400 mb-1">Dari</label>
+                    <input type="date" id="filter-dari" autocomplete="off" class="h-9 border border-[#E8E8E8] dark:border-gray-700 bg-white dark:bg-gray-900 text-xs py-1.5 px-3 focus:border-[#111111] dark:focus:border-white text-[#101828] dark:text-white dark:[color-scheme:dark] w-full sm:w-auto max-w-full outline-none cursor-pointer rounded-[6px]">
+                </div>
+                <div>
+                    <label for="filter-sampai" class="block text-[11px] font-medium text-[#667085] dark:text-gray-400 mb-1">Sampai</label>
+                    <input type="date" id="filter-sampai" autocomplete="off" class="h-9 border border-[#E8E8E8] dark:border-gray-700 bg-white dark:bg-gray-900 text-xs py-1.5 px-3 focus:border-[#111111] dark:focus:border-white text-[#101828] dark:text-white dark:[color-scheme:dark] w-full sm:w-auto max-w-full outline-none cursor-pointer rounded-[6px]">
+                </div>
             </div>
             <div class="text-right">
                 <span class="text-xs text-[#667085] dark:text-gray-400 font-medium">Buku Saldo & Evaluasi Stok</span>
@@ -74,6 +82,9 @@
                             <th scope="col" class="px-4 py-3 text-right">Stok Aktual</th>
                             <th scope="col" class="px-4 py-3 text-right">Stok Berjalan</th>
                             <th scope="col" class="px-4 py-3 text-center">Status</th>
+                            <th scope="col" class="px-4 py-3 text-right kol-gerak">Masuk</th>
+                            <th scope="col" class="px-4 py-3 text-right kol-gerak">Masuk Free</th>
+                            <th scope="col" class="px-4 py-3 text-right kol-gerak">Keluar</th>
                             @if($adaRak)
                                 <th scope="col" class="px-4 py-3 text-right">Belum Ditempatkan</th>
                                 <th scope="col" class="px-4 py-3 text-right">Jumlah Lokasi</th>
@@ -330,6 +341,8 @@
         if (restoredState) {
             applySavedSelectValue('#filter-gudang', restoredState.hsGudangId);
             applySavedSelectValue('#filter-kategori', restoredState.hsKategori);
+            $('#filter-dari').val(restoredState.hsDari || '');
+            $('#filter-sampai').val(restoredState.hsSampai || '');
         }
 
         const canSeePrice = {{ $canSeePrice ? 'true' : 'false' }};
@@ -340,7 +353,10 @@
             { data: 'batas_minimum', className: 'text-right tabular-nums', orderable: false, searchable: false },
             { data: 'stok_aktual', className: 'text-right tabular-nums font-medium text-[#101828] dark:text-white', orderable: false, searchable: false },
             { data: 'stok_berjalan', className: 'text-right tabular-nums', orderable: false, searchable: false },
-            { data: 'status_stok', className: 'text-center', orderable: false, searchable: false }
+            { data: 'status_stok', className: 'text-center', orderable: false, searchable: false },
+            { data: 'masuk', className: 'text-right tabular-nums kol-gerak', orderable: false, searchable: false, visible: false },
+            { data: 'masuk_free', className: 'text-right tabular-nums kol-gerak', orderable: false, searchable: false, visible: false },
+            { data: 'keluar', className: 'text-right tabular-nums kol-gerak', orderable: false, searchable: false, visible: false }
         ];
 
         @if($adaRak)
@@ -364,6 +380,8 @@
             stateSaveParams: function(settings, data) {
                 data.hsGudangId = $('#filter-gudang').val() ?? '';
                 data.hsKategori = $('#filter-kategori').val() ?? '';
+                data.hsDari = $('#filter-dari').val() ?? '';
+                data.hsSampai = $('#filter-sampai').val() ?? '';
             },
             stateSaveCallback: function(settings, data) {
                 try {
@@ -378,6 +396,8 @@
                 data: function(d) {
                     d.gudang_id = $('#filter-gudang').val();
                     d.kategori = $('#filter-kategori').val();
+                    d.dari = $('#filter-dari').val();
+                    d.sampai = $('#filter-sampai').val();
                 }
             },
             columns: cols
@@ -393,7 +413,14 @@
             }
         });
 
-        $('#filter-gudang, #filter-kategori').on('change', function(){
+        // Kolom Masuk / Masuk Free / Keluar hanya tampil saat filter tanggal terisi.
+        const aturKolomGerak = function() {
+            tbl.columns('.kol-gerak').visible(Boolean($('#filter-dari').val() || $('#filter-sampai').val()));
+        };
+        aturKolomGerak();
+
+        $('#filter-gudang, #filter-kategori, #filter-dari, #filter-sampai').on('change', function(){
+            aturKolomGerak();
             tbl.ajax.reload();
         });
 
