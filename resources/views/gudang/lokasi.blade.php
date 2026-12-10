@@ -2,7 +2,7 @@
     <x-page-header
         title="Lokasi Rak: {{ $gudang->nama }}"
         subtitle="Muat saldo awal, periksa selisih, lalu aktifkan"
-        :breadcrumbs="['Master Data' => null, 'Lokasi Rak' => route('lokasi-rak.index', ['gudang_id' => $gudang->id]), $gudang->nama => null]"
+        :breadcrumbs="['Lokasi Rak' => null, 'Master Lokasi' => route('lokasi-rak.index', ['gudang_id' => $gudang->id]), $gudang->nama => null]"
     />
 
     <div class="space-y-3">

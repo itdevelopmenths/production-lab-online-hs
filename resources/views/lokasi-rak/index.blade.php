@@ -25,7 +25,7 @@
     <x-page-header
         title="Master Lokasi Rak"
         subtitle="Daftar bin penyimpanan per gudang"
-        :breadcrumbs="['Master Data' => null, 'Lokasi Rak' => null]"
+        :breadcrumbs="['Lokasi Rak' => null, 'Master Lokasi' => null]"
     >
         <x-slot:actions>
             @if ($dipilih)

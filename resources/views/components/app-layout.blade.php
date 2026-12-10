@@ -295,7 +295,7 @@
                         @canany(['stok.view', 'stok.log.view', 'stok.hpp_produk_jadi.view'])
                         <x-nav-group
                             title="Stok & Mutasi"
-                            :active="request()->routeIs('stok.*')"
+                            :active="request()->routeIs('stok.*') && ! request()->routeIs('stok.lokasi.*')"
                             keywords="stok mutasi opname ledger log pergerakan riwayat kartu stok hpp produk jadi fifo">
                             <x-slot:icon>
                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
@@ -304,13 +304,6 @@
                             <div x-show="!menuQuery || 'stok mutasi opname ledger'.includes(menuQuery.toLowerCase())">
                                 <x-nav-item href="{{ route('stok.index') }}" :active="request()->routeIs('stok.index') || request()->routeIs('stok.ledger*') || request()->routeIs('stok.opname*')" :isChild="true">
                                     Stok & Mutasi
-                                </x-nav-item>
-                            </div>
-                            @endcan
-                            @can('stok.view')
-                            <div x-show="!menuQuery || 'stok per rak lokasi bin fifo penempatan'.includes(menuQuery.toLowerCase())">
-                                <x-nav-item href="{{ route('stok.lokasi.index') }}" :active="request()->routeIs('stok.lokasi.*')" :isChild="true">
-                                    Stok per Rak
                                 </x-nav-item>
                             </div>
                             @endcan
@@ -331,11 +324,36 @@
                         </x-nav-group>
                         @endcanany
 
-                        @canany(['produk.view', 'kategori.view', 'varian.view', 'klasifikasi_abc.view', 'gudang.view', 'supplier.view', 'uom.view', 'bom.view', 'divisi.view', 'lokasi.kelola'])
+                        @canany(['stok.view', 'lokasi.kelola'])
+                        <x-nav-group
+                            title="Lokasi Rak"
+                            :active="request()->routeIs('stok.lokasi.*', 'lokasi-rak.*', 'gudang.lokasi.*')"
+                            keywords="lokasi rak bin stok per rak fifo penempatan master lokasi saldo awal aktivasi">
+                            <x-slot:icon>
+                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 3v18M20 3v18M4 10h16M4 18h16M7 10V6h5v4M12 18v-4h5v4"/></svg>
+                            </x-slot:icon>
+                            @can('stok.view')
+                            <div x-show="!menuQuery || 'lokasi rak stok per rak bin fifo penempatan'.includes(menuQuery.toLowerCase())">
+                                <x-nav-item href="{{ route('stok.lokasi.index') }}" :active="request()->routeIs('stok.lokasi.*')" :isChild="true">
+                                    Stok per Rak
+                                </x-nav-item>
+                            </div>
+                            @endcan
+                            @can('lokasi.kelola')
+                            <div x-show="!menuQuery || 'lokasi rak master lokasi bin saldo awal aktivasi'.includes(menuQuery.toLowerCase())">
+                                <x-nav-item href="{{ route('lokasi-rak.index') }}" :active="request()->routeIs('lokasi-rak.*', 'gudang.lokasi.*')" :isChild="true">
+                                    Master Lokasi
+                                </x-nav-item>
+                            </div>
+                            @endcan
+                        </x-nav-group>
+                        @endcanany
+
+                        @canany(['produk.view', 'kategori.view', 'varian.view', 'klasifikasi_abc.view', 'gudang.view', 'supplier.view', 'uom.view', 'bom.view', 'divisi.view'])
                         <x-nav-group
                             title="Master Data"
-                            :active="request()->routeIs('produk.*') || request()->routeIs('kategori.*') || request()->routeIs('varian.*') || request()->routeIs('klasifikasi-abc.*') || request()->routeIs('gudang.*') || request()->routeIs('supplier.*') || request()->routeIs('uom.*') || request()->routeIs('bom.*') || request()->routeIs('divisi.*') || request()->routeIs('lokasi-rak.*')"
-                            keywords="master data produk barang katalog sku kategori category varian variant klasifikasi abc analisa gudang warehouse supplier vendor pemasok satuan uom unit bom resep formula divisi departemen lokasi rak bin">
+                            :active="request()->routeIs('produk.*') || request()->routeIs('kategori.*') || request()->routeIs('varian.*') || request()->routeIs('klasifikasi-abc.*') || (request()->routeIs('gudang.*') && ! request()->routeIs('gudang.lokasi.*')) || request()->routeIs('supplier.*') || request()->routeIs('uom.*') || request()->routeIs('bom.*') || request()->routeIs('divisi.*')"
+                            keywords="master data produk barang katalog sku kategori category varian variant klasifikasi abc analisa gudang warehouse supplier vendor pemasok satuan uom unit bom resep formula divisi departemen">
                             <x-slot:icon>
                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
                             </x-slot:icon>
@@ -369,13 +387,6 @@
                                 </x-nav-item>
                             </div>
                             @endcan
-                            @can('lokasi.kelola')
-                            <div x-show="!menuQuery || 'master data lokasi rak bin'.includes(menuQuery.toLowerCase())">
-                                <x-nav-item href="{{ route('lokasi-rak.index') }}" :active="request()->routeIs('lokasi-rak.*')" :isChild="true">
-                                    Lokasi Rak
-                                </x-nav-item>
-                            </div>
-                            @endcan
                             @can('varian.view')
                             <div x-show="!menuQuery || 'master data varian variant'.includes(menuQuery.toLowerCase())">
                                 <x-nav-item href="{{ route('varian.index') }}" :active="request()->routeIs('varian.*')" :isChild="true">
@@ -394,7 +405,7 @@
 
                             @can('gudang.view')
                             <div x-show="!menuQuery || 'master data gudang warehouse'.includes(menuQuery.toLowerCase())">
-                                <x-nav-item href="{{ route('gudang.index') }}" :active="request()->routeIs('gudang.*')" :isChild="true">
+                                <x-nav-item href="{{ route('gudang.index') }}" :active="request()->routeIs('gudang.*') && ! request()->routeIs('gudang.lokasi.*')" :isChild="true">
                                     Gudang
                                 </x-nav-item>
                             </div>

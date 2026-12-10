@@ -20,7 +20,7 @@
     <x-page-header
         title="Stok per Rak"
         subtitle="Isi lokasi, urutan FIFO, penempatan, dan riwayat mutasi lokasi"
-        :breadcrumbs="['Stok & Mutasi' => route('stok.index'), 'Stok per Rak' => null]"
+        :breadcrumbs="['Lokasi Rak' => null, 'Stok per Rak' => null]"
     >
         <x-slot:actions>
             <a id="export-rak" href="{{ route('stok.lokasi.export', ['tab' => $tab] + $aktif) }}" class="text-sm font-medium underline underline-offset-4">Export CSV</a>
@@ -28,7 +28,7 @@
     </x-page-header>
 
     @if ($gudangs->isEmpty())
-        <x-card title="Belum ada gudang berlokasi rak" subtitle="Data tampil setelah lokasi rak sebuah gudang diaktifkan di Master Data."></x-card>
+        <x-card title="Belum ada gudang berlokasi rak" subtitle="Data tampil setelah lokasi rak sebuah gudang diaktifkan di Master Lokasi."></x-card>
     @endif
 
     @if ($ringkasanRak)
