@@ -293,6 +293,12 @@
             </x-slot:footer>
         </x-modal>
         @endcan
+
+        @if($adaRak)
+            @can('lokasi.mutasi')
+                @include('stok.partials.pindah-rak')
+            @endcan
+        @endif
     </div>
 
     @push('scripts')
@@ -424,12 +430,15 @@
             tbl.ajax.reload();
         });
 
-        $(document).on('click', '#tbl a[href*="/ledger"]', function() {
+        // Filter dan halaman tabel dipulihkan sepulang dari kartu stok atau setelah pindah rak.
+        const ingatPosisi = function() {
             try {
                 tbl.state.save();
                 sessionStorage.setItem(RESTORE_FLAG_KEY, '1');
             } catch (e) {}
-        });
+        };
+        $(document).on('click', '#tbl a[href*="/ledger"]', ingatPosisi);
+        $('#form-pindah-rak').on('submit', ingatPosisi);
     });
     </script>
     @endpush

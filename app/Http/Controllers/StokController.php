@@ -271,6 +271,8 @@ class StokController extends Controller
             ? $this->formatQty((float) $s->{$kolom}).' '.$s->produk?->satuan
             : '-';
 
+        $bolehPindah = $user->can('lokasi.mutasi');
+
         return DataTables::eloquent($query)
             ->addColumn('masuk', fn ($s) => $totalGerak($s, 'gerak_masuk'))
             ->addColumn('masuk_free', fn ($s) => $totalGerak($s, 'gerak_masuk_free'))
@@ -368,16 +370,30 @@ class StokController extends Controller
 
                 return $this->formatNilaiStok($nilai);
             })
-            ->addColumn('action', function ($s) use ($diRak, $dari, $sampai) {
+            ->addColumn('action', function ($s) use ($diRak, $bolehPindah, $dari, $sampai) {
                 return UiTableHelper::actionGroup([
                     UiTableHelper::actionLink(route('stok.ledger', array_filter(['produk' => $s->produk_id, 'gudang_id' => $s->gudang_id, 'dari' => $dari, 'sampai' => $sampai])), 'Kartu Stok', 'book', 'default'),
                     $diRak($s)
                         ? UiTableHelper::actionLink(route('stok.lokasi.index', ['tab' => 'lokasi', 'produk_id' => $s->produk_id, 'gudang_id' => $s->gudang_id]), 'Rincian Rak', 'eye', 'default')
                         : '',
+                    $bolehPindah && $diRak($s) ? $this->tombolPindahRak($s) : '',
                 ]);
             })
             ->rawColumns(['stok_berjalan', 'status_stok', 'action'])
             ->toJson();
+    }
+
+    /** Membuka modal Pindah Rak (RCV ↔ rak) di halaman stok. */
+    private function tombolPindahRak(Stok $s): string
+    {
+        $detail = json_encode([
+            'produk_id' => $s->produk_id,
+            'gudang_id' => $s->gudang_id,
+            'label' => "{$s->produk?->sku} · {$s->produk?->nama} · {$s->gudang?->nama}",
+            'satuan' => $s->produk?->satuan,
+        ], JSON_THROW_ON_ERROR);
+
+        return UiTableHelper::actionButton("window.dispatchEvent(new CustomEvent('pindah-rak', {detail: {$detail}}))", 'Pindah Rak', 'transfer', 'default');
     }
 
     /**
