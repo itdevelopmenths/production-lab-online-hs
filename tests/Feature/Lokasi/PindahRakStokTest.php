@@ -69,13 +69,13 @@ class PindahRakStokTest extends TestCase
     {
         $this->get(route('stok.index'))->assertOk()
             ->assertSee('id="form-pindah-rak"', false)
-            ->assertSee('Rak ke RCV');
+            ->assertSee('Kembalikan ke RCV');
 
         $this->masukSebagai('gudang');
 
         $this->get(route('stok.index'))->assertOk()
             ->assertSee('id="form-pindah-rak"', false)
-            ->assertDontSee('Rak ke RCV');
+            ->assertDontSee('Kembalikan ke RCV');
     }
 
     public function test_pindah_yang_ditolak_membuka_modal_lagi_dengan_pesannya(): void

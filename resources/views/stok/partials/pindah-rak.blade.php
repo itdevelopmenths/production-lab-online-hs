@@ -160,14 +160,17 @@
         </div>
 
         @if ($bolehKeRcv)
-            <fieldset class="grid grid-cols-2 gap-1 rounded-[10px] border border-border bg-card p-1">
+            <fieldset class="grid grid-cols-2 gap-2">
                 <legend class="sr-only">Arah pindah</legend>
-                @foreach (['ke_rak' => ['RCV ke Rak', 'di RCV'], 'ke_rcv' => ['Rak ke RCV', 'di rak']] as $nilai => [$judul, $asal])
+                @foreach (['ke_rak' => ['Simpan ke rak', 'di RCV'], 'ke_rcv' => ['Kembalikan ke RCV', 'di rak']] as $nilai => [$judul, $asal])
                     <label class="cursor-pointer">
                         <input type="radio" name="pilihan_arah" value="{{ $nilai }}" class="peer sr-only" :checked="arah === '{{ $nilai }}'" @change="pilihArah('{{ $nilai }}')">
-                        <span class="flex flex-col items-center rounded-[7px] py-1.5 text-text-muted hover:bg-gray-100 dark:hover:bg-gray-800 peer-checked:bg-[#111111] peer-checked:text-white dark:peer-checked:bg-white dark:peer-checked:text-[#111111] peer-focus-visible:ring-2 peer-focus-visible:ring-offset-1 peer-focus-visible:ring-[#111111] dark:peer-focus-visible:ring-white">
-                            <span class="text-[13px] font-medium">{{ $judul }}</span>
-                            <span class="text-[11px] tabular-nums opacity-80" x-text="memuat || gagal ? '—' : `${angka(jumlahDi('{{ $nilai }}'))} ${target.satuan} {{ $asal }}`"></span>
+                        <span class="flex h-full items-start gap-2 rounded-lg border border-border bg-white dark:bg-gray-900 px-2.5 py-3 transition-colors hover:border-gray-300 dark:hover:border-gray-600 peer-checked:border-gray-400 dark:peer-checked:border-gray-500 peer-checked:[&>i]:border-[5px] peer-checked:[&>i]:border-gray-600 dark:peer-checked:[&>i]:border-gray-300 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-gray-500">
+                            <i class="mt-0.5 size-4 shrink-0 rounded-full border border-gray-300 dark:border-gray-600" aria-hidden="true"></i>
+                            <span class="min-w-0">
+                                <span class="block text-[13px] font-medium leading-snug text-text-active">{{ $judul }}</span>
+                                <span class="block text-xs tabular-nums text-text-muted" x-text="memuat || gagal ? '—' : `${angka(jumlahDi('{{ $nilai }}'))} ${target.satuan} {{ $asal }}`"></span>
+                            </span>
                         </span>
                     </label>
                 @endforeach
