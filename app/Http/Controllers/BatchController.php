@@ -15,6 +15,7 @@ use App\Models\Transfer;
 use App\Rules\QtyBulat;
 use App\Services\Authorization\InventoryTransferAuthorizationService;
 use App\Services\BahanTambahanService;
+use App\Services\JejakBahanService;
 use App\Services\RekonsiliasiBahanService;
 use App\Services\RequestService;
 use App\Services\Stok\BatchBiayaService;
@@ -32,7 +33,7 @@ use Yajra\DataTables\Facades\DataTables;
 
 class BatchController extends Controller
 {
-    public function __construct(private readonly StokService $stok, private readonly BatchBiayaService $biayaBatch, private readonly BahanTambahanService $bahanTambahan, private readonly RekonsiliasiBahanService $rekonsiliasi)
+    public function __construct(private readonly StokService $stok, private readonly BatchBiayaService $biayaBatch, private readonly BahanTambahanService $bahanTambahan, private readonly RekonsiliasiBahanService $rekonsiliasi, private readonly JejakBahanService $jejak)
     {
     }
 
@@ -340,6 +341,7 @@ class BatchController extends Controller
         $tambahanMenunggu = $batch->status === 'release' ? $this->bahanTambahan->menunggu($batch) : [];
         $perluDiminta = $batch->status === 'release' ? $this->bahanTambahan->perluDiminta($batch) : [];
         $barisRekonsiliasi = $sudahDiissue ? $this->rekonsiliasi->baris($batch) : collect();
+        $jejakBahan = $sudahDiissue ? $this->jejak->perBahan($batch, $barisRekonsiliasi) : collect();
         $lossTercatat = $batch->status === 'release' && ! $barisRekonsiliasi->contains(fn ($r) => $r->opname?->formatBaru())
             ? app(TransferService::class)->lossTercatatBatch($batch)
             : [];
@@ -399,6 +401,7 @@ class BatchController extends Controller
             'tambahanMenunggu',
             'perluDiminta',
             'barisRekonsiliasi',
+            'jejakBahan',
             'lossTercatat',
             'earlyWarnings',
             'hasDeficitFisik',

@@ -368,6 +368,8 @@ flowchart LR
    - Loss yang sudah tercatat sebelum rekonsiliasi pertama (Penyesuaian Bahan atau opname lama) terisi otomatis di kolom Loss.
    - Menyimpan rekonsiliasi **tidak menggerakkan stok**; stok bergerak sekali saat batch diselesaikan.
    - Contoh: resep alkohol 1.000 ml = Terpakai 950 + Loss 20 (tumpah) + Kembali 30.
+   - **Pembanding transfer:** kolom **Diterima** = qty baik dari transfer pemenuhan awal yang selesai untuk batch itu (bahan tambahan tidak dihitung karena sudah ada di Total). **Lebih** = Diterima di atas resep, misalnya resep 460 ml, diterima 500 ml, lebih 40 ml. Kelebihan tetap di stok Gudang Operasional dan tidak ikut Selisih.
+   - **Bukti opname per bahan** (di bawah tabel): nomor Transfer dan Request, qty diminta/dikirim/diterima, barang rusak saat terima, file evidence, loss dan pengembalian, serta mutasi Kartu Stok batch. PO dan supplier asli hanya tampil bila bahan diambil lewat Picking List rak; selain itu tampil supplier master.
 5. **Kirim Produk Jadi ke Fulfillment:**
    - Klik tombol **"Kirim ke Fulfillment"** untuk membuat dokumen Transfer pengiriman produk jadi berisi seluruh **Hasil Baik** dari batch tersebut menuju Gudang Fulfillment.
 

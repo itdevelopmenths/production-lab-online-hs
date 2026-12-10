@@ -360,8 +360,7 @@ class RekonsiliasiBahanTest extends TestCase
         $halaman()->assertSee('data-info="sisa">', false)->assertSee('belum jelas ke mana');
 
         $this->simpan(self::CONTOH);
-        $halaman()->assertSee('data-info="loss">', false)->assertSee('data-info="kembali">', false)
-            ->assertDontSee('data-info="sisa">', false);
+        $halaman()->assertDontSee('data-info="sisa">', false);
 
         $this->simpan(['pemakaian_aktual' => 1010, 'alasan' => 'lainnya', 'keterangan' => 'Kurang takar']);
         $halaman()->assertSee('data-info="request">', false)->assertDontSee('data-info="menunggu">', false);

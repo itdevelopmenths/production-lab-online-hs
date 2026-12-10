@@ -950,6 +950,31 @@ textarea.po-field { height: auto; padding: 0.5rem 0.625rem; line-height: 1.4; re
 .tbl-modern table:not(.dataTable) tbody tr:hover > td { background: var(--tbl-hover); }
 .tbl-modern table:not(.dataTable) tfoot td, .tbl-modern table:not(.dataTable) tfoot th { background: var(--tbl-head); border-top: 1px solid var(--tbl-line); }
 
+/* ===== Tabel rapi untuk halaman detail dokumen: satu padding, satu garis, angka rata kanan =====
+   Pakai class `num` (angka), `mid` (judul grup), `lekat` (kolom pertama tetap saat digeser), `sela` (batas grup). */
+.tbl-rapi { --rapi-line: #eef0f3; --rapi-head: #f9fafb; --rapi-bg: #fff; --rapi-muted: #667085; --rapi-text: #101828; width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.4; color: var(--rapi-text); }
+.dark .tbl-rapi { --rapi-line: rgba(255, 255, 255, 0.08); --rapi-head: #172033; --rapi-bg: #101828; --rapi-muted: #98a2b3; --rapi-text: #fff; }
+.tbl-rapi th, .tbl-rapi td { padding: 0.625rem 0.75rem; text-align: left; vertical-align: middle; }
+.tbl-rapi tr > :first-child { padding-left: 1.25rem; }
+.tbl-rapi tr > :last-child { padding-right: 1.25rem; }
+.tbl-rapi thead th { background: var(--rapi-head); color: var(--rapi-muted); font-size: 12px; font-weight: 500; white-space: nowrap; border-bottom: 1px solid var(--rapi-line); }
+.tbl-rapi thead tr:first-child > th { border-top: 1px solid var(--rapi-line); }
+.tbl-rapi tbody { border-bottom: 1px solid var(--rapi-line); }
+.tbl-rapi tbody:last-child { border-bottom: 0; }
+.tbl-rapi tbody tr + tr.baris { border-top: 1px solid var(--rapi-line); }
+.tbl-rapi .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tbl-rapi .mid { text-align: center; }
+.tbl-rapi .sela { border-left: 1px solid var(--rapi-line); }
+.tbl-rapi .lekat { position: sticky; left: 0; z-index: 1; background: var(--rapi-bg); }
+.tbl-rapi thead .lekat { background: var(--rapi-head); }
+.tbl-rapi .sub { display: block; color: var(--rapi-muted); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.tbl-rapi .redup { color: var(--rapi-muted); }
+.tbl-rapi tr.ket > td { padding-top: 0; padding-bottom: 0.625rem; font-size: 12px; }
+.tbl-rapi-kecil { font-size: 12px; }
+.tbl-rapi-kecil th, .tbl-rapi-kecil td { padding-top: 0.5rem; padding-bottom: 0.5rem; vertical-align: top; }
+.tbl-rapi-kecil tr > :first-child { padding-left: 0.5rem; }
+.tbl-rapi-kecil tr > :last-child { padding-right: 0.5rem; }
+
 /* ===== Satu geser horizontal saja untuk DataTables (semua halaman index) =====
    `dom` global (app-layout) sudah membungkus <table> dengan `overflow-x-auto`. Pembungkus halaman di
    luar widget (header + tabel + footer) tidak boleh ikut menggulir: itu memunculkan scrollbar kedua

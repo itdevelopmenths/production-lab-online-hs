@@ -631,8 +631,8 @@ class ViewRenderingSafetyTest extends TestCase
 
         $this->get(route('batches.show', $batch))
             ->assertOk()
-            ->assertSee('lg:grid-cols-3 gap-4', false)
-            ->assertSee('lg:col-span-2 space-y-5 min-w-0', false);
+            ->assertSee('space-y-5 min-w-0', false)
+            ->assertSee('lg:grid-cols-4', false);
 
         $this->get(route('purchasing.create'))
             ->assertOk()

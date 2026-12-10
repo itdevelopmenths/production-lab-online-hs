@@ -24,49 +24,6 @@
                 {{ $batch->status === 'release' ? 'Release (Berjalan)' : ucfirst($batch->status) }}
             </x-badge>
 
-            @can('batch.release')
-            @if($batch->status === 'rencana' && $releaseTerkunci)
-            <x-button type="button" variant="primary" size="xs" disabled>
-                Release terkunci
-            </x-button>
-            @elseif($batch->status === 'rencana')
-            <form method="POST" action="{{ route('batches.release', $batch) }}" class="inline">
-                @csrf
-                <x-button type="submit" variant="primary" size="xs">
-                    <x-slot:icon>
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-                    </x-slot:icon>
-                    Release & Issue
-                </x-button>
-            </form>
-            @endif
-            @endcan
-
-            @if($batch->status === 'selesai')
-                @if($batch->transferKirim)
-                <x-button href="{{ route('transfers.show', $batch->transferKirim) }}" variant="secondary" size="xs">
-                    <x-slot:icon>
-                        <svg class="w-3.5 h-3.5 text-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                    </x-slot:icon>
-                    Transfer: {{ $batch->transferKirim->no_transaksi }}
-                </x-button>
-                @else
-                    @can('transfer.produk_jadi.create')
-                    <form method="POST" action="{{ route('batches.kirim', $batch) }}" class="inline">
-                        @csrf
-                        <x-button type="submit" variant="primary" size="xs">
-                            <x-slot:icon>
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 4H6a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-2m-4-1v8m0 0l3-3m-3 3L9 8m-5 5h2.586a1 1 0 01.707.293l2.414 2.414a1 1 0 00.707.293h3.172a1 1 0 00.707-.293l2.414-2.414a1 1 0 01.707-.293H20"/></svg>
-                            </x-slot:icon>
-                            Kirim ke Fulfillment
-                        </x-button>
-                    </form>
-                    <x-button href="{{ route('transfers.create', ['jenis' => 'kirim_produk_jadi', 'batch_id' => $batch->id]) }}" variant="secondary" size="xs">
-                        Buat Transfer Produk Jadi
-                    </x-button>
-                    @endcan
-                @endif
-            @endif
         </x-slot:actions>
     </x-page-header>
 
@@ -90,949 +47,84 @@
     </div>
 
     <!-- Ringkasan batch -->
-    <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mb-5">
-        <x-info-tile label="Target Rencana">
-            <x-slot:icon><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></x-slot:icon>
-            <p class="tabular-nums leading-none text-foreground"><span class="text-[28px] font-semibold tracking-[-0.03em]">{{ \App\Helpers\NumberHelper::formatQty($batch->qty_rencana) }}</span><span class="text-[13px] font-medium text-muted-foreground"> {{ $satuanBatch }}</span></p>
-            <p class="mt-1.5 text-[12px] text-muted-foreground">{{ $batch->alokasi->count() }} komponen resep</p>
-        </x-info-tile>
-
-        <x-info-tile label="Rute Gudang">
-            <x-slot:icon><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 8l4 4m0 0l-4 4m4-4H3"/></svg></x-slot:icon>
-            <p class="text-[13px] font-semibold text-foreground leading-snug">{{ $batch->gudangOperasional?->nama ?? 'Belum Ditentukan' }}</p>
-            <p class="my-0.5 text-[11px] text-muted-foreground" aria-hidden="true">↓ produk jadi ke</p>
-            <p class="text-[13px] font-semibold text-foreground leading-snug">{{ $batch->gudangTujuan?->nama ?? 'Fulfillment Pusat' }}</p>
-        </x-info-tile>
-
-        <x-info-tile label="Kesiapan Bahan" :tone="$readinessTone">
-            <x-slot:icon><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg></x-slot:icon>
-            <p class="text-[22px] leading-tight font-semibold {{ $readinessTone === 'danger' ? 'text-rose-600 dark:text-rose-400' : 'text-foreground' }}">{{ $readinessSummary['value'] }}</p>
-            <p class="mt-1.5 text-[12px] text-muted-foreground">{{ $readinessSummary['subtitle'] }}</p>
-        </x-info-tile>
-
-        <x-info-tile label="Hasil Produksi">
-            <x-slot:icon><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg></x-slot:icon>
+    <dl class="card-elevated rounded-[14px] border border-border bg-border grid grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden mb-5">
+        <div class="bg-card p-4 min-w-0">
+            <dt class="text-[12px] text-muted-foreground">Target Rencana</dt>
+            <dd class="mt-1 tabular-nums text-foreground"><span class="text-[20px] font-semibold tracking-[-0.02em]">{{ \App\Helpers\NumberHelper::formatQty($batch->qty_rencana) }}</span> <span class="text-[13px] text-muted-foreground">{{ $satuanBatch }}</span></dd>
+            <dd class="text-[12px] text-muted-foreground">{{ $batch->alokasi->count() }} komponen resep</dd>
+        </div>
+        <div class="bg-card p-4 min-w-0">
+            <dt class="text-[12px] text-muted-foreground">Rute Gudang</dt>
+            <dd class="mt-1 text-[13px] font-semibold text-foreground leading-snug">{{ $batch->gudangOperasional?->nama ?? 'Belum Ditentukan' }}</dd>
+            <dd class="text-[12px] text-muted-foreground leading-snug">produk jadi ke {{ $batch->gudangTujuan?->nama ?? 'Fulfillment Pusat' }}</dd>
+        </div>
+        <div class="bg-card p-4 min-w-0">
+            <dt class="text-[12px] text-muted-foreground">Kesiapan Bahan</dt>
+            <dd class="mt-1 text-[16px] font-semibold leading-snug {{ $readinessTone === 'danger' ? 'text-rose-600 dark:text-rose-400' : 'text-foreground' }}">{{ $readinessSummary['value'] }}</dd>
+            <dd class="text-[12px] text-muted-foreground">{{ $readinessSummary['subtitle'] }}</dd>
+        </div>
+        <div class="bg-card p-4 min-w-0">
+            <dt class="text-[12px] text-muted-foreground">Hasil Produksi</dt>
             @if($batch->qty_baik !== null)
-                <p class="tabular-nums leading-none text-foreground"><span class="text-[28px] font-semibold tracking-[-0.03em]">{{ $batch->yield() !== null ? number_format($batch->yield(), 1) : '-' }}</span><span class="text-[13px] font-medium text-muted-foreground">% yield</span></p>
-                <p class="mt-1.5 text-[12px] text-muted-foreground tabular-nums">Baik {{ \App\Helpers\NumberHelper::formatQty($batch->qty_baik) }} · Rusak {{ \App\Helpers\NumberHelper::formatQty($batch->qty_rusak ?? 0) }}</p>
+                <dd class="mt-1 tabular-nums text-foreground"><span class="text-[20px] font-semibold tracking-[-0.02em]">{{ $batch->yield() !== null ? number_format($batch->yield(), 1) . '%' : '-' }}</span> <span class="text-[13px] text-muted-foreground">yield</span></dd>
+                <dd class="text-[12px] text-muted-foreground tabular-nums">Baik {{ \App\Helpers\NumberHelper::formatQty($batch->qty_baik) }} · Rusak {{ \App\Helpers\NumberHelper::formatQty($batch->qty_rusak ?? 0) }} · Loss Rate {{ $batch->lossRate() !== null ? number_format($batch->lossRate(), 1) . '%' : '-' }}</dd>
             @else
-                <p class="text-[22px] leading-tight font-semibold text-muted-foreground">Belum ada</p>
-                <p class="mt-1.5 text-[12px] text-muted-foreground">Dicatat saat batch diselesaikan</p>
+                <dd class="mt-1 text-[16px] font-semibold leading-snug text-muted-foreground">Belum ada</dd>
+                <dd class="text-[12px] text-muted-foreground">Dicatat saat batch diselesaikan</dd>
             @endif
-        </x-info-tile>
-    </div>
+        </div>
+    </dl>
 
-    <!-- Sleek Inline Alert Bar (Jika bahan fisik kurang pada status rencana) -->
-    @if($batch->status === 'rencana' && $hasDeficitFisik)
-    <div class="mb-5">
-        <x-alert type="danger" title="Peringatan Dini:">
-            Saldo fisik bahan baku di {{ $batch->gudangOperasional?->nama ?? 'Gudang Operasional' }} belum mencukupi untuk batch ini. Silakan gunakan tombol <strong>Request Bahan yang Kurang</strong> pada panel Kontrol Batch.
-        </x-alert>
-    </div>
-    @endif
+    @php
+        $requestMenunggu = $batch->stockRequests
+            ->where('jenis', 'request_bahan')
+            ->whereNotIn('status', ['selesai', 'ditolak', 'dibatalkan']);
+        [$langkahJudul, $langkahIsi] = match (true) {
+            $batch->status === 'rencana' && $releaseTerkunci => ['Lengkapi bahan dulu', 'Stok fisik di ' . ($batch->gudangOperasional?->nama ?? 'Gudang Operasional') . ' belum cukup. Menunggu pemenuhan bahan yang kurang.'],
+            $batch->status === 'rencana' => ['Release & Issue bahan', 'Stok bahan ditarik dari gudang operasional.'],
+            $batch->status === 'release' => ['Catat pemakaian bahan, lalu selesaikan batch', null],
+            $batch->status === 'selesai' && $batch->transferKirim !== null => ['Pengiriman Selesai', 'Produk jadi telah dikirim ke ' . ($batch->gudangTujuan?->nama ?? 'Fulfillment') . '.'],
+            $batch->status === 'selesai' => ['Kirim produk jadi', 'Buat dokumen transfer produk jadi ke fulfillment hub.'],
+            default => [null, null],
+        };
+    @endphp
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <!-- Kolom Kiri: Tabel Alokasi Bahan & Modul Produksi -->
-        <div class="lg:col-span-2 space-y-5 min-w-0">
-            <!-- Tabel Produk Jadi Luaran (Multi-Output Batch) -->
-            @if($batch->outputs->isNotEmpty())
-            <x-card class="tbl-modern" variant="elevated" title="Produk Jadi Luaran Batch" subtitle="Daftar varian dan kuantitas produk jadi yang dihasilkan oleh batch ini" :noPadding="true">
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-xs">
-                        <thead>
-                            <tr>
-                                <th class="py-2.5 px-3.5">Produk Jadi</th>
-                                <th class="py-2.5 px-3 text-right">Target Rencana</th>
-                                <th class="py-2.5 px-3 text-right">Hasil Baik</th>
-                                <th class="py-2.5 px-3 text-right">Hasil Rusak</th>
-                                <th class="py-2.5 px-3 text-center">Yield QC</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-border">
-                            @foreach($batch->outputs as $out)
-                            <tr class="hover:bg-muted/40 transition">
-                                <td class="py-2.5 px-3.5">
-                                    <div class="font-medium text-foreground">{{ $out->produk?->nama }}</div>
-                                    <div class="tabular-nums text-[11px] text-muted-foreground">{{ $out->produk?->sku }}</div>
-                                </td>
-                                <td class="py-2.5 px-3 text-right tabular-nums font-medium text-foreground">
-                                    {{ \App\Helpers\NumberHelper::formatQty($out->qty_rencana) }} <span class="text-muted-foreground font-normal">{{ $out->produk?->satuan }}</span>
-                                </td>
-                                <td class="py-2.5 px-3 text-right tabular-nums font-medium text-foreground dark:text-foreground">
-                                    {{ $out->qty_baik !== null ? \App\Helpers\NumberHelper::formatQty($out->qty_baik) . ' ' . $out->produk?->satuan : '-' }}
-                                </td>
-                                <td class="py-2.5 px-3 text-right tabular-nums font-medium text-rose-700 dark:text-rose-400">
-                                    {{ $out->qty_rusak !== null ? \App\Helpers\NumberHelper::formatQty($out->qty_rusak) . ' ' . $out->produk?->satuan : '-' }}
-                                </td>
-                                <td class="py-2.5 px-3 text-center tabular-nums font-medium">
-                                    {{ $out->yield() !== null ? number_format($out->yield(), 1) . '%' : '-' }}
-                                </td>
-                            </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            </x-card>
-            @endif
-
-            <!-- Tabel Alokasi Bahan Baku (BOM Explode) -->
-            @php
-                $isBatchSelesai = $batch->status === 'selesai';
-                $isBatchRelease = $batch->status === 'release';
-                $sudahDiissue = $isBatchRelease || $isBatchSelesai;
-                $alokasiSubtitle = match (true) {
-                    $isBatchSelesai => 'Realisasi bahan baku yang telah dilepas saat produksi & ringkasan hasil opname.',
-                    $isBatchRelease => 'Di-Issue = resep yang dipotong saat Release. Tambahan = bahan susulan yang sudah diterima. Stok Fisik Ops = saldo gudang saat ini.',
-                    default => 'Formula resep × target kuantitas. Stok fisik dipotong saat Release & Issue.',
-                };
-                $jumlahKolom = $isBatchSelesai ? 11 : ($isBatchRelease ? 8 : 6);
-            @endphp
-            <x-card class="tbl-modern" variant="elevated" title="Alokasi Bahan Baku (BOM Explode)" :subtitle="$alokasiSubtitle" :noPadding="true">
-                <x-slot:tools>
-                    <span class="text-xs text-muted-foreground tabular-nums font-medium">{{ $batch->alokasi->count() }} komponen resep</span>
-                </x-slot:tools>
-
-                <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Tabel Alokasi Bahan Baku">
-                    <table class="w-full text-left text-xs">
-                        <thead class="bg-[#f8fafb] dark:bg-gray-800/95 border-y border-[#e8e8e8] dark:border-border text-text-muted">
-                            @if($sudahDiissue)
-                            <tr>
-                                <th scope="col" class="py-2.5 px-3.5 font-normal">Bahan Baku</th>
-                                <th scope="col" class="py-2.5 px-3 text-right whitespace-nowrap font-normal">Di-Issue (BOM)</th>
-                                <th scope="col" class="py-2.5 px-3 text-right whitespace-nowrap font-normal">Tambahan</th>
-                                <th scope="col" class="py-2.5 px-3 text-right whitespace-nowrap font-normal">Total Bahan</th>
-                                @if($isBatchSelesai)
-                                <th scope="col" class="py-2.5 px-3 text-right whitespace-nowrap font-normal">Saldo Pasca-Issue</th>
-                                <th scope="col" class="py-2.5 px-3 whitespace-nowrap font-normal">Waktu Dilepas</th>
-                                <th scope="col" class="py-2.5 px-3 text-right whitespace-nowrap font-normal">Terpakai</th>
-                                <th scope="col" class="py-2.5 px-3 text-right whitespace-nowrap font-normal">Loss</th>
-                                <th scope="col" class="py-2.5 px-3 text-right whitespace-nowrap font-normal">Kembali</th>
-                                @else
-                                <th scope="col" class="py-2.5 px-3 text-right whitespace-nowrap font-normal">Stok Fisik Ops</th>
-                                <th scope="col" class="py-2.5 px-3 text-right whitespace-nowrap font-normal" title="Stok fisik di {{ $gudangPusat?->nama ?? 'Gudang Bahan Baku Pusat' }}">Stok GD BB Pusat</th>
-                                @endif
-                                <th scope="col" class="py-2.5 px-3 text-center font-normal">Status</th>
-                                <th scope="col" class="py-2.5 px-3.5 text-center font-normal">Aksi</th>
-                            </tr>
-                            @else
-                            <tr>
-                                <th scope="col" class="py-2.5 px-3.5 font-normal">Bahan Baku</th>
-                                <th scope="col" class="py-2.5 px-3 text-right font-normal">Kebutuhan</th>
-                                <th scope="col" class="py-2.5 px-3 text-right font-normal">Stok Fisik Ops</th>
-                                <th scope="col" class="py-2.5 px-3 text-right whitespace-nowrap font-normal" title="Stok fisik di {{ $gudangPusat?->nama ?? 'Gudang Bahan Baku Pusat' }}">Stok GD BB Pusat</th>
-                                <th scope="col" class="py-2.5 px-3 text-center font-normal">Status</th>
-                                <th scope="col" class="py-2.5 px-3.5 text-center font-normal">Aksi</th>
-                            </tr>
-                            @endif
-                        </thead>
-                        <tbody class="divide-y divide-[#e8e8e8] dark:divide-gray-800/60 bg-white dark:bg-gray-900">
-                            @forelse($batch->alokasi as $a)
-                            @php
-                                $w = $earlyWarnings[$a->id] ?? null;
-                                $audit = $selesaiAudits[$a->id] ?? null;
-                                $satuan = $a->bahan->satuan ?? '';
-                            @endphp
-                            <tr class="hover:bg-gray-50/80 dark:hover:bg-gray-800/30 transition">
-                                <td class="py-2.5 px-3.5">
-                                    <div class="font-medium text-[#101828] dark:text-white">{{ $a->bahan->nama }}</div>
-                                    <div class="tabular-nums text-[11px] text-text-muted">{{ $a->bahan->sku }}</div>
-                                </td>
-                                @if($sudahDiissue)
-                                @php
-                                    $qtyIssued = (float) ($audit['qty_issued'] ?? $a->qty_dialokasikan);
-                                    $qtyTambahan = (float) ($tambahanDiterima[$a->bahan_id] ?? 0);
-                                    $qtyMenunggu = (float) ($tambahanMenunggu[$a->bahan_id] ?? 0);
-                                @endphp
-                                <td class="py-2.5 px-3 text-right font-medium text-[#101828] dark:text-white whitespace-nowrap tabular-nums">
-                                    {{ \App\Helpers\NumberHelper::formatQty($qtyIssued) }}
-                                    <span class="text-text-muted font-sans font-normal">{{ $satuan }}</span>
-                                </td>
-                                <td class="py-2.5 px-3 text-right whitespace-nowrap tabular-nums">
-                                    @if($qtyTambahan > 0)
-                                        <div class="font-medium text-[#101828] dark:text-white">+{{ \App\Helpers\NumberHelper::formatQty($qtyTambahan) }} <span class="text-text-muted font-normal">{{ $satuan }}</span></div>
-                                    @endif
-                                    @if($qtyMenunggu > 0)
-                                        <div class="text-[11px] text-amber-600 dark:text-amber-400">{{ \App\Helpers\NumberHelper::formatQty($qtyMenunggu) }} {{ $satuan }} menunggu</div>
-                                    @endif
-                                    @if($qtyTambahan <= 0 && $qtyMenunggu <= 0)
-                                        <span class="text-text-muted">-</span>
-                                    @endif
-                                </td>
-                                <td class="py-2.5 px-3 text-right font-semibold text-[#101828] dark:text-white whitespace-nowrap tabular-nums">
-                                    {{ \App\Helpers\NumberHelper::formatQty($qtyIssued + $qtyTambahan) }}
-                                    <span class="text-text-muted font-sans font-normal">{{ $satuan }}</span>
-                                </td>
-                                @if($isBatchSelesai)
-                                <td class="py-2.5 px-3 text-right font-medium text-text-active whitespace-nowrap tabular-nums">
-                                    @if($audit && $audit['saldo_pasca_issue'] !== null)
-                                        {{ \App\Helpers\NumberHelper::formatQty($audit['saldo_pasca_issue']) }}
-                                        <span class="text-text-muted font-sans font-normal">{{ $satuan }}</span>
-                                    @else
-                                        <span class="text-text-muted font-sans">-</span>
-                                    @endif
-                                </td>
-                                <td class="py-2.5 px-3 text-text-muted whitespace-nowrap tabular-nums text-[11px]">
-                                    {{ $audit && $audit['released_at'] ? $audit['released_at']->format('d/m/Y H:i') : '-' }}
-                                </td>
-                                <td class="py-2.5 px-3 text-right whitespace-nowrap">
-                                    @if($audit && $audit['has_opname'])
-                                        <div class="font-medium text-[#101828] dark:text-white tabular-nums">
-                                            {{ \App\Helpers\NumberHelper::formatQty($audit['opname_aktual']) }}
-                                            <span class="text-text-muted font-sans font-normal">{{ $satuan }}</span>
-                                        </div>
-                                        @php
-                                            $variance = (float) ($audit['opname_variance'] ?? 0);
-                                        @endphp
-                                        @if(abs($variance) < 0.0001)
-                                            <span class="text-[10px] font-medium text-foreground dark:text-foreground">Sesuai BOM</span>
-                                        @elseif($variance > 0)
-                                            <span class="text-[10px] font-medium text-foreground dark:text-foreground tabular-nums">+{{ \App\Helpers\NumberHelper::formatQty($variance) }} {{ $satuan }}</span>
-                                        @else
-                                            <span class="text-[10px] font-medium text-foreground dark:text-foreground tabular-nums">-{{ \App\Helpers\NumberHelper::formatQty(abs($variance)) }} {{ $satuan }}</span>
-                                        @endif
-                                    @else
-                                        <span class="text-text-muted">Belum opname</span>
-                                    @endif
-                                </td>
-                                @foreach(['qty_loss', 'qty_kembali'] as $kolom)
-                                <td class="py-2.5 px-3 text-right font-medium text-text-active whitespace-nowrap tabular-nums">
-                                    @if(($audit[$kolom] ?? null) !== null)
-                                        {{ \App\Helpers\NumberHelper::formatQty($audit[$kolom]) }}
-                                        <span class="text-text-muted font-sans font-normal">{{ $satuan }}</span>
-                                    @else
-                                        <span class="text-text-muted">-</span>
-                                    @endif
-                                </td>
-                                @endforeach
-                                @else
-                                <td class="py-2.5 px-3 text-right font-medium text-text-active whitespace-nowrap tabular-nums">
-                                    {{ \App\Helpers\NumberHelper::formatQty($w['stok_fisik_op'] ?? 0) }}
-                                    <span class="text-text-muted font-normal">{{ $satuan }}</span>
-                                </td>
-                                <td class="py-2.5 px-3 text-right text-gray-500 whitespace-nowrap tabular-nums">
-                                    {{ \App\Helpers\NumberHelper::formatQty($w['stok_pusat'] ?? 0) }}
-                                    <span class="text-gray-400 font-normal">{{ $satuan }}</span>
-                                </td>
-                                @endif
-                                <td class="py-2.5 px-3 text-center">
-                                    @if($isBatchRelease)
-                                        <x-badge variant="gray">{{ ucfirst($a->status) }}</x-badge>
-                                    @elseif($a->status === 'dilepas')
-                                        <x-badge variant="success" size="sm" :pill="true">Dilepas · Selesai</x-badge>
-                                    @else
-                                        <x-badge variant="neutral" :pill="true">{{ ucfirst($a->status) }}</x-badge>
-                                    @endif
-                                </td>
-                                @else
-                                <td class="py-2.5 px-3 text-right font-medium text-[#101828] dark:text-white">
-                                    {{ \App\Helpers\NumberHelper::formatQty($a->qty_dialokasikan) }}
-                                    <span class="text-text-muted font-normal">{{ $satuan }}</span>
-                                </td>
-                                <td class="py-2.5 px-3 text-right font-medium text-text-active">
-                                    @if($w)
-                                        {{ \App\Helpers\NumberHelper::formatQty($w['stok_fisik_op']) }}
-                                        <span class="text-text-muted font-normal">{{ $satuan }}</span>
-                                    @else
-                                        -
-                                    @endif
-                                </td>
-                                <td class="py-2.5 px-3 text-right text-gray-500">
-                                    @if($w)
-                                        {{ \App\Helpers\NumberHelper::formatQty($w['stok_pusat']) }}
-                                        <span class="text-gray-400 font-normal">{{ $satuan }}</span>
-                                    @else
-                                        -
-                                    @endif
-                                </td>
-                                <td class="py-2.5 px-3 text-center">
-                                    @if($batch->status === 'rencana')
-                                        @if($w && $w['is_cukup_fisik'])
-                                            <x-badge variant="success" size="xs">Cukup</x-badge>
-                                        @else
-                                            <x-badge variant="danger" size="xs">
-                                                Kurang {{ \App\Helpers\NumberHelper::formatQty($w['kurang_fisik'] ?? 0) }}
-                                            </x-badge>
-                                        @endif
-                                    @else
-                                        <x-badge variant="gray">
-                                            {{ ucfirst($a->status) }}
-                                        </x-badge>
-                                    @endif
-                                </td>
-                                @endif
-                                <td class="py-2.5 px-3.5 text-center whitespace-nowrap">
-                                    <a href="{{ route('stok.ledger', $a->bahan_id) }}" class="text-foreground hover:underline text-xs font-medium">
-                                        Kartu Stok &rarr;
-                                    </a>
-                                </td>
-                            </tr>
-                            @empty
-                            <tr>
-                                <td colspan="{{ $jumlahKolom }}" class="py-6 text-center text-gray-400">
-                                    Resep BOM untuk produk ini belum dikonfigurasi.
-                                </td>
-                            </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            </x-card>
-
-            <!-- Rekap Pemenuhan Bahan per Batch (FR-PRD-05, TC-41) -->
-            @if($showProgresPemenuhan ?? !empty($rekapBahan))
-            <x-card class="tbl-modern" variant="elevated" title="Progres Pemenuhan Bahan Baku" :subtitle="$batch->status === 'release' ? 'Hanya bahan tambahan: resep sudah di-issue saat Release.' : 'Perbandingan Kebutuhan BOM vs Total Diminta (Request) vs Total Diterima (Transfer) untuk batch ini.'" :noPadding="true">
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-xs">
-                        <thead class="bg-[#f8fafb] dark:bg-gray-800/95 border-y border-[#e8e8e8] dark:border-border text-text-muted">
-                            <tr>
-                                <th class="py-2.5 px-3.5 font-normal">Bahan Baku</th>
-                                <th class="py-2.5 px-3 text-right font-normal">{{ $batch->status === 'release' ? 'Kebutuhan Tambahan' : 'Kebutuhan BOM' }}</th>
-                                <th class="py-2.5 px-3 text-right font-normal">Total Diminta</th>
-                                <th class="py-2.5 px-3 text-right font-normal">Total Diterima</th>
-                                <th class="py-2.5 px-3 text-right font-normal">Sisa Kekurangan</th>
-                                <th class="py-2.5 px-3 text-center font-normal">Status Pemenuhan</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-[#e8e8e8] dark:divide-gray-800/60 bg-white dark:bg-gray-900">
-                            @foreach($rekapBahan as $rb)
-                            @php
-                                $sisa = max(0, $rb['kebutuhan'] - $rb['diterima']);
-                                $persen = $rb['kebutuhan'] > 0 ? min(100, round(($rb['diterima'] / $rb['kebutuhan']) * 100)) : 100;
-                            @endphp
-                            <tr class="hover:bg-gray-50/80 dark:hover:bg-gray-800/30 transition">
-                                <td class="py-2.5 px-3.5">
-                                    <div class="font-medium text-[#101828] dark:text-white">{{ $rb['nama'] }}</div>
-                                    <div class="tabular-nums text-[11px] text-text-muted">{{ $rb['sku'] }}</div>
-                                </td>
-                                <td class="py-2.5 px-3 text-right font-medium text-[#101828] dark:text-white">
-                                    {{ \App\Helpers\NumberHelper::formatQty($rb['kebutuhan']) }} {{ $rb['satuan'] }}
-                                </td>
-                                <td class="py-2.5 px-3 text-right font-medium text-foreground dark:text-foreground">
-                                    {{ \App\Helpers\NumberHelper::formatQty($rb['diminta']) }} {{ $rb['satuan'] }}
-                                </td>
-                                <td class="py-2.5 px-3 text-right font-medium text-foreground dark:text-foreground">
-                                    {{ \App\Helpers\NumberHelper::formatQty($rb['diterima']) }} {{ $rb['satuan'] }}
-                                </td>
-                                <td class="py-2.5 px-3 text-right font-medium {{ $sisa > 0 ? 'text-foreground dark:text-foreground' : 'text-text-muted' }}">
-                                    {{ $sisa > 0 ? \App\Helpers\NumberHelper::formatQty($sisa) . ' ' . $rb['satuan'] : 'Terpenuhi' }}
-                                </td>
-                                <td class="py-2.5 px-3 text-center">
-                                    @if($rb['diterima'] >= $rb['kebutuhan'])
-                                        <x-badge variant="success" size="xs">Lengkap (100%)</x-badge>
-                                    @elseif($rb['diminta'] >= $rb['kebutuhan'])
-                                        <x-badge variant="primary" size="xs">{{ $batch->status === 'release' ? 'Menunggu Pemenuhan' : 'Dalam Pengiriman' }} ({{ $persen }}%)</x-badge>
-                                    @else
-                                        <x-badge variant="warning" size="xs">Kurang Permintaan ({{ $persen }}%)</x-badge>
-                                    @endif
-                                </td>
-                            </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            </x-card>
-            @endif
-
-            <!-- Card: Dokumen Request & Transfer Terkait -->
-            @php
-                $hasRelatedDocs = ($batch->stockRequests && $batch->stockRequests->isNotEmpty()) ||
-                                  ($batch->modernTransfers && $batch->modernTransfers->isNotEmpty());
-            @endphp
-            @if($hasRelatedDocs)
-            <x-card class="tbl-modern" variant="elevated" title="Dokumen Request & Transfer Terkait" subtitle="Daftar permintaan bahan dan mutasi pengiriman yang terhubung dengan batch ini" :noPadding="true">
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-xs">
-                        <thead>
-                            <tr class="bg-[#f8fafb] dark:bg-gray-800/95 border-b border-[#e8e8e8] dark:border-border text-text-muted font-normal text-xs sm:text-[13px]">
-                                <th class="py-2.5 px-3.5 font-normal">Jenis Dokumen</th>
-                                <th class="py-2.5 px-3 font-normal">Nomor Transaksi</th>
-                                <th class="py-2.5 px-3 font-normal">Gudang Asal</th>
-                                <th class="py-2.5 px-3 font-normal">Gudang Tujuan</th>
-                                <th class="py-2.5 px-3 text-center font-normal">Status</th>
-                                <th class="py-2.5 px-3 text-center font-normal">Aksi</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-[#e8e8e8] dark:divide-gray-800/60 bg-white dark:bg-gray-900">
-                            @foreach($batch->stockRequests as $sr)
-                            <tr class="hover:bg-gray-50/80 dark:hover:bg-gray-800/30 transition">
-                                <td class="py-2 px-3.5 font-medium text-foreground dark:text-foreground">Request Permintaan</td>
-                                <td class="py-2 px-3 tabular-nums font-medium text-[#101828] dark:text-white">{{ $sr->no_request }}</td>
-                                <td class="py-2 px-3 text-text-muted">{{ $sr->gudangPemohon?->nama ?? '-' }}</td>
-                                <td class="py-2 px-3 text-text-muted">{{ $sr->gudangTujuan?->nama ?? '-' }}</td>
-                                <td class="py-2 px-3 text-center">
-                                    <x-badge variant="warning" size="xs">
-                                        {{ ucfirst($sr->status) }}
-                                    </x-badge>
-                                </td>
-                                <td class="py-2 px-3 text-center">
-                                    <a href="{{ route('requests.show', $sr) }}" class="text-text-active hover:underline font-medium text-xs">Detail &rarr;</a>
-                                </td>
-                            </tr>
-                            @endforeach
-
-                            @foreach($batch->modernTransfers as $trf)
-                            <tr class="hover:bg-gray-50/80 dark:hover:bg-gray-800/30 transition">
-                                <td class="py-2 px-3.5 font-medium text-foreground dark:text-foreground">Transfer Modern</td>
-                                <td class="py-2 px-3 tabular-nums font-medium text-[#101828] dark:text-white">{{ $trf->no_transaksi }}</td>
-                                <td class="py-2 px-3 text-text-muted">{{ $trf->gudangAsal?->nama ?? '-' }}</td>
-                                <td class="py-2 px-3 text-text-muted">{{ $trf->gudangTujuan?->nama ?? '-' }}</td>
-                                <td class="py-2 px-3 text-center">
-                                    <x-badge variant="info" size="xs">
-                                        {{ ucfirst($trf->status) }}
-                                    </x-badge>
-                                </td>
-                                <td class="py-2 px-3 text-center">
-                                    <a href="{{ route('transfers.show', $trf) }}" class="text-text-active hover:underline font-medium text-xs">Detail &rarr;</a>
-                                </td>
-                            </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            </x-card>
-            @endif
-
-            {{-- Riwayat Penyesuaian Bahan (penguapan, tumpah, dll.) --}}
-            @if(!empty($riwayatPenyesuaian))
-            @php
-                $alasanLabels = ['penguapan' => 'Penguapan', 'tumpah' => 'Tumpah', 'susut' => 'Susut / selisih takar', 'rusak' => 'Bahan rusak', 'lainnya' => 'Lainnya'];
-            @endphp
-            <x-card class="tbl-modern" variant="elevated" title="Riwayat Penyesuaian Bahan" subtitle="Tambahan bahan di luar resep BOM selama produksi (penguapan, tumpah, dll.) beserta Request Bahan yang dibuat." :noPadding="true">
-                <x-slot:tools>
-                    <span class="text-xs text-muted-foreground tabular-nums font-medium">{{ count($riwayatPenyesuaian) }} penyesuaian</span>
-                </x-slot:tools>
-                <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Riwayat Penyesuaian Bahan">
-                    <table class="w-full text-left text-xs">
-                        <thead class="bg-[#f8fafb] dark:bg-gray-800/95 border-y border-[#e8e8e8] dark:border-border text-text-muted">
-                            <tr>
-                                <th scope="col" class="py-2.5 px-3.5 font-normal whitespace-nowrap">Waktu</th>
-                                <th scope="col" class="py-2.5 px-3 font-normal">Alasan & Catatan</th>
-                                <th scope="col" class="py-2.5 px-3 font-normal">Bahan Tambahan</th>
-                                <th scope="col" class="py-2.5 px-3 font-normal">Request</th>
-                                <th scope="col" class="py-2.5 px-3.5 font-normal">Evidence</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-[#e8e8e8] dark:divide-gray-800/60 bg-white dark:bg-gray-900">
-                            @foreach($riwayatPenyesuaian as $adj)
-                            <tr class="align-top hover:bg-gray-50/80 dark:hover:bg-gray-800/30 transition">
-                                <td class="py-2.5 px-3.5 whitespace-nowrap tabular-nums">
-                                    <div class="font-medium text-[#101828] dark:text-white">{{ $adj['waktu']?->format('d/m/Y H:i') }}</div>
-                                    <div class="text-[11px] text-text-muted">{{ $adj['oleh'] }}</div>
-                                </td>
-                                <td class="py-2.5 px-3 max-w-64">
-                                    <x-badge variant="warning" size="xs">{{ $alasanLabels[$adj['alasan']] ?? ucfirst((string) $adj['alasan']) }}</x-badge>
-                                    @if(filled($adj['catatan']))
-                                        <p class="mt-1 text-text-muted leading-relaxed wrap-break-word">{{ $adj['catatan'] }}</p>
-                                    @endif
-                                </td>
-                                <td class="py-2.5 px-3">
-                                    @forelse($adj['items'] as $it)
-                                        <div class="tabular-nums whitespace-nowrap">
-                                            <span class="font-medium text-[#101828] dark:text-white">{{ $it->produk?->nama ?? '-' }}</span>
-                                            <span class="text-text-muted">+{{ \App\Helpers\NumberHelper::formatQty($it->qty_diminta) }} {{ $it->produk?->satuan }}</span>
-                                        </div>
-                                    @empty
-                                        <span class="text-text-muted">-</span>
-                                    @endforelse
-                                </td>
-                                <td class="py-2.5 px-3 whitespace-nowrap">
-                                    @if($adj['request'])
-                                        <a href="{{ route('requests.show', $adj['request']) }}" class="tabular-nums font-medium text-text-active hover:underline">{{ $adj['request']->no_request }}</a>
-                                        <div class="mt-0.5"><x-badge variant="info" size="xs">{{ ucfirst($adj['request']->status) }}</x-badge></div>
-                                    @else
-                                        <span class="text-text-muted">-</span>
-                                    @endif
-                                </td>
-                                <td class="py-2.5 px-3.5">
-                                    @php $evidences = $adj['items']->filter(fn ($it) => filled($it->evidence_path)); @endphp
-                                    @if($adj['request']?->evidence_path)
-                                        <a href="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($adj['request']->evidence_path) }}" target="_blank" rel="noopener" class="block whitespace-nowrap text-text-active font-medium hover:underline">Lihat file &rarr;</a>
-                                    @endif
-                                    @foreach($evidences as $it)
-                                        <a href="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($it->evidence_path) }}" target="_blank" rel="noopener" class="block whitespace-nowrap text-text-active font-medium hover:underline">{{ $it->produk?->nama }} &rarr;</a>
-                                    @endforeach
-                                    @if(! $adj['request']?->evidence_path && $evidences->isEmpty())
-                                        <span class="text-text-muted">-</span>
-                                    @endif
-                                </td>
-                            </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            </x-card>
-            @endif
-
-            <!-- Rekonsiliasi Bahan Baku: Total = Terpakai + Loss + Kembali (batch release atau selesai) -->
-            @if(in_array($batch->status, ['release', 'selesai']))
-            @php
-                $bisaIsi = $batch->status === 'release' && auth()->user()->can('batch.opname');
-                $qty = fn ($v) => \App\Helpers\NumberHelper::formatQty($v);
-                $inputKelas = 'w-20 text-right border border-[#e8e8e8] dark:border-border bg-white dark:bg-gray-900 text-[#101828] dark:text-white text-xs py-1.5 px-2 focus:border-[#111111] dark:focus:border-white outline-none rounded-[6px]';
-                $teksKelas = 'border border-[#e8e8e8] dark:border-border bg-white dark:bg-gray-900 text-[#101828] dark:text-white text-xs py-1.5 px-2 focus:border-[#111111] dark:focus:border-white outline-none rounded-[6px]';
-            @endphp
-            <x-card variant="elevated" title="Rekonsiliasi Bahan Baku" subtitle="Total bahan = Terpakai + Loss + Kembali. Loss tercatat di menu Barang Rusak. Sisa yang dikembalikan masuk stok Gudang Operasional saat batch diselesaikan." :noPadding="true">
-                @if($bisaIsi)
-                <form id="rekonsiliasi-form" method="POST" action="{{ route('batches.opname', $batch) }}" oninput="window.rekonsiliasiBelumDisimpan = true" class="p-3.5">
-                    @csrf
-                    @if($errors->has('items') || $errors->has('items.*') || $errors->has('items.*.*'))
-                    <div role="alert" class="mb-3 p-3 rounded-[8px] bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-300 text-xs">
-                        <ul class="list-disc pl-4">
-                            @foreach(collect($errors->getMessages())->filter(fn ($pesan, $kunci) => str_starts_with($kunci, 'items'))->flatten()->unique() as $pesan)
-                            <li>{{ $pesan }}</li>
-                            @endforeach
-                        </ul>
-                    </div>
-                    @endif
-                    @if(old('items'))
-                    <script>window.rekonsiliasiBelumDisimpan = true;</script>
-                    @endif
-                @else
-                <div class="p-3.5">
-                @endif
-                    @if($bisaIsi)
-                    <div class="mb-3 p-3 rounded-[8px] bg-[#f8fafb] dark:bg-gray-800/60 border border-[#e8e8e8] dark:border-border text-xs text-text-muted">
-                        <p class="font-semibold text-text-active">Yang terjadi bila angka tidak pas</p>
-                        <ul class="mt-1 list-disc pl-4 space-y-0.5">
-                            <li><span class="font-medium text-text-active">Selisih lebih dari 0:</span> boleh disimpan, tetapi batch belum bisa diselesaikan.</li>
-                            <li><span class="font-medium text-text-active">Terpakai + Loss melebihi Total:</span> boleh disimpan, tetapi batch terkunci sampai Request Bahan dibuat lewat Penyesuaian Bahan dan bahannya diterima.</li>
-                            <li><span class="font-medium text-text-active">Loss:</span> wajib alasan dan keterangan, tercatat di Barang Rusak saat disimpan, dan tidak masuk HPP.</li>
-                            <li><span class="font-medium text-text-active">Kembali:</span> stok Gudang Operasional baru bertambah saat batch diselesaikan. Tidak boleh membuat jumlahnya melebihi Total.</li>
-                        </ul>
-                    </div>
-                    @endif
-                    <div class="overflow-x-auto mb-3" tabindex="0" role="region" aria-label="Tabel Rekonsiliasi Bahan Baku">
-                        <table class="w-full text-left text-xs">
-                            <thead class="bg-[#f8fafb] dark:bg-gray-800/95 border-y border-[#e8e8e8] dark:border-border text-text-muted">
-                                <tr>
-                                    <th scope="col" class="py-2.5 px-3 font-normal">Bahan</th>
-                                    <th scope="col" class="py-2.5 px-2 text-right font-normal">Resep</th>
-                                    <th scope="col" class="py-2.5 px-2 text-right font-normal">Tambahan</th>
-                                    <th scope="col" class="py-2.5 px-2 text-right font-normal">Total</th>
-                                    <th scope="col" class="py-2.5 px-2 text-right font-normal">Terpakai</th>
-                                    <th scope="col" class="py-2.5 px-2 text-right font-normal">Loss</th>
-                                    <th scope="col" class="py-2.5 px-2 text-right font-normal">Kembali</th>
-                                    <th scope="col" class="py-2.5 px-2 text-right font-normal">Selisih</th>
-                                    <th scope="col" class="py-2.5 px-2 font-normal">Alasan</th>
-                                    <th scope="col" class="py-2.5 px-3 font-normal">Keterangan</th>
-                                </tr>
-                            </thead>
-                                @forelse($barisRekonsiliasi->values() as $index => $r)
-                                @php
-                                    $op = $r->opname;
-                                    $baru = (bool) $op?->formatBaru();
-                                    // Belum direkonsiliasi: loss yang sudah tampil di Barang Rusak ikut terisi.
-                                    $tercatat = $baru ? null : ($lossTercatat[$r->bahan_id] ?? null);
-                                    $dasar = $op ? (float) $op->pemakaian_aktual : $r->total;
-                                    $terpakai = old("items.{$index}.pemakaian_aktual", max(0, $dasar - ($tercatat->qty ?? 0)));
-                                    $loss = old("items.{$index}.qty_loss", $baru ? (float) $op->qty_loss : ($tercatat->qty ?? 0));
-                                    $kembali = old("items.{$index}.qty_kembali", $baru ? (float) $op->qty_kembali : 0);
-                                    $selisihAwal = $bisaIsi
-                                        ? app(\App\Services\RekonsiliasiBahanService::class)->selisih($r->total, (float) $terpakai, (float) $loss, (float) $kembali)
-                                        : $r->selisih;
-                                    $menunggu = (float) ($tambahanMenunggu[$r->bahan_id] ?? 0);
-                                    $satuanBahan = $r->bahan?->satuan;
-                                @endphp
-                                <tbody class="border-b border-[#e8e8e8] dark:border-gray-800/60 bg-white dark:bg-gray-900" @if($bisaIsi) x-data="{
-                                        menunggu: {{ $menunggu }},
-                                        total: {{ $r->total }},
-                                        terpakai: {{ (float) $terpakai }},
-                                        loss: {{ (float) $loss }},
-                                        kembali: {{ (float) $kembali }},
-                                        get selisih() {
-                                            const s = this.total - (Number(this.terpakai) || 0) - (Number(this.loss) || 0) - (Number(this.kembali) || 0);
-                                            return Math.abs(s) < (Number.isInteger(this.total) ? 0.0001 : 1) ? 0 : s;
-                                        },
-                                        angka(v) { return Number(v || 0).toLocaleString('id-ID'); }
-                                    }" @endif>
-                                <tr>
-                                    <td class="py-2.5 px-3 font-medium text-[#101828] dark:text-white">
-                                        {{ $r->bahan?->nama }} <span class="text-text-muted font-normal">{{ $r->bahan?->satuan }}</span>
-                                    </td>
-                                    <td class="py-2.5 px-2 text-right tabular-nums text-text-muted">{{ $qty($r->resep) }}</td>
-                                    <td class="py-2.5 px-2 text-right tabular-nums text-text-muted whitespace-nowrap">{{ $r->tambahan > 0 ? '+' . $qty($r->tambahan) : '-' }}</td>
-                                    <td class="py-2.5 px-2 text-right tabular-nums font-medium text-[#101828] dark:text-white">{{ $qty($r->total) }}</td>
-                                    @if($bisaIsi)
-                                    <td class="py-2.5 px-2 text-right">
-                                        <input type="hidden" name="items[{{ $index }}][bahan_id]" value="{{ $r->bahan_id }}">
-                                        <input type="number" step="1" min="0" name="items[{{ $index }}][pemakaian_aktual]" value="{{ $terpakai }}" x-model="terpakai" aria-label="Terpakai {{ $r->bahan?->nama }}" class="{{ $inputKelas }}" required>
-                                    </td>
-                                    <td class="py-2.5 px-2 text-right">
-                                        <input type="number" step="1" min="0" name="items[{{ $index }}][qty_loss]" value="{{ $loss }}" x-model="loss" aria-label="Loss {{ $r->bahan?->nama }}" class="{{ $inputKelas }}">
-                                    </td>
-                                    <td class="py-2.5 px-2 text-right">
-                                        <input type="number" step="1" min="0" name="items[{{ $index }}][qty_kembali]" value="{{ $kembali }}" x-model="kembali" aria-label="Kembali {{ $r->bahan?->nama }}" class="{{ $inputKelas }}">
-                                    </td>
-                                    <td class="py-2.5 px-2 text-right tabular-nums font-medium" :class="selisih === 0 ? 'text-[#101828] dark:text-white' : 'text-rose-600 dark:text-rose-400'">
-                                        <span x-text="selisih.toLocaleString('id-ID')">{{ $qty($selisihAwal) }}</span>
-                                    </td>
-                                    <td class="py-2.5 px-2">
-                                        <select name="items[{{ $index }}][alasan]" aria-label="Alasan {{ $r->bahan?->nama }}" class="{{ $teksKelas }}">
-                                            <option value="">Pilih alasan</option>
-                                            @foreach(\App\Services\BahanTambahanService::ALASAN as $val => $label)
-                                            <option value="{{ $val }}" @selected(old("items.{$index}.alasan", $op?->alasan ?? $tercatat?->alasan) === $val)>{{ $label }}</option>
-                                            @endforeach
-                                        </select>
-                                    </td>
-                                    <td class="py-2.5 px-3">
-                                        <input type="text" name="items[{{ $index }}][keterangan]" value="{{ old("items.{$index}.keterangan", $op?->keterangan ?? $tercatat?->keterangan) }}" placeholder="Catatan" aria-label="Keterangan {{ $r->bahan?->nama }}" class="w-full min-w-32 {{ $teksKelas }}">
-                                    </td>
-                                    @else
-                                    <td class="py-2.5 px-2 text-right tabular-nums font-medium text-[#101828] dark:text-white">{{ $op ? $qty($op->pemakaian_aktual) : '-' }}</td>
-                                    <td class="py-2.5 px-2 text-right tabular-nums text-text-muted">{{ $baru ? $qty($op->qty_loss) : '-' }}</td>
-                                    <td class="py-2.5 px-2 text-right tabular-nums text-text-muted">{{ $baru ? $qty($op->qty_kembali) : '-' }}</td>
-                                    <td class="py-2.5 px-2 text-right tabular-nums text-text-muted">{{ $selisihAwal === null ? '-' : $qty($selisihAwal) }}</td>
-                                    <td class="py-2.5 px-2 text-text-muted">{{ \App\Services\BahanTambahanService::ALASAN[$op?->alasan] ?? '-' }}</td>
-                                    <td class="py-2.5 px-3 text-text-muted">{{ $op?->keterangan ?? '-' }}</td>
-                                    @endif
-                                </tr>
-                                @if($bisaIsi)
-                                @php
-                                    $kurang = (float) $kembali <= 0 && $selisihAwal < 0 ? -$selisihAwal : 0;
-                                    $sembunyi = fn (bool $tampil) => $tampil ? '' : ' style="display: none"';
-                                @endphp
-                                <tr>
-                                    <td colspan="10" class="px-3 text-[11px] leading-relaxed" aria-live="polite">
-                                        <p class="pb-2 text-rose-600 dark:text-rose-400" x-show="selisih > 0" data-info="sisa"{!! $sembunyi($selisihAwal > 0) !!}>
-                                            <span x-text="angka(selisih)">{{ $qty(max(0, $selisihAwal)) }}</span> {{ $satuanBahan }} belum jelas ke mana. Masukkan ke Terpakai, Loss, atau Kembali; batch belum bisa diselesaikan.
-                                        </p>
-                                        <p class="pb-2 text-rose-600 dark:text-rose-400" x-show="selisih < 0 && Number(kembali) > 0" data-info="lebih"{!! $sembunyi($selisihAwal < 0 && (float) $kembali > 0) !!}>
-                                            Terpakai + Loss + Kembali melebihi total <span x-text="angka(-selisih)">{{ $qty(max(0, -$selisihAwal)) }}</span> {{ $satuanBahan }}. Tidak bisa disimpan; kurangi Kembali.
-                                        </p>
-                                        <p class="pb-2 text-amber-600 dark:text-amber-400" x-show="selisih < 0 && ! Number(kembali) && -selisih > menunggu" data-info="request"{!! $sembunyi($kurang > $menunggu) !!}>
-                                            @can('request.bahan.create')
-                                            Kurang <span x-text="angka(-selisih - menunggu)">{{ $qty(max(0, $kurang - $menunggu)) }}</span> {{ $satuanBahan }}. Simpan dulu, lalu buat Request Bahan lewat tombol Penyesuaian Bahan. Isi alasan dan keterangan.
-                                            @else
-                                            Kurang <span x-text="angka(-selisih - menunggu)">{{ $qty(max(0, $kurang - $menunggu)) }}</span> {{ $satuanBahan }}. Simpan dulu, lalu minta rekan yang berizin membuat Request lewat Penyesuaian Bahan.
-                                            @endcan
-                                        </p>
-                                        <p class="pb-2 text-amber-600 dark:text-amber-400" x-show="selisih < 0 && ! Number(kembali) && -selisih <= menunggu" data-info="menunggu"{!! $sembunyi($kurang > 0 && $kurang <= $menunggu) !!}>
-                                            Kekurangan sudah diminta ({{ $qty($menunggu) }} {{ $satuanBahan }} menunggu diterima). Batch terkunci sampai bahan diterima.
-                                        </p>
-                                        <p class="pb-2 text-text-muted" x-show="Number(loss) > 0" data-info="loss"{!! $sembunyi((float) $loss > 0) !!}>
-                                            Loss <span x-text="angka(loss)">{{ $qty($loss) }}</span> {{ $satuanBahan }} tercatat di Barang Rusak setelah disimpan.
-                                        </p>
-                                        <p class="pb-2 text-text-muted" x-show="Number(kembali) > 0 && selisih >= 0" data-info="kembali"{!! $sembunyi((float) $kembali > 0 && $selisihAwal >= 0) !!}>
-                                            <span x-text="angka(kembali)">{{ $qty($kembali) }}</span> {{ $satuanBahan }} masuk stok Gudang Operasional saat batch diselesaikan.
-                                        </p>
-                                    </td>
-                                </tr>
-                                @endif
-                                </tbody>
-                                @empty
-                                <tbody><tr><td colspan="10" class="py-3 text-center text-text-muted">Tidak ada bahan pada batch ini.</td></tr></tbody>
-                                @endforelse
-                        </table>
-                    </div>
-                @if($bisaIsi)
-                    <div class="flex justify-end">
-                        <x-button type="submit" variant="primary" size="sm">
-                            Simpan Rekonsiliasi
-                        </x-button>
-                    </div>
-                </form>
-                @else
-                </div>
-                @endif
-            </x-card>
-            @endif
-
-            <!-- Form Selesaikan Batch (Khusus status release) -->
-            @can('batch.complete')
-            @if($batch->status === 'release')
-            <x-card variant="elevated" title="Selesaikan Batch Produksi" subtitle="Input hasil QC. Qty baik otomatis masuk stok gudang." :noPadding="true">
-                <form method="POST" action="{{ route('batches.complete', $batch) }}" onsubmit="return ! window.rekonsiliasiBelumDisimpan || confirm('Rekonsiliasi bahan belum disimpan. Selesaikan dengan angka tersimpan?')" class="p-3.5">
-                    @csrf
-                    @if($tambahanBelum)
-                    <div role="alert" class="mb-3 p-3 rounded-[8px] bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-300 text-xs">
-                        <p class="font-semibold">Penyelesaian terkunci: bahan tambahan belum dipenuhi.</p>
-                        <ul class="mt-1 list-disc pl-4">
-                            @foreach($tambahanBelum as $baris)
-                            <li>{{ $baris }}</li>
-                            @endforeach
-                        </ul>
-                        @if($perluDiminta)
-                        <p class="mt-1 font-medium">
-                            @can('request.bahan.create')
-                            Buat Request Bahan lewat tombol Penyesuaian Bahan.
-                            @else
-                            Minta rekan yang berizin membuat Request lewat Penyesuaian Bahan.
-                            @endcan
+    @if($batch->status === 'dibatalkan')
+    <section class="mb-5 p-4 sm:p-5 bg-red-50/90 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-[14px] text-xs">
+                        <h4 class="font-semibold text-red-900 dark:text-red-200">Batch ini telah dibatalkan</h4>
+                        <dl class="mt-2.5 space-y-0.5">
+                            <dt class="text-[11px] text-red-700 dark:text-red-300">Alasan pembatalan</dt>
+                            <dd class="text-red-950 dark:text-red-100 leading-relaxed whitespace-pre-line wrap-break-word">{{ $pembatalan['alasan'] ?? 'Tidak tercatat. Batch ini dibatalkan sebelum alasan wajib diisi.' }}</dd>
+                        </dl>
+                        @if(!empty($pembatalan['oleh']) || !empty($pembatalan['waktu']))
+                        <p class="mt-2.5 pt-2 border-t border-red-200 dark:border-red-500/20 text-[11px] text-red-700 dark:text-red-300 tabular-nums">
+                            Dibatalkan{{ !empty($pembatalan['oleh']) ? ' oleh ' . $pembatalan['oleh'] : '' }}{{ !empty($pembatalan['waktu']) ? ' pada ' . $pembatalan['waktu']->format('d/m/Y H:i') : '' }}
                         </p>
                         @endif
-                    </div>
-                    @endif
-                    @if($rekonsiliasiBelum)
-                    <div role="alert" class="mb-3 p-3 rounded-[8px] bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-300 text-xs">
-                        <p class="font-semibold">Penyelesaian terkunci: rekonsiliasi bahan belum seimbang.</p>
-                        <ul class="mt-1 list-disc pl-4">
-                            @foreach($rekonsiliasiBelum as $baris)
-                            <li>{{ $baris }}</li>
-                            @endforeach
-                        </ul>
-                    </div>
-                    @endif
-                    <script>
-                        function batchOutputSync(target, defaultBaik, defaultRusak) {
-                            return {
-                                target: parseInt(target, 10) || 0,
-                                baik: parseInt(defaultBaik, 10) || 0,
-                                rusak: parseInt(defaultRusak, 10) || 0,
-                                syncFromRusak() {
-                                    let r = parseInt(this.rusak, 10);
-                                    if (isNaN(r) || r < 0) r = 0;
-                                    if (r > this.target) r = this.target;
-                                    this.rusak = r;
-                                    this.baik = this.target - r;
-                                },
-                                syncFromBaik() {
-                                    let b = parseInt(this.baik, 10);
-                                    if (isNaN(b) || b < 0) b = 0;
-                                    if (b > this.target) b = this.target;
-                                    this.baik = b;
-                                    this.rusak = this.target - b;
-                                }
-                            };
-                        }
-                    </script>
-                    @if($batch->outputs->count() > 1)
-                    <table class="w-full text-left text-xs mb-3">
-                        <thead class="bg-[#f8fafb] dark:bg-gray-800/95 border-y border-[#e8e8e8] dark:border-border text-text-muted font-normal">
-                            <tr>
-                                <th class="py-2.5 px-3 font-normal">Produk Jadi</th>
-                                <th class="py-2.5 px-3 text-right font-normal">Target</th>
-                                <th class="py-2.5 px-3 text-right w-36 font-normal">Qty Baik <span class="text-red-500">*</span></th>
-                                <th class="py-2.5 px-3 text-right w-36 font-normal">Qty Rusak (Defect)</th>
-                                <th class="py-2.5 px-3 text-center w-28 font-normal">Status Imbang</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-[#e8e8e8] dark:divide-gray-800/60 bg-white dark:bg-gray-900">
-                            @foreach($batch->outputs as $index => $out)
-                            @php
-                                $targetOut = (int) round((float) $out->qty_rencana);
-                                $defaultBaikOut = old("outputs.{$index}.qty_baik", $targetOut);
-                                $defaultRusakOut = old("outputs.{$index}.qty_rusak", 0);
-                            @endphp
-                            <tr x-data="batchOutputSync({{ $targetOut }}, {{ (int) $defaultBaikOut }}, {{ (int) $defaultRusakOut }})">
-                                <td class="py-2.5 px-3 font-medium text-[#101828] dark:text-white">
-                                    <input type="hidden" name="outputs[{{ $index }}][id]" value="{{ $out->id }}">
-                                    <div class="font-medium">{{ $out->produk?->nama }}</div>
-                                    <div class="tabular-nums text-[10px] text-text-muted">{{ $out->produk?->sku }}</div>
-                                </td>
-                                <td class="py-2.5 px-3 text-right tabular-nums text-text-muted whitespace-nowrap">
-                                    {{ \App\Helpers\NumberHelper::formatQty($out->qty_rencana) }} {{ $out->produk?->satuan }}
-                                </td>
-                                <td class="py-2.5 px-3 text-right">
-                                    <input
-                                        type="number"
-                                        step="1"
-                                        min="0"
-                                        max="{{ $targetOut }}"
-                                        name="outputs[{{ $index }}][qty_baik]"
-                                        x-model.number="baik"
-                                        @input="syncFromBaik()"
-                                        onkeydown="if(event.key === '.' || event.key === ',') event.preventDefault()"
-                                        class="w-full text-right border border-[#e8e8e8] dark:border-border bg-white dark:bg-gray-900 text-[#101828] dark:text-white text-xs py-1.5 px-2 focus:border-[#111111] dark:focus:border-white outline-none tabular-nums rounded-[6px]"
-                                        required
-                                    >
-                                </td>
-                                <td class="py-2 px-3 text-right">
-                                    <input
-                                        type="number"
-                                        step="1"
-                                        min="0"
-                                        max="{{ $targetOut }}"
-                                        name="outputs[{{ $index }}][qty_rusak]"
-                                        x-model.number="rusak"
-                                        @input="syncFromRusak()"
-                                        onkeydown="if(event.key === '.' || event.key === ',') event.preventDefault()"
-                                        class="w-full text-right border border-[#e8e8e8] dark:border-border bg-white dark:bg-gray-900 text-[#101828] dark:text-white text-xs py-1.5 px-2 focus:border-[#111111] dark:focus:border-white outline-none tabular-nums rounded-[6px]"
-                                        required
-                                    >
-                                </td>
-                                <td class="py-2 px-3 text-center whitespace-nowrap">
-                                    <span x-show="(baik + rusak) === target" class="inline-flex items-center gap-1 text-[11px] font-medium text-foreground bg-card dark:bg-card dark:text-foreground px-2 py-0.5 rounded-[6px] border border-border dark:border-border tabular-nums">
-                                        &check; Pas (<span x-text="target"></span>)
-                                    </span>
-                                    <span x-show="(baik + rusak) !== target" class="inline-flex items-center gap-1 text-[11px] font-medium text-rose-700 bg-rose-50 dark:bg-rose-500/10 dark:text-rose-400 px-2 py-0.5 rounded-[6px] border border-rose-200 dark:border-rose-500/20 tabular-nums" x-cloak>
-                                        &times; <span x-text="baik + rusak"></span>/<span x-text="target"></span>
-                                    </span>
-                                </td>
-                            </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                    @else
-                    @php
-                        $targetRencana = (int) round((float) $batch->qty_rencana);
-                        $defaultBaik = old('qty_baik', old('outputs.0.qty_baik', $targetRencana));
-                        $defaultRusak = old('qty_rusak', old('outputs.0.qty_rusak', 0));
-                    @endphp
-                    <div x-data="batchOutputSync({{ $targetRencana }}, {{ (int) $defaultBaik }}, {{ (int) $defaultRusak }})">
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end mb-1">
-                            @if($batch->outputs->isNotEmpty())
-                                <input type="hidden" name="outputs[0][id]" value="{{ $batch->outputs->first()->id }}">
-                            @endif
-                            <div>
-                                <label class="block text-xs font-medium text-text-active mb-1">
-                                    Qty Baik ({{ $batch->produk?->satuan ?? 'Pcs' }}) <span class="text-rose-500">*</span>
-                                </label>
-                                <input
-                                    type="number"
-                                    step="1"
-                                    min="0"
-                                    max="{{ $targetRencana }}"
-                                    name="{{ $batch->outputs->isNotEmpty() ? 'outputs[0][qty_baik]' : 'qty_baik' }}"
-                                    x-model.number="baik"
-                                    @input="syncFromBaik()"
-                                    onkeydown="if(event.key === '.' || event.key === ',') event.preventDefault()"
-                                    class="w-full border border-[#e8e8e8] dark:border-border bg-white dark:bg-gray-900 text-[#101828] dark:text-white text-xs py-1.5 px-2 focus:border-[#111111] dark:focus:border-white outline-none tabular-nums text-right rounded-[6px]"
-                                    required
-                                >
-                            </div>
-                            <div>
-                                <label class="block text-xs font-medium text-text-active mb-1">
-                                    Qty Rusak ({{ $batch->produk?->satuan ?? 'Pcs' }})
-                                </label>
-                                <input
-                                    type="number"
-                                    step="1"
-                                    min="0"
-                                    max="{{ $targetRencana }}"
-                                    name="{{ $batch->outputs->isNotEmpty() ? 'outputs[0][qty_rusak]' : 'qty_rusak' }}"
-                                    x-model.number="rusak"
-                                    @input="syncFromRusak()"
-                                    onkeydown="if(event.key === '.' || event.key === ',') event.preventDefault()"
-                                    class="w-full border border-[#e8e8e8] dark:border-border bg-white dark:bg-gray-900 text-[#101828] dark:text-white text-xs py-1.5 px-2 focus:border-[#111111] dark:focus:border-white outline-none tabular-nums text-right rounded-[6px]"
-                                    required
-                                >
-                            </div>
-                            <div>
-                                <x-button type="submit" variant="primary" size="sm" class="w-full" :disabled="$tambahanBelum !== [] || $rekonsiliasiBelum !== []">
-                                    Simpan Hasil Batch
-                                </x-button>
-                            </div>
-                        </div>
-                        <div class="flex items-center justify-between text-[11px] text-text-muted px-0.5 mt-1.5">
-                            <span>Target Rencana: <strong class="tabular-nums text-text-active">{{ $targetRencana }} {{ $batch->produk?->satuan ?? 'Pcs' }}</strong></span>
-                            <span :class="(baik + rusak) === target ? 'text-foreground dark:text-foreground font-medium' : 'text-rose-600 dark:text-rose-400 font-medium'">
-                                Total Input: <span class="tabular-nums" x-text="baik + rusak"></span> / <span class="tabular-nums" x-text="target"></span>
-                                <span x-show="(baik + rusak) === target" class="text-foreground dark:text-foreground ml-1">&check; Pas</span>
-                                <span x-show="(baik + rusak) !== target" class="text-rose-600 dark:text-rose-400 ml-1">&times; Wajib sama dengan target</span>
-                            </span>
-                        </div>
-                    </div>
-                    @endif
-                    @if($batch->outputs->count() > 1)
-                    <div class="flex justify-end pt-2">
-                        <x-button type="submit" variant="primary" size="sm" :disabled="$tambahanBelum !== [] || $rekonsiliasiBelum !== []">
-                            Simpan Hasil Batch &amp; Selesaikan
-                        </x-button>
-                    </div>
-                    @endif
-                </form>
-            </x-card>
+    </section>
+    @else
+    <section aria-label="Langkah berikut" class="mb-5 card-elevated rounded-[14px] border border-[#e8e8e8] dark:border-border bg-white dark:bg-gray-900 p-4 sm:px-5 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div class="min-w-0">
+            <h2 class="text-[15px] font-semibold text-text-active tracking-[-0.01em]">{{ $langkahJudul }}</h2>
+            @if($langkahIsi)<p class="mt-0.5 text-xs text-text-muted max-w-[68ch]">{{ $langkahIsi }}</p>@endif
+            @if($batch->status === 'rencana' && $releaseTerkunci)
+                @forelse($requestMenunggu as $sr)
+                <p class="mt-0.5 text-xs text-text-muted">
+                    <a href="{{ route('requests.show', $sr) }}" class="tabular-nums font-medium text-text-active hover:underline">{{ $sr->no_request }}</a>
+                    &middot; {{ ucfirst(str_replace('_', ' ', $sr->status)) }}
+                </p>
+                @empty
+                <p class="mt-0.5 text-xs text-text-muted">Belum ada Request Bahan yang berjalan.</p>
+                @endforelse
             @endif
-            @endcan
         </div>
 
-        <!-- Kolom Kanan: Detail QC & Aksi Manajemen -->
-        <div class="space-y-5 min-w-0">
-            <!-- Hasil QC & Produksi (Jika selesai atau release) -->
-            @if(in_array($batch->status, ['release', 'selesai']))
-            <x-card variant="elevated" title="Hasil QC & Produksi">
-                <div class="grid grid-cols-2 gap-2.5">
-                    <div class="bg-[#FBFBFB] dark:bg-gray-800/50 p-3 rounded-[8px] border border-[#e8e8e8] dark:border-border">
-                        <p class="text-[11px] font-medium text-text-muted uppercase">Qty Baik</p>
-                        <p class="text-xl font-medium text-foreground dark:text-foreground mt-0.5 tabular-nums">
-                            {{ $batch->qty_baik !== null ? \App\Helpers\NumberHelper::formatQty($batch->qty_baik) : '-' }}
-                        </p>
-                    </div>
-                    <div class="bg-[#FBFBFB] dark:bg-gray-800/50 p-3 rounded-[8px] border border-[#e8e8e8] dark:border-border">
-                        <p class="text-[11px] font-medium text-text-muted uppercase">Qty Rusak</p>
-                        <p class="text-xl font-medium text-red-600 dark:text-red-400 mt-0.5 tabular-nums">
-                            {{ $batch->qty_rusak !== null ? \App\Helpers\NumberHelper::formatQty($batch->qty_rusak) : '-' }}
-                        </p>
-                    </div>
-                </div>
-                <div class="pt-2.5 mt-2.5 border-t border-[#e8e8e8] dark:border-border flex items-center justify-between text-xs">
-                    <span class="text-text-muted">Yield QC</span>
-                    <span class="font-medium text-[#101828] dark:text-white tabular-nums">
-                        {{ $batch->yield() !== null ? number_format($batch->yield(), 1) . '%' : '-' }}
-                    </span>
-                </div>
-                <div class="flex items-center justify-between text-xs pt-1">
-                    <span class="text-text-muted">Loss Rate</span>
-                    <span class="font-medium text-[#101828] dark:text-white tabular-nums">
-                        {{ $batch->lossRate() !== null ? number_format($batch->lossRate(), 1) . '%' : '-' }}
-                    </span>
-                </div>
-            </x-card>
-            @endif
-
-            <!-- Panel Aksi Utama -->
-            <x-card variant="elevated" title="Kontrol Batch">
-                @if($batch->status === 'rencana')
-                    @can('batch.release')
-                    @if($releaseTerkunci)
-                    <x-button type="button" variant="primary" size="md" class="w-full" disabled>
-                        Release terkunci
-                    </x-button>
-                    @php
-                        $requestMenunggu = $batch->stockRequests
-                            ->where('jenis', 'request_bahan')
-                            ->whereNotIn('status', ['selesai', 'ditolak', 'dibatalkan']);
-                    @endphp
-                    <p class="text-[11px] text-rose-600 dark:text-rose-400 text-center mt-1">Menunggu pemenuhan bahan yang kurang.</p>
-                    @forelse($requestMenunggu as $sr)
-                    <p class="text-[11px] text-text-muted text-center mt-0.5">
-                        <a href="{{ route('requests.show', $sr) }}" class="tabular-nums font-medium text-text-active hover:underline">{{ $sr->no_request }}</a>
-                        &middot; {{ ucfirst(str_replace('_', ' ', $sr->status)) }}
-                    </p>
-                    @empty
-                    <p class="text-[11px] text-text-muted text-center mt-0.5">Belum ada Request Bahan yang berjalan.</p>
-                    @endforelse
-                    @else
-                    <form method="POST" action="{{ route('batches.release', $batch) }}">
-                        @csrf
-                        <x-button type="submit" variant="primary" size="md" class="w-full">
-                            <x-slot:icon>
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-                            </x-slot:icon>
-                            Release & Issue Bahan
-                        </x-button>
-                    </form>
-                    <p class="text-[11px] text-gray-500 text-center mt-1">Menarik stok fisik bahan baku dari gudang operasional.</p>
-                    @endif
-                    @endcan
-
-                    @can('request.bahan.create')
-                    <div class="mt-2.5">
-                        @if($hasDeficitFisik)
-                        <x-button href="{{ route('requests.create', ['batch_id' => $batch->id]) }}" variant="danger" size="sm" class="w-full">
-                            <x-slot:icon>
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-                            </x-slot:icon>
-                            Buat Request Bahan (Kurang Stok)
-                        </x-button>
-                        <p class="text-[10px] text-rose-600 text-center mt-1 font-medium">Auto-fill bahan & kuantitas yang kurang ke Request Permintaan.</p>
-                        @else
-                        <x-button href="{{ route('requests.create', ['batch_id' => $batch->id]) }}" variant="secondary" size="sm" class="w-full">
-                            <x-slot:icon>
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-                            </x-slot:icon>
-                            + Buat Request Bahan
-                        </x-button>
-                        <p class="text-[10px] text-gray-500 text-center mt-1">Buat permintaan mutasi bahan untuk batch ini.</p>
-                        @endif
-                    </div>
-                    @endcan
-
+        <div class="flex flex-wrap items-center md:justify-end gap-2 shrink-0">
+            @if($batch->status === 'rencana')
                     @can('batch.cancel')
                     <div x-data="{ cancelOpen: {{ $errors->has('alasan') ? 'true' : 'false' }}, submitting: false }"
-                         @keydown.escape.window="cancelOpen = false"
-                         class="pt-3 mt-3 border-t border-gray-100 dark:border-border">
-                        <button type="button" @click="cancelOpen = true" class="w-full py-1.5 text-xs font-medium text-rose-600 hover:text-rose-800 dark:text-rose-400 dark:hover:text-rose-300 transition cursor-pointer">
+                         @keydown.escape.window="cancelOpen = false">
+                        <button type="button" @click="cancelOpen = true" class="px-2 py-2 text-xs font-medium text-rose-600 hover:text-rose-800 dark:text-rose-400 dark:hover:text-rose-300 transition cursor-pointer">
                             Batalkan Batch
                         </button>
 
@@ -1090,9 +182,29 @@
                         </template>
                     </div>
                     @endcan
-                @endif
+                @can('request.bahan.create')
+                <x-button href="{{ route('requests.create', ['batch_id' => $batch->id]) }}" :variant="$hasDeficitFisik ? 'danger' : 'secondary'" size="sm">
+                    {{ $hasDeficitFisik ? 'Buat Request Bahan (Kurang Stok)' : 'Buat Request Bahan' }}
+                </x-button>
+                @endcan
 
-                @if($batch->status === 'release')
+                @can('batch.release')
+                @if($releaseTerkunci)
+                <x-button type="button" variant="primary" size="sm" disabled>
+                    Release terkunci
+                </x-button>
+                @else
+                <form method="POST" action="{{ route('batches.release', $batch) }}">
+                    @csrf
+                    <x-button type="submit" variant="primary" size="sm">
+                        Release & Issue Bahan
+                    </x-button>
+                </form>
+                @endif
+                @endcan
+            @endif
+
+            @if($batch->status === 'release')
                     @can('request.bahan.create')
                     @php
                         $adjustOldQty = collect(old('items', []))->mapWithKeys(fn ($row) => [(int) ($row['bahan_id'] ?? 0) => $row['qty'] ?? ''])->all();
@@ -1104,19 +216,17 @@
                             qty: @js((object) $barisRekonsiliasi->mapWithKeys(fn ($r) => [$r->bahan_id => $adjustOldQty[$r->bahan_id] ?? ''])->all()),
                             get filled() { return Object.values(this.qty).filter(v => parseFloat(v) > 0).length; }
                          }"
-                         @keydown.escape.window="adjustOpen = false"
-                         class="mt-2.5">
-                        <x-button type="button" variant="secondary" size="sm" class="w-full" @click="adjustOpen = true">
+                         @keydown.escape.window="adjustOpen = false">
+                        <x-button type="button" variant="secondary" size="sm" @click="adjustOpen = true">
                             <x-slot:icon>
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
                             </x-slot:icon>
                             Penyesuaian Bahan
                         </x-button>
-                        <p class="text-[10px] text-text-muted text-center mt-1">Bahan kurang atau terpakai lebih? Simpan rekonsiliasi dulu, lalu buat Request Bahan di sini.</p>
 
                         <template x-teleport="body">
                             <div x-effect="if (adjustOpen) $nextTick(() => document.getElementById('adjust-alasan')?.focus())">
-                                <x-modal name="adjustOpen" maxWidth="2xl" :title="'Penyesuaian Bahan Batch ' . e($batch->no_batch)" :subtitle="'Isi qty bahan tambahan, catatan, dan lampirkan evidence bila ada. Request Bahan ke ' . e($gudangPusat?->nama ?? 'Gudang Bahan Baku Pusat') . ' dibuat dan langsung diajukan ke Manajer.'" bodyClass="bg-white dark:bg-gray-900 p-3.5 sm:p-5 flex flex-col gap-4 overflow-y-auto custom-scrollbar flex-1 text-sm text-text-base">
+                                <x-modal name="adjustOpen" maxWidth="2xl" :title="'Penyesuaian Bahan Batch ' . e($batch->no_batch)" :subtitle="'Request ke ' . e($gudangPusat?->nama ?? 'Gudang Bahan Baku Pusat') . ' langsung diajukan ke Manajer.'" bodyClass="bg-white dark:bg-gray-900 p-3.5 sm:p-5 flex flex-col gap-4 overflow-y-auto custom-scrollbar flex-1 text-sm text-text-base">
                                     <form id="batch-adjust-form" method="POST" action="{{ route('batches.adjust-bahan', $batch) }}" enctype="multipart/form-data" @submit="submitting = true" class="space-y-4">
                                         @csrf
 
@@ -1144,26 +254,26 @@
                                         </div>
 
                                         <div class="overflow-x-auto border border-[#E8E8E8] dark:border-border rounded-[8px]">
-                                            <table class="w-full text-left text-xs">
-                                                <thead class="bg-[#f8fafb] dark:bg-gray-800/95 border-b border-[#e8e8e8] dark:border-border text-text-muted">
+                                            <table class="tbl-rapi">
+                                                <thead>
                                                     <tr>
-                                                        <th scope="col" class="py-2 px-3 font-normal">Bahan Baku</th>
-                                                        <th scope="col" class="py-2 px-3 text-right font-normal whitespace-nowrap">Total Bahan</th>
-                                                        <th scope="col" class="py-2 px-3 text-right font-normal w-40">Tambahan Dibutuhkan</th>
+                                                        <th scope="col">Bahan</th>
+                                                        <th scope="col" class="num">Total</th>
+                                                        <th scope="col" class="num w-40">Tambahan</th>
                                                     </tr>
                                                 </thead>
-                                                <tbody class="divide-y divide-[#e8e8e8] dark:divide-gray-800/60">
+                                                <tbody>
                                                     @foreach($barisRekonsiliasi->values() as $i => $r)
-                                                    <tr>
-                                                        <td class="py-2 px-3">
+                                                    <tr class="baris">
+                                                        <td class="font-medium">
                                                             <input type="hidden" name="items[{{ $i }}][bahan_id]" value="{{ $r->bahan_id }}">
-                                                            <div class="font-medium text-text-active">{{ $r->bahan?->nama }}</div>
-                                                            <div class="tabular-nums text-[11px] text-text-muted">{{ $r->bahan?->sku }}</div>
+                                                            {{ $r->bahan?->nama }}
+                                                            <span class="sub">{{ $r->bahan?->sku }}</span>
                                                         </td>
-                                                        <td class="py-2 px-3 text-right tabular-nums text-text-muted whitespace-nowrap">
+                                                        <td class="num redup">
                                                             {{ \App\Helpers\NumberHelper::formatQty($r->total) }} {{ $r->bahan?->satuan }}
                                                         </td>
-                                                        <td class="py-2 px-3">
+                                                        <td>
                                                             <div class="flex items-center gap-1.5">
                                                                 <input type="number" step="1" min="0" inputmode="decimal"
                                                                        name="items[{{ $i }}][qty]"
@@ -1201,89 +311,735 @@
                         </template>
                     </div>
                     @endcan
-                @endif
+            @endif
 
-                @if($batch->status === 'selesai')
-                    @if($batch->transferKirim)
-                    <div class="py-3 px-3.5 bg-card dark:bg-card border border-border dark:border-border rounded-[8px] text-xs">
-                        <div class="flex items-center justify-between gap-2 mb-1.5">
-                            <span class="font-medium text-foreground dark:text-foreground flex items-center gap-1.5">
-                                <svg class="w-4 h-4 text-foreground dark:text-foreground shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                                Pengiriman Selesai
-                            </span>
-                            <x-badge variant="success" size="xs">
-                                {{ ucfirst($batch->transferKirim->status) }}
-                            </x-badge>
-                        </div>
-                        <p class="text-[11px] text-foreground dark:text-foreground leading-relaxed">
-                            Produk jadi telah dikirim ke fulfillment hub via dokumen <a href="{{ route('transfers.show', $batch->transferKirim) }}" class="tabular-nums font-medium underline hover:text-foreground dark:hover:text-foreground">{{ $batch->transferKirim->no_transaksi }}</a>.
-                        </p>
-                        <div class="mt-2.5 pt-2 border-t border-border dark:border-border flex items-center justify-between">
-                            <span class="text-[10px] text-foreground dark:text-foreground tabular-nums">Tujuan: {{ $batch->gudangTujuan?->nama ?? 'Fulfillment' }}</span>
-                            <a href="{{ route('transfers.show', $batch->transferKirim) }}" class="text-xs font-medium text-foreground dark:text-foreground hover:text-foreground dark:hover:text-foreground flex items-center gap-1">
-                                Dokumen Transfer &rarr;
-                            </a>
-                        </div>
-                    </div>
-                    @else
-                        @can('transfer.produk_jadi.create')
-                        <form method="POST" action="{{ route('batches.kirim', $batch) }}">
-                            @csrf
-                            <x-button type="submit" variant="primary" size="md" class="w-full">
-                                <x-slot:icon>
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 4H6a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-2m-4-1v8m0 0l3-3m-3 3L9 8m-5 5h2.586a1 1 0 01.707.293l2.414 2.414a1 1 0 00.707.293h3.172a1 1 0 00.707-.293l2.414-2.414a1 1 0 01.707-.293H20"/></svg>
-                                </x-slot:icon>
-                                Kirim ke Fulfillment
-                            </x-button>
-                        </form>
-                        <div class="mt-2 text-center">
-                            <x-button href="{{ route('transfers.create', ['jenis' => 'kirim_produk_jadi', 'batch_id' => $batch->id]) }}" variant="secondary" size="sm" class="w-full">
-                                Buat Transfer Produk Jadi
-                            </x-button>
-                        </div>
-                        <p class="text-[11px] text-text-muted text-center mt-1">Buat dokumen transfer produk jadi ke fulfillment hub.</p>
+            @if($batch->status === 'selesai')
+                @if($batch->transferKirim)
+                    <x-badge :variant="$batch->transferKirim->status" size="xs">{{ ucfirst($batch->transferKirim->status) }}</x-badge>
+                    <x-button href="{{ route('transfers.show', $batch->transferKirim) }}" variant="secondary" size="sm">
+                        Transfer {{ $batch->transferKirim->no_transaksi }}
+                    </x-button>
+                @else
+                    @can('transfer.produk_jadi.create')
+                    <x-button href="{{ route('transfers.create', ['jenis' => 'kirim_produk_jadi', 'batch_id' => $batch->id]) }}" variant="secondary" size="sm">
+                        Buat Transfer Produk Jadi
+                    </x-button>
+                    <form method="POST" action="{{ route('batches.kirim', $batch) }}">
+                        @csrf
+                        <x-button type="submit" variant="primary" size="sm">
+                            Kirim ke Fulfillment
+                        </x-button>
+                    </form>
+                    @endcan
+                @endif
+            @endif
+        </div>
+    </section>
+    @endif
+
+
+    @php
+        $isBatchSelesai = $batch->status === 'selesai';
+        $isBatchRelease = $batch->status === 'release';
+        $sudahDiissue = $isBatchRelease || $isBatchSelesai;
+    @endphp
+
+    <div class="space-y-5 min-w-0">
+        <!-- Tabel Produk Jadi Luaran (Multi-Output Batch) -->
+        @if($batch->outputs->count() > 1 || (! $batch->produk && $batch->outputs->isNotEmpty()))
+        <x-card variant="elevated" title="Produk Jadi Luaran" :noPadding="true">
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Produk Jadi Luaran">
+                <table class="tbl-rapi">
+                    <thead>
+                        <tr>
+                            <th scope="col">Produk</th>
+                            <th scope="col" class="num">Target</th>
+                            <th scope="col" class="num">Baik</th>
+                            <th scope="col" class="num">Rusak</th>
+                            <th scope="col" class="num">Yield</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($batch->outputs as $out)
+                        <tr class="baris">
+                            <td class="font-medium">{{ $out->produk?->nama }}<span class="sub">{{ $out->produk?->sku }} · {{ $out->produk?->satuan }}</span></td>
+                            <td class="num">{{ \App\Helpers\NumberHelper::formatQty($out->qty_rencana) }}</td>
+                            <td class="num">{{ $out->qty_baik !== null ? \App\Helpers\NumberHelper::formatQty($out->qty_baik) : '-' }}</td>
+                            <td class="num {{ (float) $out->qty_rusak > 0 ? 'text-rose-700 dark:text-rose-400' : '' }}">{{ $out->qty_rusak !== null ? \App\Helpers\NumberHelper::formatQty($out->qty_rusak) : '-' }}</td>
+                            <td class="num">{{ $out->yield() !== null ? number_format($out->yield(), 1) . '%' : '-' }}</td>
+                        </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </x-card>
+        @endif
+
+        <!-- Rekonsiliasi Bahan Baku: Total = Terpakai + Loss + Kembali (batch release atau selesai) -->
+        @if(in_array($batch->status, ['release', 'selesai']))
+        @php
+            $bisaIsi = $batch->status === 'release' && auth()->user()->can('batch.opname');
+            $qty = fn ($v) => \App\Helpers\NumberHelper::formatQty($v);
+            $inputKelas = 'w-20 text-right border border-[#e8e8e8] dark:border-border bg-white dark:bg-gray-900 text-[#101828] dark:text-white text-xs py-1.5 px-2 focus:border-[#111111] dark:focus:border-white outline-none rounded-[6px]';
+            $teksKelas = 'border border-[#e8e8e8] dark:border-border bg-white dark:bg-gray-900 text-[#101828] dark:text-white text-xs py-1.5 px-2 focus:border-[#111111] dark:focus:border-white outline-none rounded-[6px]';
+        @endphp
+        <x-card variant="elevated" title="Rekonsiliasi Bahan Baku" subtitle="Terpakai + Loss + Kembali = Total" :noPadding="true">
+            @if($bisaIsi)
+            <form id="rekonsiliasi-form" method="POST" action="{{ route('batches.opname', $batch) }}" oninput="window.rekonsiliasiBelumDisimpan = true" >
+                @csrf
+                @if($errors->has('items') || $errors->has('items.*') || $errors->has('items.*.*'))
+                <div role="alert" class="m-4 p-3 rounded-[8px] bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-300 text-xs">
+                    <ul class="list-disc pl-4">
+                        @foreach(collect($errors->getMessages())->filter(fn ($pesan, $kunci) => str_starts_with($kunci, 'items'))->flatten()->unique() as $pesan)
+                        <li>{{ $pesan }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+                @endif
+                @if(old('items'))
+                <script>window.rekonsiliasiBelumDisimpan = true;</script>
+                @endif
+            @else
+            <div>
+            @endif
+                <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Tabel Rekonsiliasi Bahan Baku">
+<table class="tbl-rapi">
+                        <thead>
+                            <tr>
+                                <th scope="col" rowspan="2" class="lekat align-bottom">Bahan</th>
+                                <th scope="colgroup" colspan="3" class="mid sela">Pembanding transfer</th>
+                                <th scope="colgroup" colspan="6" class="mid sela">Pemakaian</th>
+                                <th scope="col" rowspan="2" class="sela align-bottom">Alasan &amp; Keterangan</th>
+                            </tr>
+                            <tr>
+                                <th scope="col" class="num sela">Resep</th>
+                                <th scope="col" class="num" title="Transfer awal untuk batch ini, qty baik">Diterima</th>
+                                <th scope="col" class="num" title="Diterima di atas resep, tetap di Gudang Operasional">Lebih</th>
+                                <th scope="col" class="num sela">Tambahan</th>
+                                <th scope="col" class="num">Total</th>
+                                <th scope="col" class="num">Terpakai</th>
+                                <th scope="col" class="num">Loss</th>
+                                <th scope="col" class="num">Kembali</th>
+                                <th scope="col" class="num">Selisih</th>
+                            </tr>
+                        </thead>
+                        @forelse($barisRekonsiliasi->values() as $index => $r)
+                            @php
+                                $op = $r->opname;
+                                $baru = (bool) $op?->formatBaru();
+                                // Belum direkonsiliasi: loss yang sudah tampil di Barang Rusak ikut terisi.
+                                $tercatat = $baru ? null : ($lossTercatat[$r->bahan_id] ?? null);
+                                $dasar = $op ? (float) $op->pemakaian_aktual : $r->total;
+                                $terpakai = old("items.{$index}.pemakaian_aktual", max(0, $dasar - ($tercatat->qty ?? 0)));
+                                $loss = old("items.{$index}.qty_loss", $baru ? (float) $op->qty_loss : ($tercatat->qty ?? 0));
+                                $kembali = old("items.{$index}.qty_kembali", $baru ? (float) $op->qty_kembali : 0);
+                                $selisihAwal = $bisaIsi
+                                    ? app(\App\Services\RekonsiliasiBahanService::class)->selisih($r->total, (float) $terpakai, (float) $loss, (float) $kembali)
+                                    : $r->selisih;
+                                $menunggu = (float) ($tambahanMenunggu[$r->bahan_id] ?? 0);
+                                $satuanBahan = $r->bahan?->satuan;
+                                $jejak = $jejakBahan[$r->bahan_id];
+                            @endphp
+                            <tbody @if($bisaIsi) x-data="{
+                                    menunggu: {{ $menunggu }},
+                                    total: {{ $r->total }},
+                                    terpakai: {{ (float) $terpakai }},
+                                    loss: {{ (float) $loss }},
+                                    kembali: {{ (float) $kembali }},
+                                    get selisih() {
+                                        const s = this.total - (Number(this.terpakai) || 0) - (Number(this.loss) || 0) - (Number(this.kembali) || 0);
+                                        return Math.abs(s) < (Number.isInteger(this.total) ? 0.0001 : 1) ? 0 : s;
+                                    },
+                                    get perluAlasan() { return Number(this.loss) > 0 || this.selisih < 0; },
+                                    angka(v) { return Number(v || 0).toLocaleString('id-ID'); }
+                                }" @endif>
+                            <tr>
+                                <td class="lekat font-medium">{{ $r->bahan?->nama }}<span class="sub">{{ $satuanBahan }}</span></td>
+                                <td class="num sela redup">{{ $qty($r->resep) }}</td>
+                                <td class="num redup">{{ $jejak->diterima > 0 ? $qty($jejak->diterima) : '-' }}</td>
+                                <td class="num {{ $jejak->lebih > 0 ? 'font-semibold' : 'redup' }}">{{ $jejak->lebih > 0 ? '+' . $qty($jejak->lebih) : '-' }}</td>
+                                <td class="num sela redup">{{ $r->tambahan > 0 ? '+' . $qty($r->tambahan) : '-' }}</td>
+                                <td class="num font-semibold">{{ $qty($r->total) }}</td>
+                                @if($bisaIsi)
+                                <td class="num">
+                                    <input type="hidden" name="items[{{ $index }}][bahan_id]" value="{{ $r->bahan_id }}">
+                                    <input type="number" step="1" min="0" name="items[{{ $index }}][pemakaian_aktual]" value="{{ $terpakai }}" x-model="terpakai" aria-label="Terpakai {{ $r->bahan?->nama }}" class="{{ $inputKelas }}" required>
+                                </td>
+                                <td class="num">
+                                    <input type="number" step="1" min="0" name="items[{{ $index }}][qty_loss]" value="{{ $loss }}" x-model="loss" aria-label="Loss {{ $r->bahan?->nama }}" class="{{ $inputKelas }}">
+                                </td>
+                                <td class="num">
+                                    <input type="number" step="1" min="0" name="items[{{ $index }}][qty_kembali]" value="{{ $kembali }}" x-model="kembali" aria-label="Kembali {{ $r->bahan?->nama }}" class="{{ $inputKelas }}">
+                                </td>
+                                <td class="num font-semibold" :class="selisih === 0 ? '' : 'text-rose-600 dark:text-rose-400'">
+                                    <span x-text="selisih.toLocaleString('id-ID')">{{ $qty($selisihAwal) }}</span>
+                                </td>
+                                <td class="sela min-w-44">
+                                    @php $perluAlasan = (float) $loss > 0 || $selisihAwal < 0; @endphp
+                                    <span class="redup" x-show="! perluAlasan" @if($perluAlasan) style="display: none" @endif>-</span>
+                                    <div class="space-y-1.5" x-show="perluAlasan" @if(! $perluAlasan) style="display: none" @endif>
+                                        <select name="items[{{ $index }}][alasan]" aria-label="Alasan {{ $r->bahan?->nama }}" class="w-full min-w-32 {{ $teksKelas }}">
+                                            <option value="">Pilih alasan</option>
+                                            @foreach(\App\Services\BahanTambahanService::ALASAN as $val => $label)
+                                            <option value="{{ $val }}" @selected(old("items.{$index}.alasan", $op?->alasan ?? $tercatat?->alasan) === $val)>{{ $label }}</option>
+                                            @endforeach
+                                        </select>
+                                        <input type="text" name="items[{{ $index }}][keterangan]" value="{{ old("items.{$index}.keterangan", $op?->keterangan ?? $tercatat?->keterangan) }}" placeholder="Keterangan" aria-label="Keterangan {{ $r->bahan?->nama }}" class="w-full {{ $teksKelas }}">
+                                    </div>
+                                </td>
+                                @else
+                                <td class="num">{{ $op ? $qty($op->pemakaian_aktual) : '-' }}</td>
+                                <td class="num">{{ $baru ? $qty($op->qty_loss) : '-' }}</td>
+                                <td class="num">{{ $baru ? $qty($op->qty_kembali) : '-' }}</td>
+                                <td class="num">{{ $selisihAwal === null ? '-' : $qty($selisihAwal) }}</td>
+                                <td class="sela redup">
+                                    {{ \App\Services\BahanTambahanService::ALASAN[$op?->alasan] ?? '-' }}
+                                    @if(filled($op?->keterangan))<span class="sub">{{ $op->keterangan }}</span>@endif
+                                </td>
+                                @endif
+                            </tr>
+                            @if($bisaIsi)
+                            @php
+                                $kurang = (float) $kembali <= 0 && $selisihAwal < 0 ? -$selisihAwal : 0;
+                                $sembunyi = fn (bool $tampil) => $tampil ? '' : ' style="display: none"';
+                            @endphp
+                            <tr class="ket" x-show="selisih !== 0"{!! $sembunyi($selisihAwal != 0) !!}>
+                                <td colspan="11" aria-live="polite">
+                                    <p class="text-rose-600 dark:text-rose-400" x-show="selisih > 0" data-info="sisa"{!! $sembunyi($selisihAwal > 0) !!}>
+                                        <span x-text="angka(selisih)">{{ $qty(max(0, $selisihAwal)) }}</span> {{ $satuanBahan }} belum jelas ke mana.
+                                    </p>
+                                    <p class="text-rose-600 dark:text-rose-400" x-show="selisih < 0 && Number(kembali) > 0" data-info="lebih"{!! $sembunyi($selisihAwal < 0 && (float) $kembali > 0) !!}>
+                                        Melebihi total <span x-text="angka(-selisih)">{{ $qty(max(0, -$selisihAwal)) }}</span> {{ $satuanBahan }}. Kurangi Kembali.
+                                    </p>
+                                    <p class="text-amber-700 dark:text-amber-400" x-show="selisih < 0 && ! Number(kembali) && -selisih > menunggu" data-info="request"{!! $sembunyi($kurang > $menunggu) !!}>
+                                        Kurang <span x-text="angka(-selisih - menunggu)">{{ $qty(max(0, $kurang - $menunggu)) }}</span> {{ $satuanBahan }}.
+                                        @can('request.bahan.create')
+                                        Simpan, lalu buat Request lewat Penyesuaian Bahan.
+                                        @else
+                                        Simpan, lalu minta rekan yang berizin membuat Request.
+                                        @endcan
+                                    </p>
+                                    <p class="text-amber-700 dark:text-amber-400" x-show="selisih < 0 && ! Number(kembali) && -selisih <= menunggu" data-info="menunggu"{!! $sembunyi($kurang > 0 && $kurang <= $menunggu) !!}>
+                                        {{ $qty($menunggu) }} {{ $satuanBahan }} sudah diminta, menunggu diterima.
+                                    </p>
+                                </td>
+                            </tr>
+                            @endif
+                        </tbody>
+                        @empty
+                        <tbody><tr><td colspan="11" class="mid redup">Tidak ada bahan pada batch ini.</td></tr></tbody>
+                        @endforelse
+                    </table>
+                </div>
+            @if($bisaIsi)
+                <div class="flex flex-wrap items-start justify-between gap-3 px-5 py-3 border-t border-[#e8e8e8] dark:border-border">
+                    <details class="text-xs text-text-muted min-w-0">
+                        <summary class="cursor-pointer py-1 w-fit rounded-[4px] hover:text-text-active focus-visible:outline-2 focus-visible:outline-current">Aturan pengisian</summary>
+                        <ul class="mt-1 list-disc pl-4 space-y-0.5 max-w-[75ch]">
+                            <li>Diterima dan Lebih hanya pembanding; kelebihan tetap di stok Gudang Operasional.</li>
+                            @if($bisaIsi)
+                            <li>Selisih harus 0 agar batch bisa diselesaikan.</li>
+                            <li>Terpakai + Loss di atas Total: batch terkunci sampai Request Bahan dibuat dan diterima.</li>
+                            <li>Loss wajib beralasan, masuk Barang Rusak, tidak masuk HPP.</li>
+                            <li>Kembali masuk stok saat batch diselesaikan.</li>
+                            @endif
+                        </ul>
+                    </details>
+                    <x-button type="submit" variant="primary" size="sm" class="ml-auto">
+                        Simpan Rekonsiliasi
+                    </x-button>
+                </div>
+            </form>
+            @else
+                <div class="px-5 py-2 border-t border-[#e8e8e8] dark:border-border">
+                    <details class="text-xs text-text-muted min-w-0">
+                        <summary class="cursor-pointer py-1 w-fit rounded-[4px] hover:text-text-active focus-visible:outline-2 focus-visible:outline-current">Aturan pengisian</summary>
+                        <ul class="mt-1 list-disc pl-4 space-y-0.5 max-w-[75ch]">
+                            <li>Diterima dan Lebih hanya pembanding; kelebihan tetap di stok Gudang Operasional.</li>
+                            @if($bisaIsi)
+                            <li>Selisih harus 0 agar batch bisa diselesaikan.</li>
+                            <li>Terpakai + Loss di atas Total: batch terkunci sampai Request Bahan dibuat dan diterima.</li>
+                            <li>Loss wajib beralasan, masuk Barang Rusak, tidak masuk HPP.</li>
+                            <li>Kembali masuk stok saat batch diselesaikan.</li>
+                            @endif
+                        </ul>
+                    </details>
+                </div>
+            </div>
+            @endif
+            {{-- Di luar tabel rekonsiliasi supaya rincian tidak ikut terpotong saat tabel digeser. --}}
+            @if($barisRekonsiliasi->isNotEmpty())
+            <div class="border-t border-[#e8e8e8] dark:border-border divide-y divide-[#e8e8e8] dark:divide-gray-800/60 px-5">
+                @foreach($barisRekonsiliasi as $r)
+                    @include('batches._jejak-bahan', [
+                        'jejak' => $jejakBahan[$r->bahan_id],
+                        'opname' => $r->opname?->formatBaru() ? $r->opname : null,
+                        'namaBahan' => $r->bahan?->nama,
+                        'satuan' => $r->bahan?->satuan,
+                    ])
+                @endforeach
+            </div>
+            @endif
+        </x-card>
+        @endif
+
+        <!-- Form Selesaikan Batch (Khusus status release) -->
+        @can('batch.complete')
+        @if($batch->status === 'release')
+        <x-card variant="elevated" title="Selesaikan Batch Produksi" :noPadding="true">
+            <form method="POST" action="{{ route('batches.complete', $batch) }}" onsubmit="return ! window.rekonsiliasiBelumDisimpan || confirm('Rekonsiliasi bahan belum disimpan. Selesaikan dengan angka tersimpan?')" class="p-3.5">
+                @csrf
+                @if($tambahanBelum)
+                <div role="alert" class="mb-3 p-3 rounded-[8px] bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-300 text-xs">
+                    <p class="font-semibold">Penyelesaian terkunci: bahan tambahan belum dipenuhi.</p>
+                    <ul class="mt-1 list-disc pl-4">
+                        @foreach($tambahanBelum as $baris)
+                        <li>{{ $baris }}</li>
+                        @endforeach
+                    </ul>
+                    @if($perluDiminta)
+                    <p class="mt-1 font-medium">
+                        @can('request.bahan.create')
+                        Buat Request Bahan lewat tombol Penyesuaian Bahan.
+                        @else
+                        Minta rekan yang berizin membuat Request lewat Penyesuaian Bahan.
                         @endcan
+                    </p>
                     @endif
+                </div>
                 @endif
-
-                @if($batch->status === 'dibatalkan')
-                    <div class="p-3.5 bg-red-50/90 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-[10px] text-xs">
-                        <h4 class="font-semibold text-red-900 dark:text-red-200">Batch ini telah dibatalkan</h4>
-                        <dl class="mt-2.5 space-y-0.5">
-                            <dt class="text-[11px] text-red-700 dark:text-red-300">Alasan pembatalan</dt>
-                            <dd class="text-red-950 dark:text-red-100 leading-relaxed whitespace-pre-line wrap-break-word">{{ $pembatalan['alasan'] ?? 'Tidak tercatat. Batch ini dibatalkan sebelum alasan wajib diisi.' }}</dd>
-                        </dl>
-                        @if(!empty($pembatalan['oleh']) || !empty($pembatalan['waktu']))
-                        <p class="mt-2.5 pt-2 border-t border-red-200 dark:border-red-500/20 text-[11px] text-red-700 dark:text-red-300 tabular-nums">
-                            Dibatalkan{{ !empty($pembatalan['oleh']) ? ' oleh ' . $pembatalan['oleh'] : '' }}{{ !empty($pembatalan['waktu']) ? ' pada ' . $pembatalan['waktu']->format('d/m/Y H:i') : '' }}
-                        </p>
+                @if($rekonsiliasiBelum)
+                <div role="alert" class="mb-3 p-3 rounded-[8px] bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 text-rose-700 dark:text-rose-300 text-xs">
+                    <p class="font-semibold">Penyelesaian terkunci: rekonsiliasi bahan belum seimbang.</p>
+                    <ul class="mt-1 list-disc pl-4">
+                        @foreach($rekonsiliasiBelum as $baris)
+                        <li>{{ $baris }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+                @endif
+                <script>
+                    function batchOutputSync(target, defaultBaik, defaultRusak) {
+                        return {
+                            target: parseInt(target, 10) || 0,
+                            baik: parseInt(defaultBaik, 10) || 0,
+                            rusak: parseInt(defaultRusak, 10) || 0,
+                            syncFromRusak() {
+                                let r = parseInt(this.rusak, 10);
+                                if (isNaN(r) || r < 0) r = 0;
+                                if (r > this.target) r = this.target;
+                                this.rusak = r;
+                                this.baik = this.target - r;
+                            },
+                            syncFromBaik() {
+                                let b = parseInt(this.baik, 10);
+                                if (isNaN(b) || b < 0) b = 0;
+                                if (b > this.target) b = this.target;
+                                this.baik = b;
+                                this.rusak = this.target - b;
+                            }
+                        };
+                    }
+                </script>
+                @if($batch->outputs->count() > 1)
+                <table class="tbl-rapi mb-3">
+                    <thead>
+                        <tr>
+                            <th scope="col">Produk Jadi</th>
+                            <th scope="col" class="num">Target</th>
+                            <th scope="col" class="num w-36">Qty Baik <span class="text-red-500">*</span></th>
+                            <th scope="col" class="num w-36">Qty Rusak</th>
+                            <th scope="col" class="mid w-28">Imbang</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($batch->outputs as $index => $out)
+                        @php
+                            $targetOut = (int) round((float) $out->qty_rencana);
+                            $defaultBaikOut = old("outputs.{$index}.qty_baik", $targetOut);
+                            $defaultRusakOut = old("outputs.{$index}.qty_rusak", 0);
+                        @endphp
+                        <tr class="baris" x-data="batchOutputSync({{ $targetOut }}, {{ (int) $defaultBaikOut }}, {{ (int) $defaultRusakOut }})">
+                            <td class="font-medium">
+                                <input type="hidden" name="outputs[{{ $index }}][id]" value="{{ $out->id }}">
+                                {{ $out->produk?->nama }}
+                                <span class="sub">{{ $out->produk?->sku }} · {{ $out->produk?->satuan }}</span>
+                            </td>
+                            <td class="num redup">
+                                {{ \App\Helpers\NumberHelper::formatQty($out->qty_rencana) }}
+                            </td>
+                            <td class="num">
+                                <input
+                                    type="number"
+                                    step="1"
+                                    min="0"
+                                    max="{{ $targetOut }}"
+                                    name="outputs[{{ $index }}][qty_baik]"
+                                    x-model.number="baik"
+                                    @input="syncFromBaik()"
+                                    onkeydown="if(event.key === '.' || event.key === ',') event.preventDefault()"
+                                    class="w-full text-right border border-[#e8e8e8] dark:border-border bg-white dark:bg-gray-900 text-[#101828] dark:text-white text-xs py-1.5 px-2 focus:border-[#111111] dark:focus:border-white outline-none tabular-nums rounded-[6px]"
+                                    required
+                                >
+                            </td>
+                            <td class="num">
+                                <input
+                                    type="number"
+                                    step="1"
+                                    min="0"
+                                    max="{{ $targetOut }}"
+                                    name="outputs[{{ $index }}][qty_rusak]"
+                                    x-model.number="rusak"
+                                    @input="syncFromRusak()"
+                                    onkeydown="if(event.key === '.' || event.key === ',') event.preventDefault()"
+                                    class="w-full text-right border border-[#e8e8e8] dark:border-border bg-white dark:bg-gray-900 text-[#101828] dark:text-white text-xs py-1.5 px-2 focus:border-[#111111] dark:focus:border-white outline-none tabular-nums rounded-[6px]"
+                                    required
+                                >
+                            </td>
+                            <td class="mid whitespace-nowrap">
+                                <span x-show="(baik + rusak) === target" class="inline-flex items-center gap-1 text-[11px] font-medium text-foreground bg-card dark:bg-card dark:text-foreground px-2 py-0.5 rounded-[6px] border border-border dark:border-border tabular-nums">
+                                    &check; Pas (<span x-text="target"></span>)
+                                </span>
+                                <span x-show="(baik + rusak) !== target" class="inline-flex items-center gap-1 text-[11px] font-medium text-rose-700 bg-rose-50 dark:bg-rose-500/10 dark:text-rose-400 px-2 py-0.5 rounded-[6px] border border-rose-200 dark:border-rose-500/20 tabular-nums" x-cloak>
+                                    &times; <span x-text="baik + rusak"></span>/<span x-text="target"></span>
+                                </span>
+                            </td>
+                        </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+                @else
+                @php
+                    $targetRencana = (int) round((float) $batch->qty_rencana);
+                    $defaultBaik = old('qty_baik', old('outputs.0.qty_baik', $targetRencana));
+                    $defaultRusak = old('qty_rusak', old('outputs.0.qty_rusak', 0));
+                @endphp
+                <div x-data="batchOutputSync({{ $targetRencana }}, {{ (int) $defaultBaik }}, {{ (int) $defaultRusak }})">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end mb-1">
+                        @if($batch->outputs->isNotEmpty())
+                            <input type="hidden" name="outputs[0][id]" value="{{ $batch->outputs->first()->id }}">
                         @endif
+                        <div>
+                            <label class="block text-xs font-medium text-text-active mb-1">
+                                Qty Baik ({{ $batch->produk?->satuan ?? 'Pcs' }}) <span class="text-rose-500">*</span>
+                            </label>
+                            <input
+                                type="number"
+                                step="1"
+                                min="0"
+                                max="{{ $targetRencana }}"
+                                name="{{ $batch->outputs->isNotEmpty() ? 'outputs[0][qty_baik]' : 'qty_baik' }}"
+                                x-model.number="baik"
+                                @input="syncFromBaik()"
+                                onkeydown="if(event.key === '.' || event.key === ',') event.preventDefault()"
+                                class="w-full border border-[#e8e8e8] dark:border-border bg-white dark:bg-gray-900 text-[#101828] dark:text-white text-xs py-1.5 px-2 focus:border-[#111111] dark:focus:border-white outline-none tabular-nums text-right rounded-[6px]"
+                                required
+                            >
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-text-active mb-1">
+                                Qty Rusak ({{ $batch->produk?->satuan ?? 'Pcs' }})
+                            </label>
+                            <input
+                                type="number"
+                                step="1"
+                                min="0"
+                                max="{{ $targetRencana }}"
+                                name="{{ $batch->outputs->isNotEmpty() ? 'outputs[0][qty_rusak]' : 'qty_rusak' }}"
+                                x-model.number="rusak"
+                                @input="syncFromRusak()"
+                                onkeydown="if(event.key === '.' || event.key === ',') event.preventDefault()"
+                                class="w-full border border-[#e8e8e8] dark:border-border bg-white dark:bg-gray-900 text-[#101828] dark:text-white text-xs py-1.5 px-2 focus:border-[#111111] dark:focus:border-white outline-none tabular-nums text-right rounded-[6px]"
+                                required
+                            >
+                        </div>
+                        <div>
+                            <x-button type="submit" variant="primary" size="sm" class="w-full" :disabled="$tambahanBelum !== [] || $rekonsiliasiBelum !== []">
+                                Simpan Hasil Batch
+                            </x-button>
+                        </div>
                     </div>
-                @endif
-            </x-card>
-
-            <!-- Ringkasan Info Sistem -->
-            <x-card variant="elevated" title="Informasi Sistem">
-                <div class="space-y-2 text-xs text-text-muted">
-                    <div class="flex justify-between">
-                        <span>No Batch</span>
-                        <span class="tabular-nums text-[#101828] dark:text-white font-medium">{{ $batch->no_batch }}</span>
-                    </div>
-                    <div class="flex justify-between">
-                        <span>Tipe Produk</span>
-                        <span class="capitalize text-[#101828] dark:text-white font-medium">{{ $batch->produk ? str_replace('_', ' ', $batch->produk->tipe) : 'Multi-Produk' }}</span>
-                    </div>
-                    <div class="flex justify-between">
-                        <span>Satuan Unit</span>
-                        <span class="text-[#101828] dark:text-white font-medium">{{ $batch->produk?->satuan ?? 'Unit' }}</span>
-                    </div>
-                    <div class="flex justify-between">
-                        <span>Dibuat Pada</span>
-                        <span class="text-[#101828] dark:text-white font-medium">{{ $batch->created_at->format('d/m/Y H:i') }}</span>
+                    <div class="flex items-center justify-between text-[11px] text-text-muted px-0.5 mt-1.5">
+                        <span>Target Rencana: <strong class="tabular-nums text-text-active">{{ $targetRencana }} {{ $batch->produk?->satuan ?? 'Pcs' }}</strong></span>
+                        <span :class="(baik + rusak) === target ? 'text-foreground dark:text-foreground font-medium' : 'text-rose-600 dark:text-rose-400 font-medium'">
+                            Total Input: <span class="tabular-nums" x-text="baik + rusak"></span> / <span class="tabular-nums" x-text="target"></span>
+                            <span x-show="(baik + rusak) === target" class="text-foreground dark:text-foreground ml-1">&check; Pas</span>
+                            <span x-show="(baik + rusak) !== target" class="text-rose-600 dark:text-rose-400 ml-1">&times; Wajib sama dengan target</span>
+                        </span>
                     </div>
                 </div>
-            </x-card>
-        </div>
+                @endif
+                @if($batch->outputs->count() > 1)
+                <div class="flex justify-end pt-2">
+                    <x-button type="submit" variant="primary" size="sm" :disabled="$tambahanBelum !== [] || $rekonsiliasiBelum !== []">
+                        Simpan Hasil Batch &amp; Selesaikan
+                    </x-button>
+                </div>
+                @endif
+            </form>
+        </x-card>
+        @endif
+        @endcan
+
+        <!-- Tabel Alokasi Bahan Baku (BOM Explode) -->
+        @php
+            $isBatchSelesai = $batch->status === 'selesai';
+            $isBatchRelease = $batch->status === 'release';
+            $sudahDiissue = $isBatchRelease || $isBatchSelesai;
+            $jumlahKolom = $isBatchSelesai ? 11 : ($isBatchRelease ? 7 : 6);
+            $angkaQty = fn ($v) => \App\Helpers\NumberHelper::formatQty($v);
+        @endphp
+        <x-lipat title="Alokasi Bahan Baku & Stok Gudang" :hint="$batch->alokasi->count() . ' komponen'" :open="! $sudahDiissue">
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Tabel Alokasi Bahan Baku">
+                <table class="tbl-rapi">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="lekat">Bahan</th>
+                            @if($sudahDiissue)
+                                <th scope="col" class="num">Di-Issue (BOM)</th>
+                                <th scope="col" class="num">Tambahan</th>
+                                <th scope="col" class="num">Total Bahan</th>
+                                @if($isBatchSelesai)
+                                    <th scope="col" class="num">Saldo Pasca-Issue</th>
+                                    <th scope="col">Waktu Dilepas</th>
+                                    <th scope="col" class="num">Terpakai</th>
+                                    <th scope="col" class="num">Loss</th>
+                                    <th scope="col" class="num">Kembali</th>
+                                    <th scope="col">Status</th>
+                                @else
+                                    <th scope="col" class="num">Stok Fisik Ops</th>
+                                    <th scope="col" class="num" title="Stok fisik di {{ $gudangPusat?->nama ?? 'Gudang Bahan Baku Pusat' }}">Stok GD BB Pusat</th>
+                                @endif
+                            @else
+                                <th scope="col" class="num">Kebutuhan</th>
+                                <th scope="col" class="num">Stok Fisik Ops</th>
+                                <th scope="col" class="num" title="Stok fisik di {{ $gudangPusat?->nama ?? 'Gudang Bahan Baku Pusat' }}">Stok GD BB Pusat</th>
+                                <th scope="col">Status</th>
+                            @endif
+                            <th scope="col"><span class="sr-only">Aksi</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($batch->alokasi as $a)
+                        @php
+                            $w = $earlyWarnings[$a->id] ?? null;
+                            $audit = $selesaiAudits[$a->id] ?? null;
+                            $satuan = $a->bahan->satuan ?? '';
+                        @endphp
+                        <tr class="baris">
+                            <td class="lekat font-medium">{{ $a->bahan->nama }}<span class="sub">{{ $a->bahan->sku }} · {{ $satuan }}</span></td>
+                            @if($sudahDiissue)
+                                @php
+                                    $qtyIssued = (float) ($audit['qty_issued'] ?? $a->qty_dialokasikan);
+                                    $qtyTambahan = (float) ($tambahanDiterima[$a->bahan_id] ?? 0);
+                                    $qtyMenunggu = (float) ($tambahanMenunggu[$a->bahan_id] ?? 0);
+                                @endphp
+                                <td class="num">{{ $angkaQty($qtyIssued) }}</td>
+                                <td class="num">
+                                    @if($qtyTambahan > 0) +{{ $angkaQty($qtyTambahan) }} @endif
+                                    @if($qtyMenunggu > 0)<span class="sub text-amber-600 dark:text-amber-400">{{ $angkaQty($qtyMenunggu) }} {{ $satuan }} menunggu</span>@endif
+                                    @if($qtyTambahan <= 0 && $qtyMenunggu <= 0)<span class="redup">-</span>@endif
+                                </td>
+                                <td class="num font-semibold">{{ $angkaQty($qtyIssued + $qtyTambahan) }}</td>
+                                @if($isBatchSelesai)
+                                    <td class="num">{{ $audit && $audit['saldo_pasca_issue'] !== null ? $angkaQty($audit['saldo_pasca_issue']) : '-' }}</td>
+                                    <td class="whitespace-nowrap tabular-nums redup">{{ $audit && $audit['released_at'] ? $audit['released_at']->format('d/m/Y H:i') : '-' }}</td>
+                                    <td class="num">
+                                        @if($audit && $audit['has_opname'])
+                                            {{ $angkaQty($audit['opname_aktual']) }}
+                                            @php $variance = (float) ($audit['opname_variance'] ?? 0); @endphp
+                                            <span class="sub">{{ abs($variance) < 0.0001 ? 'Sesuai BOM' : ($variance > 0 ? '+' : '-') . $angkaQty(abs($variance)) . ' ' . $satuan }}</span>
+                                        @else
+                                            <span class="redup">Belum opname</span>
+                                        @endif
+                                    </td>
+                                    @foreach(['qty_loss', 'qty_kembali'] as $kolom)
+                                        <td class="num">{{ ($audit[$kolom] ?? null) !== null ? $angkaQty($audit[$kolom]) : '-' }}</td>
+                                    @endforeach
+                                    <td>
+                                        @if($a->status === 'dilepas')
+                                            <x-badge variant="success" size="sm" :pill="true">Dilepas · Selesai</x-badge>
+                                        @else
+                                            <x-badge variant="neutral" :pill="true">{{ ucfirst($a->status) }}</x-badge>
+                                        @endif
+                                    </td>
+                                @else
+                                    <td class="num">{{ $angkaQty($w['stok_fisik_op'] ?? 0) }}</td>
+                                    <td class="num redup">{{ $angkaQty($w['stok_pusat'] ?? 0) }}</td>
+                                @endif
+                            @else
+                                <td class="num font-semibold">{{ $angkaQty($a->qty_dialokasikan) }}</td>
+                                <td class="num">{{ $w ? $angkaQty($w['stok_fisik_op']) : '-' }}</td>
+                                <td class="num redup">{{ $w ? $angkaQty($w['stok_pusat']) : '-' }}</td>
+                                <td>
+                                    @if($batch->status !== 'rencana')
+                                        <x-badge variant="gray">{{ ucfirst($a->status) }}</x-badge>
+                                    @elseif($w && $w['is_cukup_fisik'])
+                                        <x-badge variant="success" size="xs">Cukup</x-badge>
+                                    @else
+                                        <x-badge variant="danger" size="xs">Kurang {{ $angkaQty($w['kurang_fisik'] ?? 0) }}</x-badge>
+                                    @endif
+                                </td>
+                            @endif
+                            <td class="num"><a href="{{ route('stok.ledger', $a->bahan_id) }}" class="text-xs font-medium hover:underline" aria-label="Kartu Stok {{ $a->bahan->nama }}">Kartu Stok</a></td>
+                        </tr>
+                        @empty
+                        <tr><td colspan="{{ $jumlahKolom }}" class="mid redup">Resep BOM untuk produk ini belum dikonfigurasi.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </x-lipat>
+
+        <!-- Rekap Pemenuhan Bahan per Batch (FR-PRD-05, TC-41) -->
+        @if($showProgresPemenuhan ?? !empty($rekapBahan))
+        <x-card variant="elevated" title="Progres Pemenuhan Bahan Baku" :noPadding="true">
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Progres Pemenuhan Bahan Baku">
+                <table class="tbl-rapi">
+                    <thead>
+                        <tr>
+                            <th scope="col">Bahan</th>
+                            <th scope="col" class="num">{{ $batch->status === 'release' ? 'Kebutuhan Tambahan' : 'Kebutuhan BOM' }}</th>
+                            <th scope="col" class="num">Diminta</th>
+                            <th scope="col" class="num">Diterima</th>
+                            <th scope="col" class="num">Kekurangan</th>
+                            <th scope="col">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($rekapBahan as $rb)
+                        @php $sisa = max(0, $rb['kebutuhan'] - $rb['diterima']); @endphp
+                        <tr class="baris">
+                            <td class="font-medium">{{ $rb['nama'] }}<span class="sub">{{ $rb['sku'] }} · {{ $rb['satuan'] }}</span></td>
+                            <td class="num">{{ \App\Helpers\NumberHelper::formatQty($rb['kebutuhan']) }}</td>
+                            <td class="num">{{ \App\Helpers\NumberHelper::formatQty($rb['diminta']) }}</td>
+                            <td class="num">{{ \App\Helpers\NumberHelper::formatQty($rb['diterima']) }}</td>
+                            <td class="num {{ $sisa > 0 ? 'font-semibold' : 'redup' }}">{{ $sisa > 0 ? \App\Helpers\NumberHelper::formatQty($sisa) : '-' }}</td>
+                            <td>
+                                @if($rb['diterima'] >= $rb['kebutuhan'])
+                                    <x-badge variant="success" size="xs">Lengkap</x-badge>
+                                @elseif($rb['diminta'] >= $rb['kebutuhan'])
+                                    <x-badge variant="primary" size="xs">{{ $batch->status === 'release' ? 'Menunggu' : 'Dikirim' }}</x-badge>
+                                @else
+                                    <x-badge variant="warning" size="xs">Kurang diminta</x-badge>
+                                @endif
+                            </td>
+                        </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </x-card>
+        @endif
+
+        <!-- Card: Dokumen Request & Transfer Terkait -->
+        @php
+            $hasRelatedDocs = ($batch->stockRequests && $batch->stockRequests->isNotEmpty()) ||
+                              ($batch->modernTransfers && $batch->modernTransfers->isNotEmpty());
+        @endphp
+        @if($hasRelatedDocs)
+        <x-lipat title="Dokumen Request & Transfer Terkait" :hint="($batch->stockRequests->count() + $batch->modernTransfers->count()) . ' dokumen'">
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Dokumen Request dan Transfer">
+                <table class="tbl-rapi">
+                    <thead>
+                        <tr>
+                            <th scope="col">Dokumen</th>
+                            <th scope="col">Dari</th>
+                            <th scope="col">Ke</th>
+                            <th scope="col">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($batch->stockRequests as $sr)
+                        <tr class="baris">
+                            <td class="whitespace-nowrap">
+                                <a href="{{ route('requests.show', $sr) }}" class="tabular-nums font-medium hover:underline">{{ $sr->no_request }}</a>
+                                <span class="sub">Request</span>
+                            </td>
+                            <td class="redup">{{ $sr->gudangPemohon?->nama ?? '-' }}</td>
+                            <td class="redup">{{ $sr->gudangTujuan?->nama ?? '-' }}</td>
+                            <td><x-badge :variant="$sr->status" size="xs">{{ ucfirst(str_replace('_', ' ', $sr->status)) }}</x-badge></td>
+                        </tr>
+                        @endforeach
+                        @foreach($batch->modernTransfers as $trf)
+                        <tr class="baris">
+                            <td class="whitespace-nowrap">
+                                <a href="{{ route('transfers.show', $trf) }}" class="tabular-nums font-medium hover:underline">{{ $trf->no_transaksi }}</a>
+                                <span class="sub">Transfer</span>
+                            </td>
+                            <td class="redup">{{ $trf->gudangAsal?->nama ?? '-' }}</td>
+                            <td class="redup">{{ $trf->gudangTujuan?->nama ?? '-' }}</td>
+                            <td><x-badge :variant="$trf->status" size="xs">{{ ucfirst($trf->status) }}</x-badge></td>
+                        </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </x-lipat>
+        @endif
+
+        {{-- Riwayat Penyesuaian Bahan (penguapan, tumpah, dll.) --}}
+        @if(!empty($riwayatPenyesuaian))
+        @php
+            $alasanLabels = ['penguapan' => 'Penguapan', 'tumpah' => 'Tumpah', 'susut' => 'Susut / selisih takar', 'rusak' => 'Bahan rusak', 'lainnya' => 'Lainnya'];
+        @endphp
+        <x-lipat title="Riwayat Penyesuaian Bahan" :hint="count($riwayatPenyesuaian) . ' penyesuaian'">
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Riwayat Penyesuaian Bahan">
+                <table class="tbl-rapi">
+                    <thead>
+                        <tr>
+                            <th scope="col">Waktu</th>
+                            <th scope="col">Alasan</th>
+                            <th scope="col">Bahan Tambahan</th>
+                            <th scope="col">Request</th>
+                            <th scope="col">Evidence</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($riwayatPenyesuaian as $adj)
+                        <tr class="baris">
+                            <td class="whitespace-nowrap tabular-nums">
+                                {{ $adj['waktu']?->format('d/m/Y H:i') }}
+                                <span class="sub">{{ $adj['oleh'] }}</span>
+                            </td>
+                            <td class="max-w-64 wrap-break-word">
+                                {{ $alasanLabels[$adj['alasan']] ?? ucfirst((string) $adj['alasan']) }}
+                                @if(filled($adj['catatan']))<span class="sub">{{ $adj['catatan'] }}</span>@endif
+                            </td>
+                            <td>
+                                @forelse($adj['items'] as $it)
+                                    <div class="tabular-nums whitespace-nowrap">{{ $it->produk?->nama ?? '-' }} <span class="redup">+{{ \App\Helpers\NumberHelper::formatQty($it->qty_diminta) }} {{ $it->produk?->satuan }}</span></div>
+                                @empty
+                                    <span class="redup">-</span>
+                                @endforelse
+                            </td>
+                            <td class="whitespace-nowrap">
+                                @if($adj['request'])
+                                    <a href="{{ route('requests.show', $adj['request']) }}" class="tabular-nums font-medium hover:underline">{{ $adj['request']->no_request }}</a>
+                                    <span class="sub">{{ ucfirst(str_replace('_', ' ', $adj['request']->status)) }}</span>
+                                @else
+                                    <span class="redup">-</span>
+                                @endif
+                            </td>
+                            <td>
+                                @php $evidences = $adj['items']->filter(fn ($it) => filled($it->evidence_path)); @endphp
+                                @if($adj['request']?->evidence_path)
+                                    <a href="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($adj['request']->evidence_path) }}" target="_blank" rel="noopener" class="block whitespace-nowrap font-medium hover:underline">Lihat file</a>
+                                @endif
+                                @foreach($evidences as $it)
+                                    <a href="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($it->evidence_path) }}" target="_blank" rel="noopener" class="block whitespace-nowrap font-medium hover:underline">{{ $it->produk?->nama }}</a>
+                                @endforeach
+                                @if(! $adj['request']?->evidence_path && $evidences->isEmpty())
+                                    <span class="redup">-</span>
+                                @endif
+                            </td>
+                        </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </x-lipat>
+        @endif
     </div>
 
     <!-- Log & Jejak Riwayat Audit Dokumen Batch -->
