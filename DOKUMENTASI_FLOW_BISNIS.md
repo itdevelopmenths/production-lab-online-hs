@@ -260,9 +260,11 @@ Contoh kartu stok (PO 100):
 |---|---|---|
 | Baik 90, rusak 10 | Masuk 100, Keluar 10 | 90 |
 | Baik 90, kurang kirim 10 | Masuk 90 | 90 |
-| Baik 200, free 100 | Masuk 200 | 200 |
+| Baik 200, free 100 | Masuk 100 (Pembelian), Masuk 100 (Free) | 200 |
 | Baik 120, retur 20 | Masuk 100 | 100 |
 | Baik 0, rusak 100 | Masuk 100, Keluar 100 | 0 |
+
+Barang free dicatat sebagai baris Masuk tersendiri. Seluruh qty diterima dari baris PO berharga Rp0 juga tercatat free. Barang free tidak bernilai dan tidak menurunkan HPP (lihat [5.4](#54-rumus-stok-aktual-stok-berjalan-status-peringatan--hierarki-hpp)).
 
 Penerimaan lama tanpa rincian tetap memakai aturan lama (selisih kurang dihitung rusak).
 
@@ -377,11 +379,12 @@ Menu **Stok & Mutasi** adalah pusat pemantauan fisik dan nilai persediaan di sel
 
 1. **Tabel Saldo Stok (`Stok Aktual` vs `Stok Berjalan`):**
    - Dapat disaring per gudang spesifik atau per kelompok jenis gudang (*Bahan Baku*, *Operasional*, *Fulfillment*) serta kategori barang.
+   - Filter tanggal **Dari** / **Sampai** (boleh salah satu, inklusif) hanya menampilkan barang yang bergerak di Kartu Stok pada rentang itu, dengan kolom **Masuk**, **Masuk Free**, dan **Keluar**. Stok Aktual, Status, dan Nilai Stok tetap posisi hari ini. Rentang yang sama dibawa ke Kartu Stok.
    - Menampilkan **Batas Min (Analisa)**, **Stok Aktual** (fisik di rak), **Stok Berjalan** (barang yang sedang dalam perjalanan menuju gudang tersebut), **Status** (`ORDER` merah vs `AMAN` hijau), **HPP**, dan **Nilai Stok**.
 2. **Kartu Stok & Log Pergerakan:**
    - Menyajikan riwayat kronologis setiap mutasi **MASUK (IN)** dan **KELUAR (OUT)**, lengkap dengan **Saldo Sebelum $\rightarrow$ Saldo Sesudah**, nama petugas, waktu transaksi, dan nomor dokumen sumbernya (PO, Transfer, Batch Produksi, atau Opname).
 3. **Mutasi Manual & Opname Fisik:**
-   - **Mutasi Manual:** Mencatat penyesuaian masuk/keluar langsung dengan alasan wajib.
+   - **Mutasi Manual:** Mencatat penyesuaian masuk/keluar langsung dengan alasan wajib. Tipe **Masuk (IN) – Free** dipakai untuk barang bonus.
    - **Opname Fisik:** Pengguna cukup memasukkan **Jumlah Fisik Aktual** hasil perhitungan di rak. Sistem otomatis menghitung selisihnya ($\Delta = \text{Jumlah Fisik Baru} - \text{Saldo Sistem Saat Ini}$) dan mencatat penyesuaian `MASUK` (jika $\Delta > 0$) atau `KELUAR` (jika $\Delta < 0$) di Kartu Stok.
    - Untuk barang yang dicatat per lokasi rak, aturan mutasi dan opname berbeda; lihat [5.12](#512-lokasi-rak).
 4. **HPP Produk Jadi (Menu Terpisah):**
@@ -571,14 +574,18 @@ Pada layar **Stok & Mutasi**, setiap baris barang pada suatu gudang dihitung seb
 4. **Urutan Penentuan Harga Pokok (HPP) & Nilai Stok:**
    - **Untuk Bahan Baku & Kemasan:** Sistem menentukan HPP menggunakan urutan prioritas otomatis:
      1. **Prioritas 1:** **Average HPP global** dari seluruh PO yang sudah diterima gudang. Satu nilai berlaku untuk semua gudang:
-        $$\text{HPP Average} = \frac{\sum_{\text{PO diterima}} (\text{HPP per Satuan Dasar}_i \times \text{Qty}_i)}{\sum_{\text{PO diterima}} \text{Qty}_i}$$
+        $$\text{HPP Average} = \frac{\sum_{\text{PO diterima}} (\text{HPP per Satuan Dasar}_i \times \text{Qty Dibayar}_i)}{\sum_{\text{PO diterima}} \text{Qty Dibayar}_i}$$
+        Qty Dibayar = qty diterima tanpa barang free. Baris PO berharga Rp0 (harga total dikurangi diskon = 0) adalah free dan tidak ikut dihitung. Baris lama yang berharga tetapi HPP per satuannya masih 0 bukan free, hanya tidak ikut rata-rata.
         Setiap kali penerimaan PO diposting, nilai ini juga disimpan ke Master Produk (`harga_hpp`).
      2. **Prioritas 2:** Harga HPP bawaan pada Master Produk.
      3. **Prioritas 3:** Harga per satuan pada Analisa Lokal / Impor.
    - **Untuk Produk Jadi:** Dihitung otomatis dari akumulasi biaya resep (BOM):
      $$\text{HPP Produk Jadi} = \sum_{i \in \text{Resep BOM}} \Big(\text{Takaran per Unit}_i \times \text{HPP Bahan}_i\Big)$$
    - **Nilai Stok Rupiah:**
-     $$\text{Nilai Stok} = \text{Stok Aktual} \times \text{HPP}$$
+     $$\text{Nilai Stok} = \text{Stok Aktual} \times \text{HPP} \times \text{Porsi Bayar}$$
+     $$\text{Porsi Bayar} = \frac{\text{Masuk Bayar}}{\text{Masuk Bayar} + \text{Masuk Free}}$$
+     Dihitung per barang (sama di semua gudang) dari seluruh riwayat. **Masuk Free:** rincian "Free / Bonus Supplier", qty diterima dari baris PO Rp0, dan Mutasi Manual "Masuk – Free". **Masuk Bayar:** qty diterima PO selain free, Mutasi Manual dan opname masuk, serta hasil batch produk jadi. Transfer, retur, dan sisa produksi tidak dihitung. Tanpa barang free, Porsi Bayar = 1.
+     Contoh: beli 100 @ Rp500 + free 100, nilai 200 unit = Rp50.000; setelah terpakai 50, nilai 150 unit = Rp37.500.
 
 ---
 
