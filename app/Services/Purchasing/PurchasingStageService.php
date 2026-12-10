@@ -702,7 +702,7 @@ class PurchasingStageService
                         'Penerimaan PO ' . $po->no_po,
                         $selesai,
                         lokasi: $this->lotPenerimaan($bardat, $item),
-                        isFree: (float) $item->poItem->hpp_per_satuan <= 0
+                        isFree: $item->poItem->isFree()
                     );
                 }
             }
@@ -760,7 +760,7 @@ class PurchasingStageService
 
         // Baris PO berharga Rp0 seluruhnya free; selain itu hanya rincian "free".
         $rincianFree = $item->rincian->where('jenis', 'free');
-        $qtyFree = (float) $item->poItem->hpp_per_satuan <= 0
+        $qtyFree = $item->poItem->isFree()
             ? $stok['masuk']
             : min($stok['masuk'], round((float) $rincianFree->sum('qty'), 2));
         $qtyBeli = round($stok['masuk'] - $qtyFree, 2);

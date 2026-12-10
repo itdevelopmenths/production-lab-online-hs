@@ -194,6 +194,16 @@ class PurchasingKondisiUnloadingTest extends TestCase
         $this->assertTrue($kartu[0]->is_free);
     }
 
+    public function test_baris_po_berharga_tanpa_hpp_bukan_free(): void
+    {
+        $po = $this->poAtUnloading();
+        $po->items[0]->update(['hpp_per_satuan' => 0]);
+        $this->terima($po, 100, []);
+        $this->stages->completeStage8($po, $this->gudangUser, now(), null, 'RESI-1');
+
+        $this->assertFalse(KartuStok::where('referensi_id', $po->id)->firstOrFail()->is_free);
+    }
+
     public function test_kartu_stok_menampilkan_label_pembelian_dan_free(): void
     {
         $po = $this->poAtUnloading();

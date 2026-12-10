@@ -119,11 +119,15 @@ class AverageHppTest extends TestCase
         $this->assertEquals(500.0, $stok->averagePoHppMap([$this->alkohol->id])[$this->alkohol->id]);
         $this->assertEquals(0.5, $this->porsi());
 
-        // Baris dengan hpp 0 tetapi harga_total terisi tidak boleh dihitung sebesar harga kotor
+        // Baris lama: hpp belum terhitung tetapi ada harganya. Bukan free, dan tidak menurunkan maupun menaikkan HPP.
         $poAnomali = $this->makePo('PO-FREE-3', $gudang, 'selesai', 100, 0);
         $poAnomali->items()->update(['harga_total' => 99999]);
         $this->assertEquals(500.0, $stok->averagePoHppMap([$this->alkohol->id])[$this->alkohol->id]);
-        $this->assertEqualsWithDelta(0.3333, $this->porsi(), 0.0001);
+        $this->assertEqualsWithDelta(2 / 3, $this->porsi(), 0.0001);
+
+        // Diskon 100% = benar-benar free.
+        $poAnomali->items()->update(['diskon' => 99999]);
+        $this->assertEqualsWithDelta(1 / 3, $this->porsi(), 0.0001);
     }
 
     public function test_free_di_rincian_penerimaan_tidak_menurunkan_hpp_dan_nilai_stok_proporsional(): void

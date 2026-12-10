@@ -102,6 +102,15 @@ class PurchaseOrderItem extends Model
         return (float) $this->harga_total - (float) $this->diskon + (float) $this->ppn + (float) $this->ongkir + (float) $this->adjustment;
     }
 
+    /**
+     * Barang free = baris tanpa nilai beli. Baris lama yang HPP-nya belum terhitung tetapi ada harganya bukan free.
+     * Padanan SQL-nya ada di StokService::penerimaanPoPerProduk.
+     */
+    public function isFree(): bool
+    {
+        return (float) $this->hpp_per_satuan <= 0 && (float) $this->harga_total - (float) $this->diskon <= 0;
+    }
+
     /** Harga per satuan (HPP) = netTotal / qty, dengan fallback ke produk harga_hpp jika ada. */
     public function hargaPerSatuan(): float
     {

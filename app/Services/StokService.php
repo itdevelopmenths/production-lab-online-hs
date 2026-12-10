@@ -159,6 +159,7 @@ class StokService
      * - PO berstatus `selesai` tanpa dokumen penerimaan (data lama) memakai qty pesanan.
      * - PO dibatalkan tidak dihitung.
      * - Barang free tidak ikut dibobot, sehingga tidak menurunkan HPP (lihat penerimaanPoPerProduk).
+     * - Baris berharga yang HPP-nya belum terhitung (data lama) juga tidak dibobot.
      *
      * @param  array<int>  $produkIds  Jika kosong, hitung untuk seluruh produk yang punya PO
      * @return array<int, float> [produk_id => hpp_average]
@@ -167,7 +168,7 @@ class StokService
     {
         $result = [];
         foreach ($this->penerimaanPoPerProduk($produkIds) as $row) {
-            $qty = (float) $row->qty_bayar;
+            $qty = (float) $row->qty_berharga;
             if ($qty > 0) {
                 $avg = round((float) $row->total_nilai / $qty, 4);
                 if ($avg > 0) {
@@ -232,10 +233,11 @@ class StokService
 
     /**
      * Qty diterima dari PO per produk, dipecah dibayar dan free. Free = rincian "free" pada penerimaan,
-     * atau seluruh qty baris PO berharga Rp0.
+     * atau seluruh qty baris PO berharga Rp0 (lihat PurchaseOrderItem::isFree).
+     * `qty_berharga` = qty dibayar yang HPP-nya diketahui, pembagi HPP rata-rata.
      *
      * @param  array<int>  $produkIds
-     * @return Collection<int, object{produk_id: int, total_nilai: float, qty_bayar: float, qty_free: float}>
+     * @return Collection<int, object{produk_id: int, total_nilai: float, qty_bayar: float, qty_berharga: float, qty_free: float}>
      */
     private function penerimaanPoPerProduk(array $produkIds): Collection
     {
@@ -257,7 +259,7 @@ class StokService
 
         $qtyEfektif = "CASE WHEN rcv.po_item_id IS NOT NULL THEN rcv.qty_terima WHEN po.status = 'selesai' THEN poi.qty ELSE 0 END";
         // Tanpa LEAST/GREATEST agar jalan di PostgreSQL dan SQLite.
-        $qtyFree = "CASE WHEN poi.hpp_per_satuan <= 0 THEN ({$qtyEfektif})
+        $qtyFree = "CASE WHEN poi.hpp_per_satuan <= 0 AND poi.harga_total - poi.diskon <= 0 THEN ({$qtyEfektif})
                          WHEN fr.qty_free IS NULL THEN 0
                          WHEN fr.qty_free > ({$qtyEfektif}) THEN ({$qtyEfektif})
                          ELSE fr.qty_free END";
@@ -274,6 +276,7 @@ class StokService
                 'poi.produk_id',
                 DB::raw("SUM(poi.hpp_per_satuan * (({$qtyEfektif}) - ({$qtyFree}))) as total_nilai"),
                 DB::raw("SUM(({$qtyEfektif}) - ({$qtyFree})) as qty_bayar"),
+                DB::raw("SUM(CASE WHEN poi.hpp_per_satuan > 0 THEN ({$qtyEfektif}) - ({$qtyFree}) ELSE 0 END) as qty_berharga"),
                 DB::raw("SUM({$qtyFree}) as qty_free")
             )
             ->get();
