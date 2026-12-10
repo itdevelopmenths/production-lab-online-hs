@@ -209,6 +209,7 @@ class StokController extends Controller
 
         // 5. Pre-fetch HPP Map dari StokService (identik dengan modal & dropdown purchasing)
         $hppMap = $this->stok->resolveHppMap();
+        $porsiBayar = $canSeePrice ? $this->stok->porsiBayarMap() : [];
 
         // Query stok dengan scoping gudang/kategori
         $query = Stok::query()
@@ -331,13 +332,14 @@ class StokController extends Controller
 
                 return $this->formatHpp($hpp);
             })
-            ->addColumn('nilai_stok', function ($s) use ($hppMap, $canSeePrice) {
+            ->addColumn('nilai_stok', function ($s) use ($hppMap, $porsiBayar, $canSeePrice) {
                 if (! $canSeePrice) {
                     return '—';
                 }
                 // Pakai HPP presisi penuh (4 desimal tersimpan); pembulatan 2 desimal hanya di hasil akhir (formatNilaiStok).
                 $hpp = (float) ($hppMap[$s->produk_id] ?? 0);
-                $nilai = (float) $s->qty_saat_ini * $hpp;
+                // Barang free tidak bernilai: hanya porsi yang dibayar yang dikalikan HPP.
+                $nilai = (float) $s->qty_saat_ini * $hpp * ($porsiBayar[$s->produk_id] ?? 1.0);
 
                 return $this->formatNilaiStok($nilai);
             })

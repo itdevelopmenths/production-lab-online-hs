@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\BarangDatang;
 use App\Models\BarangDatangItem;
+use App\Models\BarangDatangRincian;
 use App\Models\Gudang;
+use App\Models\KartuStok;
 use App\Models\MasterDataAudit;
 use App\Models\Produk;
 use App\Models\PurchaseOrder;
@@ -93,8 +95,19 @@ class AverageHppTest extends TestCase
         $this->assertEquals(400.0, app(StokService::class)->averagePoHppMap([$this->alkohol->id])[$this->alkohol->id]);
     }
 
-    public function test_item_gratis_menurunkan_rata_rata_dan_harga_kotor_tidak_dipakai_sebagai_fallback(): void
+    private function bersihkanKartu(): void
     {
+        KartuStok::where('produk_id', $this->alkohol->id)->delete();
+    }
+
+    private function porsi(): float
+    {
+        return app(StokService::class)->porsiBayarMap([$this->alkohol->id])[$this->alkohol->id] ?? 1.0;
+    }
+
+    public function test_item_gratis_tidak_menurunkan_hpp(): void
+    {
+        $this->bersihkanKartu();
         $gudang = Gudang::where('tipe', 'bahan_baku')->firstOrFail();
         $this->makePo('PO-FREE-1', $gudang, 'selesai', 100, 500);
 
@@ -102,15 +115,72 @@ class AverageHppTest extends TestCase
         $poGratis = $this->makePo('PO-FREE-2', $gudang, 'selesai', 100, 0);
         $this->assertEquals(0.0, (float) $poGratis->items()->first()->hpp_per_satuan);
 
-        // (500 × 100 + 0 × 100) / 200 = 250
         $stok = app(StokService::class);
-        $this->assertEquals(250.0, $stok->averagePoHppMap([$this->alkohol->id])[$this->alkohol->id]);
+        $this->assertEquals(500.0, $stok->averagePoHppMap([$this->alkohol->id])[$this->alkohol->id]);
+        $this->assertEquals(0.5, $this->porsi());
 
         // Baris dengan hpp 0 tetapi harga_total terisi tidak boleh dihitung sebesar harga kotor
         $poAnomali = $this->makePo('PO-FREE-3', $gudang, 'selesai', 100, 0);
         $poAnomali->items()->update(['harga_total' => 99999]);
-        // (500 × 100) / 300 = 166,6667
-        $this->assertEquals(166.6667, $stok->averagePoHppMap([$this->alkohol->id])[$this->alkohol->id]);
+        $this->assertEquals(500.0, $stok->averagePoHppMap([$this->alkohol->id])[$this->alkohol->id]);
+        $this->assertEqualsWithDelta(0.3333, $this->porsi(), 0.0001);
+    }
+
+    public function test_free_di_rincian_penerimaan_tidak_menurunkan_hpp_dan_nilai_stok_proporsional(): void
+    {
+        $this->bersihkanKartu();
+        $gudang = Gudang::where('tipe', 'bahan_baku')->firstOrFail();
+        $po = $this->makePo('PO-FR-1', $gudang, 'berjalan', 100, 500);
+        $this->postReceipt($po, 200);
+        BarangDatangRincian::create([
+            'bardat_item_id' => BarangDatangItem::where('po_item_id', $po->items()->value('id'))->value('id'),
+            'jenis' => 'free', 'qty' => 100, 'catatan' => 'bonus',
+        ]);
+
+        $this->assertEquals(500.0, app(StokService::class)->averagePoHppMap([$this->alkohol->id])[$this->alkohol->id]);
+        $this->assertEquals(0.5, $this->porsi());
+
+        app(StokService::class)->setAbsolut($this->alkohol->id, $gudang->id, 150, 'fixture');
+        $this->bersihkanKartu();
+
+        $row = collect($this->actingAs(User::where('email', 'manager@heavenscent.id')->firstOrFail())
+            ->getJson(route('stok.data', ['gudang_id' => $gudang->id]))->json('data'))->firstWhere('sku', 'ALK-01');
+        $this->assertSame('Rp 500', $row['hpp']);
+        $this->assertSame('Rp 37.500,00', $row['nilai_stok']);
+    }
+
+    public function test_porsi_bayar_dari_mutasi_manual_dan_opname(): void
+    {
+        $this->bersihkanKartu();
+        $gudang = Gudang::where('tipe', 'bahan_baku')->firstOrFail();
+        $stok = app(StokService::class);
+
+        $stok->masuk($this->alkohol->id, $gudang->id, 100, 'mutasi_manual', isFree: true);
+        $this->assertEquals(0.0, $this->porsi());
+
+        $stok->masuk($this->alkohol->id, $gudang->id, 100, 'mutasi_manual');
+        $this->assertEquals(0.5, $this->porsi());
+
+        $stok->setAbsolut($this->alkohol->id, $gudang->id, $stok->saldo($this->alkohol->id, $gudang->id) + 100, 'opname');
+        $this->assertEqualsWithDelta(2 / 3, $this->porsi(), 0.0001);
+
+        // Sisa produksi bahan dan transfer tidak dihitung.
+        $stok->masuk($this->alkohol->id, $gudang->id, 500, 'batch_produksi');
+        $stok->masuk($this->alkohol->id, $gudang->id, 500, 'transfer');
+        $this->assertEqualsWithDelta(2 / 3, $this->porsi(), 0.0001);
+    }
+
+    public function test_hasil_batch_produk_jadi_dihitung_sebagai_barang_bayar(): void
+    {
+        $produk = Produk::where('tipe', 'produk_jadi')->firstOrFail();
+        $gudang = Gudang::where('tipe', 'fulfillment')->firstOrFail();
+        KartuStok::where('produk_id', $produk->id)->delete();
+        $stok = app(StokService::class);
+
+        $stok->masuk($produk->id, $gudang->id, 90, 'batch_produksi');
+        $stok->masuk($produk->id, $gudang->id, 10, 'mutasi_manual', isFree: true);
+
+        $this->assertEquals(0.9, $stok->porsiBayarMap([$produk->id])[$produk->id]);
     }
 
     public function test_sync_harga_hpp_tercatat_di_audit_master_data(): void

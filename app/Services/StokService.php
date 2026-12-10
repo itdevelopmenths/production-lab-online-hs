@@ -11,6 +11,7 @@ use App\Services\Lokasi\LokasiKonteks;
 use App\Services\Lokasi\LokasiService;
 use App\Services\Stok\LapisanKonteks;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -151,50 +152,22 @@ class StokService
     /**
      * Average HPP global per produk dari PO yang barangnya benar-benar diterima, satu nilai untuk semua gudang:
      *
-     *   HPP Average = Σ (hpp_per_satuan × qty_diterima) ÷ Σ qty_diterima
+     *   HPP Average = Σ (hpp_per_satuan × qty_dibayar) ÷ Σ qty_dibayar
      *
      * - Bobot = qty_diterima dari dokumen barang datang berstatus `diposting` (bukan qty pesanan),
      *   sehingga barang yang kurang kirim tidak menurunkan HPP.
      * - PO berstatus `selesai` tanpa dokumen penerimaan (data lama) memakai qty pesanan.
      * - PO dibatalkan tidak dihitung.
-     * - Item gratis (hpp_per_satuan = 0) tetap masuk penyebut sehingga ikut menurunkan rata-rata.
+     * - Barang free tidak ikut dibobot, sehingga tidak menurunkan HPP (lihat penerimaanPoPerProduk).
      *
      * @param  array<int>  $produkIds  Jika kosong, hitung untuk seluruh produk yang punya PO
      * @return array<int, float> [produk_id => hpp_average]
      */
     public function averagePoHppMap(array $produkIds = []): array
     {
-        $received = DB::table('barang_datang_items as bdi')
-            ->join('barang_datang as bd', 'bd.id', '=', 'bdi.bardat_id')
-            ->join('purchase_orders as rpo', 'rpo.id', '=', 'bd.po_id')
-            ->where(function ($q) {
-                $q->where('bd.status_posting', 'diposting')
-                    ->orWhere('rpo.status', 'selesai');
-            })
-            ->groupBy('bdi.po_item_id')
-            ->select('bdi.po_item_id', DB::raw('SUM(bdi.qty_diterima) as qty_terima'));
-
-        $qtyEfektif = "CASE WHEN rcv.po_item_id IS NOT NULL THEN rcv.qty_terima WHEN po.status = 'selesai' THEN poi.qty ELSE 0 END";
-
-        $query = DB::table('purchase_order_items as poi')
-            ->join('purchase_orders as po', 'po.id', '=', 'poi.po_id')
-            ->leftJoinSub($received, 'rcv', 'rcv.po_item_id', '=', 'poi.id')
-            ->where('po.status', '!=', 'dibatalkan')
-            ->whereRaw("({$qtyEfektif}) > 0")
-            ->groupBy('poi.produk_id')
-            ->select(
-                'poi.produk_id',
-                DB::raw("SUM(poi.hpp_per_satuan * ({$qtyEfektif})) as total_nilai"),
-                DB::raw("SUM({$qtyEfektif}) as total_qty")
-            );
-
-        if (! empty($produkIds)) {
-            $query->whereIn('poi.produk_id', $produkIds);
-        }
-
         $result = [];
-        foreach ($query->get() as $row) {
-            $qty = (float) $row->total_qty;
+        foreach ($this->penerimaanPoPerProduk($produkIds) as $row) {
+            $qty = (float) $row->qty_bayar;
             if ($qty > 0) {
                 $avg = round((float) $row->total_nilai / $qty, 4);
                 if ($avg > 0) {
@@ -204,6 +177,106 @@ class StokService
         }
 
         return $result;
+    }
+
+    /**
+     * Porsi stok yang dibayar per produk (0..1), pengali Nilai Stok:
+     *
+     *   porsi_bayar = masuk_bayar ÷ (masuk_bayar + masuk_free)
+     *
+     * Dari seluruh riwayat: penerimaan PO, Mutasi Manual / opname masuk, dan hasil batch produk jadi.
+     * Transfer, retur, dan sisa produksi bahan tidak dihitung karena hanya memindahkan barang yang sudah dimiliki.
+     *
+     * @param  array<int>  $produkIds  Jika kosong, hitung untuk seluruh produk
+     * @return array<int, float> hanya produk yang punya barang free; produk lain berarti 1
+     */
+    public function porsiBayarMap(array $produkIds = []): array
+    {
+        $bayar = [];
+        $free = [];
+
+        foreach ($this->penerimaanPoPerProduk($produkIds) as $row) {
+            $bayar[(int) $row->produk_id] = (float) $row->qty_bayar;
+            $free[(int) $row->produk_id] = (float) $row->qty_free;
+        }
+
+        $ledger = DB::table('kartu_stok as k')
+            ->join('produk as p', 'p.id', '=', 'k.produk_id')
+            ->where('k.tipe', 'in')
+            ->where(function ($q) {
+                $q->where('k.referensi_tipe', 'mutasi_manual')
+                    ->orWhere(fn ($batch) => $batch->where('k.referensi_tipe', 'batch_produksi')->where('p.tipe', 'produk_jadi'));
+            })
+            ->when(! empty($produkIds), fn ($q) => $q->whereIn('k.produk_id', $produkIds))
+            ->groupBy('k.produk_id')
+            ->select('k.produk_id')
+            ->selectRaw('SUM(CASE WHEN k.is_free THEN 0 ELSE k.qty END) as qty_bayar')
+            ->selectRaw('SUM(CASE WHEN k.is_free THEN k.qty ELSE 0 END) as qty_free')
+            ->get();
+
+        foreach ($ledger as $row) {
+            $id = (int) $row->produk_id;
+            $bayar[$id] = ($bayar[$id] ?? 0) + (float) $row->qty_bayar;
+            $free[$id] = ($free[$id] ?? 0) + (float) $row->qty_free;
+        }
+
+        $result = [];
+        foreach ($free as $id => $qtyFree) {
+            if ($qtyFree > 0) {
+                $result[$id] = $bayar[$id] / ($bayar[$id] + $qtyFree);
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Qty diterima dari PO per produk, dipecah dibayar dan free. Free = rincian "free" pada penerimaan,
+     * atau seluruh qty baris PO berharga Rp0.
+     *
+     * @param  array<int>  $produkIds
+     * @return Collection<int, object{produk_id: int, total_nilai: float, qty_bayar: float, qty_free: float}>
+     */
+    private function penerimaanPoPerProduk(array $produkIds): Collection
+    {
+        $dokumenDiterima = fn () => DB::table('barang_datang_items as bdi')
+            ->join('barang_datang as bd', 'bd.id', '=', 'bdi.bardat_id')
+            ->join('purchase_orders as rpo', 'rpo.id', '=', 'bd.po_id')
+            ->where(function ($q) {
+                $q->where('bd.status_posting', 'diposting')
+                    ->orWhere('rpo.status', 'selesai');
+            })
+            ->groupBy('bdi.po_item_id');
+
+        $received = $dokumenDiterima()->select('bdi.po_item_id', DB::raw('SUM(bdi.qty_diterima) as qty_terima'));
+
+        $rincianFree = $dokumenDiterima()
+            ->join('barang_datang_rincian as r', 'r.bardat_item_id', '=', 'bdi.id')
+            ->where('r.jenis', 'free')
+            ->select('bdi.po_item_id', DB::raw('SUM(r.qty) as qty_free'));
+
+        $qtyEfektif = "CASE WHEN rcv.po_item_id IS NOT NULL THEN rcv.qty_terima WHEN po.status = 'selesai' THEN poi.qty ELSE 0 END";
+        // Tanpa LEAST/GREATEST agar jalan di PostgreSQL dan SQLite.
+        $qtyFree = "CASE WHEN poi.hpp_per_satuan <= 0 THEN ({$qtyEfektif})
+                         WHEN fr.qty_free IS NULL THEN 0
+                         WHEN fr.qty_free > ({$qtyEfektif}) THEN ({$qtyEfektif})
+                         ELSE fr.qty_free END";
+
+        return DB::table('purchase_order_items as poi')
+            ->join('purchase_orders as po', 'po.id', '=', 'poi.po_id')
+            ->leftJoinSub($received, 'rcv', 'rcv.po_item_id', '=', 'poi.id')
+            ->leftJoinSub($rincianFree, 'fr', 'fr.po_item_id', '=', 'poi.id')
+            ->where('po.status', '!=', 'dibatalkan')
+            ->whereRaw("({$qtyEfektif}) > 0")
+            ->when(! empty($produkIds), fn ($q) => $q->whereIn('poi.produk_id', $produkIds))
+            ->groupBy('poi.produk_id')
+            ->select(
+                'poi.produk_id',
+                DB::raw("SUM(poi.hpp_per_satuan * (({$qtyEfektif}) - ({$qtyFree}))) as total_nilai"),
+                DB::raw("SUM(({$qtyEfektif}) - ({$qtyFree})) as qty_bayar"),
+                DB::raw("SUM({$qtyFree}) as qty_free")
+            )
+            ->get();
     }
 
     /**
