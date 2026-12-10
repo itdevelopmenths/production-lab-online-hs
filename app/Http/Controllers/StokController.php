@@ -418,7 +418,7 @@ class StokController extends Controller
         $data = $request->validate([
             'produk_id' => ['required', 'exists:produk,id'],
             'gudang_id' => ['required', 'exists:gudang,id'],
-            'tipe' => ['required', Rule::in(['in', 'out'])],
+            'tipe' => ['required', Rule::in(['in', 'in_free', 'out'])],
             'qty' => ['required', 'numeric', 'gt:0', new QtyBulat],
             'catatan' => ['nullable', 'string', 'max:255'],
         ]);
@@ -430,8 +430,8 @@ class StokController extends Controller
         $lokasi = $this->konteksLokasi($request, $data);
 
         try {
-            if ($data['tipe'] === 'in') {
-                $this->stok->masuk($data['produk_id'], $data['gudang_id'], (float) $data['qty'], 'mutasi_manual', null, $data['catatan'] ?? null, lokasi: $lokasi);
+            if ($data['tipe'] !== 'out') {
+                $this->stok->masuk($data['produk_id'], $data['gudang_id'], (float) $data['qty'], 'mutasi_manual', null, $data['catatan'] ?? null, lokasi: $lokasi, isFree: $data['tipe'] === 'in_free');
             } else {
                 $this->stok->keluar($data['produk_id'], $data['gudang_id'], (float) $data['qty'], 'mutasi_manual', null, $data['catatan'] ?? null, lokasi: $lokasi);
             }
