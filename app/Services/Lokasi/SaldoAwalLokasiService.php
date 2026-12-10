@@ -178,6 +178,57 @@ class SaldoAwalLokasiService
             ->values();
     }
 
+    /**
+     * Jalan pintas tanpa CSV: stok sistem yang belum punya lokasi dijadikan lot di Area Penerimaan.
+     * Stok gudang tidak berubah. Selisih minus dan desimal dibiarkan untuk dibereskan lewat Stock Opname.
+     *
+     * @return array{lot: int, total: float, desimal: array<int, string>}
+     */
+    public function isiSelisihKeRcv(int $gudangId, string $tanggalFifo): array
+    {
+        return DB::transaction(function () use ($gudangId, $tanggalFifo) {
+            Gudang::lockForUpdate()->findOrFail($gudangId);
+
+            if (Gudang::whereKey($gudangId)->where('pakai_lokasi_rak', true)->exists()) {
+                throw ValidationException::withMessages(['selisih' => 'Lokasi rak sudah aktif; selisih tidak bisa lagi dimasukkan ke RCV.']);
+            }
+
+            // Kunci stok agar tidak berubah antara hitung selisih dan simpan lot.
+            Stok::where('gudang_id', $gudangId)->lockForUpdate()->get(['produk_id']);
+
+            $lebih = $this->selisih($gudangId)->where('selisih', '>', 0);
+            $barangRak = Produk::whereIn('id', $lebih->pluck('produk_id'))
+                ->whereHas('kategori', fn ($q) => $q->where('dicatat_di_rak', true))
+                ->pluck('id');
+
+            [$bulat, $desimal] = $lebih->whereIn('produk_id', $barangRak)
+                ->partition(fn (array $baris) => floor($baris['selisih']) == $baris['selisih']);
+
+            if ($bulat->isEmpty()) {
+                throw ValidationException::withMessages(['selisih' => $desimal->isEmpty()
+                    ? 'Tidak ada selisih lebih yang bisa dimasukkan ke RCV.'
+                    : 'Selisih desimal tidak bisa masuk rak: '.$desimal->take(20)->pluck('sku')->implode(', ').'. Bulatkan dulu lewat Stock Opname.']);
+            }
+
+            $rcv = $this->lokasiRak->areaPenerimaan($gudangId);
+
+            foreach ($bulat as $baris) {
+                // Lot RCV bertanggal sama bisa sudah ada dari muat CSV.
+                $identitas = ['lokasi_id' => $rcv->id, 'produk_id' => $baris['produk_id'], 'sumber_tipe' => 'saldo_awal', 'sumber_id' => ''];
+                $lot = StokLokasi::where($identitas)->whereDate('tanggal_fifo', $tanggalFifo)->first()
+                    ?? new StokLokasi($identitas + ['gudang_id' => $gudangId, 'tanggal_fifo' => $tanggalFifo, 'qty_sisa' => 0]);
+                $lot->qty_sisa = round($lot->qty_sisa + $baris['selisih'], 2);
+                $lot->save();
+            }
+
+            return [
+                'lot' => $bulat->count(),
+                'total' => round($bulat->sum('selisih'), 2),
+                'desimal' => $desimal->pluck('sku')->values()->all(),
+            ];
+        });
+    }
+
     public function aktifkan(int $gudangId): void
     {
         if (! config('lokasi.aktivasi_dibuka')) {

@@ -78,6 +78,7 @@ Route::middleware('auth')->group(function () {
     Route::prefix('gudang/{gudang}/lokasi')->name('gudang.lokasi.')->group(function () {
         Route::get('/', [GudangLokasiController::class, 'show'])->middleware('can:lokasi.kelola')->name('show');
         Route::post('muat', [GudangLokasiController::class, 'muat'])->middleware('can:lokasi.kelola')->name('muat');
+        Route::post('isi-rcv', [GudangLokasiController::class, 'isiRcv'])->middleware('can:lokasi.kelola')->name('isi-rcv');
         Route::post('aktifkan', [GudangLokasiController::class, 'aktifkan'])->middleware('can:lokasi.koreksi')->name('aktifkan');
         Route::post('nonaktifkan', [GudangLokasiController::class, 'nonaktifkan'])->middleware('can:lokasi.koreksi')->name('nonaktifkan');
     });

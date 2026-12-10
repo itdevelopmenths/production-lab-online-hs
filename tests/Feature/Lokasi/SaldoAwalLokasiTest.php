@@ -415,4 +415,112 @@ class SaldoAwalLokasiTest extends TestCase
         $this->post(route('gudang.lokasi.aktifkan', $this->pusat))->assertForbidden();
         $this->post(route('gudang.lokasi.nonaktifkan', $this->pusat))->assertForbidden();
     }
+
+    public function test_selisih_lebih_masuk_ke_rcv_tanpa_mengubah_stok(): void
+    {
+        $this->stok(100);
+        $this->muat("B-RAK-1,01/11/2026,x,RB01-L01-B01,30\n");
+        $kartu = KartuStok::count();
+
+        $hasil = $this->saldoAwal->isiSelisihKeRcv($this->pusat->id, '2026-11-05');
+
+        $this->assertSame(['lot' => 1, 'total' => 70.0, 'desimal' => []], $hasil);
+        $lot = StokLokasi::where('lokasi_id', $this->rcv->id)->firstOrFail();
+        $this->assertSame([70.0, '2026-11-05'], [(float) $lot->qty_sisa, $lot->tanggal_fifo->toDateString()]);
+        $this->assertSame(100.0, $this->saldoRak());
+        $this->assertSame($kartu, KartuStok::count());
+        $this->assertTrue($this->saldoAwal->selisih($this->pusat->id)->isEmpty());
+
+        $this->saldoAwal->aktifkan($this->pusat->id);
+        $this->assertSame(1, MutasiLokasi::where('referensi_tipe', 'saldo_awal')->where('ke_lokasi_id', $this->rcv->id)->count());
+    }
+
+    public function test_isi_rcv_menambah_lot_rcv_bertanggal_sama(): void
+    {
+        $this->stok(15);
+        $this->muat("B-RAK-1,01/11/2026,x,RCV,10\n");
+
+        $this->saldoAwal->isiSelisihKeRcv($this->pusat->id, '2026-11-01');
+
+        $this->assertSame([15.0], StokLokasi::pluck('qty_sisa')->map(fn ($q) => (float) $q)->all());
+    }
+
+    public function test_isi_rcv_melewati_selisih_desimal_minus_dan_bukan_barang_rak(): void
+    {
+        $desimal = $this->produkRak('B-DESIMAL');
+        $minus = $this->produkRak('B-MINUS');
+        $this->stok(5);
+        $this->stok(2.5, $desimal);
+        $this->stok(10, $minus);
+        $this->muat("B-MINUS,01/11/2026,x,RB01-L01-B01,12\n");
+        // Kategori diubah setelah dimuat: barangnya tidak boleh ditambah ke rak lagi.
+        $bukanRak = $this->produkRak('B-LEPAS');
+        $this->stok(8, $bukanRak);
+        $this->isiLotMentah($bukanRak, 3);
+        $bukanRak->update(['kategori_id' => Kategori::create(['nama' => 'Bukan Rak', 'dicatat_di_rak' => false])->id]);
+
+        $hasil = $this->saldoAwal->isiSelisihKeRcv($this->pusat->id, '2026-11-05');
+
+        $this->assertSame(['lot' => 1, 'total' => 5.0, 'desimal' => ['B-DESIMAL']], $hasil);
+        $this->assertSame([0.0, 12.0, 3.0], [$this->saldoRak($desimal), $this->saldoRak($minus), $this->saldoRak($bukanRak)]);
+    }
+
+    public function test_isi_rcv_ditolak_bila_tidak_ada_selisih_lebih_atau_sudah_aktif(): void
+    {
+        $this->assertStringContainsString('Tidak ada selisih lebih', $this->ditolakIsi());
+
+        $this->stok(2.5);
+        $this->assertStringContainsString('B-RAK-1', $this->ditolakIsi());
+
+        $this->pusat->forceFill(['pakai_lokasi_rak' => true])->save();
+        $this->assertStringContainsString('sudah aktif', $this->ditolakIsi());
+        $this->assertSame(0, StokLokasi::count());
+    }
+
+    public function test_tombol_isi_rcv_di_halaman(): void
+    {
+        $this->get(route('gudang.lokasi.show', $this->pusat))->assertDontSee('Masukkan selisih ke RCV');
+
+        $this->stok(210);
+        $this->get(route('gudang.lokasi.show', $this->pusat))->assertSee('Masukkan selisih ke RCV');
+
+        $this->post(route('gudang.lokasi.isi-rcv', $this->pusat), ['tanggal_fifo' => now()->addDay()->toDateString()])
+            ->assertSessionHasErrors('tanggal_fifo');
+        $this->assertSame(0, StokLokasi::count());
+
+        $this->post(route('gudang.lokasi.isi-rcv', $this->pusat), ['tanggal_fifo' => now()->toDateString()])
+            ->assertRedirect(route('gudang.lokasi.show', $this->pusat))
+            ->assertSessionHas('success', '1 lot dimasukkan ke RCV, total 210 pcs.');
+        $this->assertSame(210.0, $this->saldoRak());
+    }
+
+    public function test_isi_rcv_butuh_izin_kelola_lokasi(): void
+    {
+        $this->stok(5);
+        $data = ['tanggal_fifo' => now()->toDateString()];
+
+        $this->actingAs(User::where('email', 'purchasing@heavenscent.id')->firstOrFail());
+        $this->post(route('gudang.lokasi.isi-rcv', $this->pusat), $data)->assertForbidden();
+
+        $this->actingAs(User::where('email', 'gudang@heavenscent.id')->firstOrFail());
+        $this->post(route('gudang.lokasi.isi-rcv', $this->pusat), $data)->assertSessionHas('success');
+    }
+
+    private function ditolakIsi(): string
+    {
+        try {
+            $this->saldoAwal->isiSelisihKeRcv($this->pusat->id, '2026-11-05');
+        } catch (ValidationException $e) {
+            return implode(' ', $e->errors()['selisih']);
+        }
+        $this->fail('Seharusnya ditolak.');
+    }
+
+    private function isiLotMentah(Produk $produk, float $qty): void
+    {
+        StokLokasi::create([
+            'gudang_id' => $this->pusat->id, 'lokasi_id' => $this->binA->id, 'produk_id' => $produk->id,
+            'tanggal_fifo' => '2026-11-01', 'qty_sisa' => $qty, 'sumber_tipe' => 'saldo_awal', 'sumber_id' => '',
+        ]);
+    }
 }

@@ -71,7 +71,18 @@
     </x-card>
     @endunless
 
-    <x-card title="Laporan Selisih" subtitle="Stok sistem dibandingkan jumlah per lokasi. Bereskan lewat Stock Opname sebelum aktivasi." :noPadding="true">
+    <x-card title="Laporan Selisih" subtitle="Stok sistem dibandingkan jumlah per lokasi. Bereskan selisih sebelum aktivasi." :noPadding="true">
+        @if (! $gudang->pakai_lokasi_rak && $selisih->contains(fn ($baris) => $baris['selisih'] > 0))
+            <form method="POST" action="{{ route('gudang.lokasi.isi-rcv', $gudang) }}" class="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3" onsubmit="return confirm('Masukkan semua selisih lebih ke RCV? Stok gudang tidak berubah.')">
+                @csrf
+                <label class="flex flex-wrap items-center gap-2 text-sm">
+                    Tanggal FIFO
+                    <input type="date" name="tanggal_fifo" required max="{{ now()->toDateString() }}" value="{{ old('tanggal_fifo', now()->toDateString()) }}" class="rounded-md border border-border px-2 py-1 text-sm">
+                </label>
+                <x-button type="submit" variant="secondary" size="sm">Masukkan selisih ke RCV</x-button>
+                <p class="w-full text-xs text-text-muted">Selisih lebih menjadi lot di RCV dengan satu tanggal FIFO. Selisih minus dan desimal dibereskan lewat Stock Opname. Muat CSV sesudahnya akan mengganti hasilnya.</p>
+            </form>
+        @endif
         <div tabindex="0" role="region" aria-label="Laporan Selisih" class="overflow-x-auto">
             <table class="w-full text-sm">
                 <thead>

@@ -61,6 +61,25 @@ class GudangLokasiController extends Controller
         return redirect()->route('gudang.lokasi.show', $gudang)->with('success', $pesan)->with('ringkasan_saldo', $pesan);
     }
 
+    public function isiRcv(Request $request, Gudang $gudang): RedirectResponse
+    {
+        $this->pastikanAkses($gudang);
+        $data = $request->validate(
+            ['tanggal_fifo' => ['required', 'date_format:Y-m-d', 'before_or_equal:today']],
+            [],
+            ['tanggal_fifo' => 'Tanggal FIFO'],
+        );
+
+        $hasil = $this->saldoAwal->isiSelisihKeRcv($gudang->id, $data['tanggal_fifo']);
+
+        $pesan = "{$hasil['lot']} lot dimasukkan ke RCV, total ".number_format($hasil['total'], 0, ',', '.').' pcs.';
+        if ($hasil['desimal'] !== []) {
+            $pesan .= ' Dilewati karena desimal: '.implode(', ', $hasil['desimal']).'.';
+        }
+
+        return redirect()->route('gudang.lokasi.show', $gudang)->with('success', $pesan)->with('ringkasan_saldo', $pesan);
+    }
+
     public function aktifkan(Gudang $gudang): RedirectResponse
     {
         $this->pastikanAkses($gudang);
