@@ -960,6 +960,7 @@ class PurchasingController extends Controller
                             'barang_datang_item',
                             (string) $bardatItem->id,
                         ),
+                        isFree: (float) $item->hpp_per_satuan <= 0,
                     );
                 }
             }

@@ -607,7 +607,11 @@ class StokController extends Controller
         return DataTables::eloquent($query)
             ->editColumn('tanggal', fn ($k) => $k->tanggal->format('d/m/Y'))
             ->addColumn('gudang_nama', fn ($k) => $k->gudang?->nama)
-            ->editColumn('tipe', fn ($k) => strtoupper($k->tipe))
+            ->editColumn('tipe', fn ($k) => match (true) {
+                $k->tipe === 'in' && $k->is_free => 'IN · Free',
+                $k->tipe === 'in' && in_array($k->referensi_tipe, ['pembelian', 'purchase_order'], true) => 'IN · Pembelian',
+                default => strtoupper($k->tipe),
+            })
             ->editColumn('qty', fn ($k) => $this->formatQty((float) $k->qty) . ' ' . $produk->satuan)
             ->editColumn('saldo_setelah', fn ($k) => $this->formatQty((float) $k->saldo_setelah) . ' ' . $produk->satuan)
             ->editColumn('referensi_tipe', fn ($k) => $this->formatReferenceLink($k->referensi_tipe, $k->referensi_id))

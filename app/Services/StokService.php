@@ -28,9 +28,9 @@ class StokService
     /**
      * Catat mutasi masuk (in). Menambah saldo gudang + append kartu stok.
      */
-    public function masuk(int $produkId, int $gudangId, float $qty, string $referensiTipe, string|int|null $referensiId = null, ?string $catatan = null, ?Carbon $tanggal = null, ?LapisanKonteks $lapisan = null, ?LokasiKonteks $lokasi = null): KartuStok
+    public function masuk(int $produkId, int $gudangId, float $qty, string $referensiTipe, string|int|null $referensiId = null, ?string $catatan = null, ?Carbon $tanggal = null, ?LapisanKonteks $lapisan = null, ?LokasiKonteks $lokasi = null, bool $isFree = false): KartuStok
     {
-        return $this->post('in', $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal, lapisan: $lapisan, lokasi: $lokasi);
+        return $this->post('in', $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal, lapisan: $lapisan, lokasi: $lokasi, isFree: $isFree);
     }
 
     /**
@@ -80,13 +80,13 @@ class StokService
         return $stok ? (float) $stok->qty_saat_ini : 0.0;
     }
 
-    private function post(string $tipe, int $produkId, int $gudangId, float $qty, string $referensiTipe, string|int|null $referensiId = null, ?string $catatan = null, ?Carbon $tanggal = null, ?LapisanKonteks $lapisan = null, ?LokasiKonteks $lokasi = null): KartuStok
+    private function post(string $tipe, int $produkId, int $gudangId, float $qty, string $referensiTipe, string|int|null $referensiId = null, ?string $catatan = null, ?Carbon $tanggal = null, ?LapisanKonteks $lapisan = null, ?LokasiKonteks $lokasi = null, bool $isFree = false): KartuStok
     {
         if ($qty <= 0) {
             throw new RuntimeException('Qty mutasi stok harus lebih dari 0.');
         }
 
-        return DB::transaction(function () use ($tipe, $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal, $lapisan, $lokasi) {
+        return DB::transaction(function () use ($tipe, $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal, $lapisan, $lokasi, $isFree) {
             $row = DB::table('stok')->lockForUpdate()
                 ->where('produk_id', $produkId)->where('gudang_id', $gudangId)->first();
             $saldo = $row ? (float) $row->qty_saat_ini : 0.0;
@@ -121,6 +121,7 @@ class StokService
                 'produk_id' => $produkId,
                 'gudang_id' => $gudangId,
                 'tipe' => $tipe,
+                'is_free' => $isFree,
                 'qty' => $qty,
                 'saldo_setelah' => $saldoBaru,
                 'referensi_tipe' => $referensiTipe,

@@ -81,15 +81,15 @@ class PurchasingKondisiUnloadingTest extends TestCase
 
     public static function kasusProvider(): array
     {
-        // fisik, rincian, kondisi, [[tipe, qty]] kartu stok, tambah stok
+        // fisik, rincian, kondisi, [[tipe, qty, is_free]] kartu stok, tambah stok
         return [
-            'sesuai' => [100, [], 'sesuai', [['in', 100]], 100],
-            'rusak' => [90, [['rusak', 10]], 'tidak_sesuai_rugi', [['in', 100], ['out', 10]], 90],
-            'kurang kirim' => [90, [['kurang_kirim', 10]], 'tidak_sesuai_rugi', [['in', 90]], 90],
-            'free' => [200, [['free', 100]], 'tidak_sesuai_untung', [['in', 200]], 200],
-            'retur' => [120, [['retur', 20]], 'tidak_sesuai_untung', [['in', 100]], 100],
-            'semua rusak' => [0, [['rusak', 100]], 'tidak_sesuai_rugi', [['in', 100], ['out', 100]], 0],
-            'free dan rusak' => [190, [['free', 100], ['rusak', 10]], 'campuran', [['in', 200], ['out', 10]], 190],
+            'sesuai' => [100, [], 'sesuai', [['in', 100, false]], 100],
+            'rusak' => [90, [['rusak', 10]], 'tidak_sesuai_rugi', [['in', 100, false], ['out', 10, false]], 90],
+            'kurang kirim' => [90, [['kurang_kirim', 10]], 'tidak_sesuai_rugi', [['in', 90, false]], 90],
+            'free' => [200, [['free', 100]], 'tidak_sesuai_untung', [['in', 100, false], ['in', 100, true]], 200],
+            'retur' => [120, [['retur', 20]], 'tidak_sesuai_untung', [['in', 100, false]], 100],
+            'semua rusak' => [0, [['rusak', 100]], 'tidak_sesuai_rugi', [['in', 100, false], ['out', 100, false]], 0],
+            'free dan rusak' => [190, [['free', 100], ['rusak', 10]], 'campuran', [['in', 100, false], ['in', 100, true], ['out', 10, false]], 190],
         ];
     }
 
@@ -108,8 +108,8 @@ class PurchasingKondisiUnloadingTest extends TestCase
         $this->stages->completeStage8($po, $this->gudangUser, now(), null, 'RESI-1');
 
         $baris = KartuStok::where('referensi_id', $po->id)->get()
-            ->sortBy(fn ($k) => $k->tipe === 'in' ? 0 : 1)->values();
-        $this->assertEquals($kartu, $baris->map(fn ($k) => [$k->tipe, (float) $k->qty])->all());
+            ->sortBy(fn ($k) => ($k->tipe === 'in' ? 0 : 2) + (int) $k->is_free)->values();
+        $this->assertEquals($kartu, $baris->map(fn ($k) => [$k->tipe, (float) $k->qty, (bool) $k->is_free])->all());
         $this->assertEquals($awal + $tambah, $stok->saldo($item->produk_id, $this->gudang->id));
         $this->assertEquals($tambah, (float) $bardat->items()->first()->qty_diterima);
         if ($tambah > 0) {
@@ -180,6 +180,32 @@ class PurchasingKondisiUnloadingTest extends TestCase
             'qty' => 120.0,
             'catatan' => $item->keterangan_selisih,
         ]], $item->barisRincian()->all());
+    }
+
+    public function test_baris_po_rp0_masuk_seluruhnya_sebagai_free(): void
+    {
+        $po = $this->poAtUnloading();
+        $po->items[0]->update(['harga_total' => 0, 'hpp_per_satuan' => 0]);
+        $this->terima($po, 100, []);
+        $this->stages->completeStage8($po, $this->gudangUser, now(), null, 'RESI-1');
+
+        $kartu = KartuStok::where('referensi_id', $po->id)->get();
+        $this->assertCount(1, $kartu);
+        $this->assertTrue($kartu[0]->is_free);
+    }
+
+    public function test_kartu_stok_menampilkan_label_pembelian_dan_free(): void
+    {
+        $po = $this->poAtUnloading();
+        $this->terima($po, 200, [['free', 100]]);
+        $this->stages->completeStage8($po, $this->gudangUser, now(), null, 'RESI-1');
+
+        $tipe = $this->actingAs(User::where('email', 'manager@heavenscent.id')->firstOrFail())
+            ->getJson(route('stok.ledger.data', ['produk' => $po->items[0]->produk_id, 'gudang_id' => $this->gudang->id]))
+            ->json('data.*.tipe');
+
+        $this->assertContains('IN · Pembelian', $tipe);
+        $this->assertContains('IN · Free', $tipe);
     }
 
     public function test_tautan_kartu_stok_penerimaan_menuju_halaman_po(): void

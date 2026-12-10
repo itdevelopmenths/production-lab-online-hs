@@ -17,6 +17,7 @@ class KartuStok extends Model
         'produk_id',
         'gudang_id',
         'tipe',
+        'is_free',
         'qty',
         'saldo_setelah',
         'referensi_tipe',
@@ -27,6 +28,7 @@ class KartuStok extends Model
 
     protected $casts = [
         'tanggal' => 'date',
+        'is_free' => 'boolean',
         'qty' => 'decimal:2',
         'saldo_setelah' => 'decimal:2',
     ];

@@ -701,7 +701,8 @@ class PurchasingStageService
                         $po->id,
                         'Penerimaan PO ' . $po->no_po,
                         $selesai,
-                        lokasi: $this->lotPenerimaan($bardat, $item)
+                        lokasi: $this->lotPenerimaan($bardat, $item),
+                        isFree: (float) $item->poItem->hpp_per_satuan <= 0
                     );
                 }
             }
@@ -747,7 +748,7 @@ class PurchasingStageService
         );
     }
 
-    /** Satu baris MASUK per barang, lalu satu baris KELUAR per baris rusak/susut/reject. */
+    /** Baris MASUK pembelian dan/atau free per barang, lalu satu baris KELUAR per baris rusak/susut/reject. */
     private function postingRincian(PurchaseOrder $po, BarangDatangItem $item, int $gudangId, Carbon $tanggal, LokasiKonteks $lot): void
     {
         $stok = $this->rincianService->hitungStok((float) $item->qty_fisik, $item->rincian);
@@ -757,16 +758,39 @@ class PurchasingStageService
 
         $produkId = $item->poItem->produk_id;
 
-        if ($stok['masuk'] > 0) {
+        // Baris PO berharga Rp0 seluruhnya free; selain itu hanya rincian "free".
+        $rincianFree = $item->rincian->where('jenis', 'free');
+        $qtyFree = (float) $item->poItem->hpp_per_satuan <= 0
+            ? $stok['masuk']
+            : min($stok['masuk'], round((float) $rincianFree->sum('qty'), 2));
+        $qtyBeli = round($stok['masuk'] - $qtyFree, 2);
+
+        if ($qtyBeli > 0) {
             $this->stokService->masuk(
                 $produkId,
                 $gudangId,
-                $stok['masuk'],
+                $qtyBeli,
                 'pembelian',
                 $po->id,
-                Str::limit($this->rincianService->catatanMasuk($po->no_po, $item->rincian), 250),
+                Str::limit($this->rincianService->catatanMasuk($po->no_po, $item->rincian->where('jenis', '!=', 'free')), 250),
                 $tanggal,
                 lokasi: $lot
+            );
+        }
+
+        if ($qtyFree > 0) {
+            $alasan = $rincianFree->pluck('catatan')->filter()->implode('; ');
+
+            $this->stokService->masuk(
+                $produkId,
+                $gudangId,
+                $qtyFree,
+                'pembelian',
+                $po->id,
+                Str::limit("Free penerimaan PO {$po->no_po}".($alasan !== '' ? ": {$alasan}" : ''), 250),
+                $tanggal,
+                lokasi: $lot,
+                isFree: true
             );
         }
 

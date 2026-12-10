@@ -4,6 +4,7 @@ namespace Tests\Feature\Lokasi;
 
 use App\Models\BarangDatang;
 use App\Models\Gudang;
+use App\Models\KartuStok;
 use App\Models\PoStage;
 use App\Models\PurchaseOrder;
 use App\Models\StokLokasi;
@@ -104,6 +105,17 @@ class PenerimaanKeRakTest extends TestCase
         $this->assertSame('barang_datang_item', $lot->sumber_tipe);
         $this->assertSame($bardat->fresh()->tanggal_terima->toDateString(), $lot->tanggal_fifo->toDateString());
         $this->assertEquals(95, $lot->qty_sisa);
+        $this->assertRakSamaDenganStok();
+    }
+
+    public function test_free_dan_rusak_masuk_ke_satu_lot_rcv(): void
+    {
+        $po = $this->poAtUnloading();
+        $this->terima($po, 115, [['free', 20], ['rusak', 5]]);
+        $this->stages->completeStage8($po, $this->gudangUser, now(), null, 'RESI-1');
+
+        $this->assertEquals(115, StokLokasi::where('lokasi_id', $this->rcv->id)->firstOrFail()->qty_sisa);
+        $this->assertSame(1, KartuStok::where('referensi_id', $po->id)->where('is_free', true)->count());
         $this->assertRakSamaDenganStok();
     }
 
