@@ -58,6 +58,7 @@ class LokasiRakController extends Controller
                 }
 
                 $detail = json_encode([
+                    'id' => $l->id,
                     'url' => route('lokasi-rak.update', $l),
                     'rak' => $l->rak,
                     'level' => $l->level,

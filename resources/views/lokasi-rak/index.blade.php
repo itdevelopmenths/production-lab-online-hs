@@ -1,12 +1,27 @@
+@php
+    // Modal yang ditolak dibuka lagi dengan isiannya.
+    $modalLama = old('_modal');
+    $formLama = $modalLama === 'lokasi' ? [
+        'id' => old('_lokasi_id') ?: null,
+        'url' => old('_lokasi_id') ? route('lokasi-rak.update', (int) old('_lokasi_id')) : null,
+        'rak' => old('rak') ?? '',
+        'level' => old('level') ?? '',
+        'bin' => old('bin') ?? '',
+        'tipe' => old('tipe') ?? 'simpan',
+        'is_active' => (bool) old('is_active', true),
+        'keterangan' => old('keterangan') ?? '',
+    ] : null;
+@endphp
 <x-app-layout title="Lokasi Rak">
     <div x-data="{
-            formOpen: false,
-            importOpen: false,
-            kosong: { url: null, rak: '', level: '', bin: '', tipe: 'simpan', is_active: true, keterangan: '' },
+            formOpen: @js($modalLama === 'lokasi'),
+            importOpen: @js($modalLama === 'import-lokasi'),
+            ditolak: true,
+            kosong: { id: null, url: null, rak: '', level: '', bin: '', tipe: 'simpan', is_active: true, keterangan: '' },
             form: {},
         }"
-        x-init="form = { ...kosong }"
-        @ubah-lokasi.window="form = { ...$event.detail }; formOpen = true">
+        x-init="form = @js($formLama) || { ...kosong }"
+        @ubah-lokasi.window="form = { ...$event.detail }; ditolak = false; formOpen = true">
     <x-page-header
         title="Master Lokasi Rak"
         subtitle="Daftar bin penyimpanan per gudang"
@@ -16,7 +31,7 @@
             @if ($dipilih)
             <a href="{{ route('gudang.lokasi.show', $dipilih->id) }}" class="text-sm font-medium underline underline-offset-4">Saldo Awal &amp; Aktivasi</a>
             <x-button type="button" @click="importOpen = true" variant="secondary" size="sm">Import CSV</x-button>
-            <x-button type="button" @click="form = { ...kosong }; formOpen = true" variant="primary" size="sm">Tambah Lokasi</x-button>
+            <x-button type="button" @click="form = { ...kosong }; ditolak = false; formOpen = true" variant="primary" size="sm">Tambah Lokasi</x-button>
             @endif
         </x-slot:actions>
     </x-page-header>
@@ -52,8 +67,13 @@
     <form method="POST" :action="form.url || '{{ route('lokasi-rak.store') }}'">
         @csrf
         <input type="hidden" name="_method" value="PUT" :disabled="! form.url">
+        <input type="hidden" name="_modal" value="lokasi">
+        <input type="hidden" name="_lokasi_id" :value="form.id">
         <input type="hidden" name="gudang_id" value="{{ $dipilih->id }}">
         <x-modal name="formOpen" title="Lokasi Rak" :subtitle="$dipilih->nama" maxWidth="lg">
+            @if ($modalLama === 'lokasi')
+                <div x-show="ditolak">@include('partials.modal-error')</div>
+            @endif
             @include('lokasi-rak._form')
             <x-slot:footer>
                 <x-button type="button" variant="secondary" size="sm" @click="formOpen = false">Batal</x-button>
@@ -65,7 +85,11 @@
     <form method="POST" action="{{ route('lokasi-rak.import') }}" enctype="multipart/form-data">
         @csrf
         <input type="hidden" name="gudang_id" value="{{ $dipilih->id }}">
+        <input type="hidden" name="_modal" value="import-lokasi">
         <x-modal name="importOpen" title="Import CSV" :subtitle="$dipilih->nama" maxWidth="lg">
+            @if ($modalLama === 'import-lokasi')
+                @include('partials.modal-error')
+            @endif
             <p class="text-xs text-text-muted">Kolom wajib: Kode Lokasi, Rak, Level, Bin. Kolom lain diabaikan. Kode yang sudah ada dilewati.</p>
             <input type="file" name="file" accept=".csv,text/csv" required class="text-sm">
             <x-slot:footer>

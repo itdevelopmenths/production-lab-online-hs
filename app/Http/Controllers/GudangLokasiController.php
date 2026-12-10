@@ -57,6 +57,10 @@ class GudangLokasiController extends Controller
             $pesan .= ' '.count($hasil['barang_baru']).' barang baru: '.implode(', ', $hasil['barang_baru']).'.';
         }
 
+        if ($hasil['dinolkan'] !== []) {
+            $pesan .= ' Stok '.count($hasil['dinolkan']).' barang yang tidak ada lagi di file dinolkan: '.implode(', ', $hasil['dinolkan']).'.';
+        }
+
         // Notifikasi sukses hilang sendiri setelah beberapa detik; ringkasan perlu bisa dicocokkan.
         return redirect()->route('gudang.lokasi.show', $gudang)->with('success', $pesan)->with('ringkasan_saldo', $pesan);
     }

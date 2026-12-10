@@ -63,7 +63,7 @@
                             </select>
                         </label>
                     @endif
-                    <p class="w-full text-xs text-text-muted">Memuat ulang tidak menghapus stok atau barang dari muat sebelumnya. Untuk barang yang salah: nolkan dulu lewat Stock Opname, baru nonaktifkan di Master Produk.</p>
+                    <p class="w-full text-xs text-text-muted">Muat ulang menolkan stok barang yang sudah tidak ada di file, bila stoknya terakhir diubah oleh saldo awal. Barang yang salah ketik tetap ada; nonaktifkan di Master Produk.</p>
                 </div>
             @endif
             <x-button type="submit" variant="primary" size="sm">Muat</x-button>

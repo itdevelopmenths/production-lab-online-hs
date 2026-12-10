@@ -4,9 +4,10 @@
 @endphp
 <x-app-layout title="Stok per Rak">
     <div x-data="{
-            pindahOpen: false,
-            lot: null,
-            tujuan: [],
+            pindahOpen: @js((bool) $lotLama),
+            ditolak: @js((bool) $lotLama),
+            lot: @js($lotLama),
+            tujuan: @js($lotLama ? array_values((array) old('tujuan', [])) : []),
             lokasi: @js($lokasi->where('is_active', true)->values()),
             bolehKeRcv: @js(auth()->user()->can('lokasi.koreksi')),
             pilihan() {
@@ -14,7 +15,7 @@
                 return this.lokasi.filter(l => l.gudang_id === this.lot.gudang_id && l.id !== this.lot.lokasi_id && (this.bolehKeRcv || l.tipe !== 'penerimaan'));
             },
         }"
-        @pindah-lot.window="lot = $event.detail; tujuan = [{ lokasi_id: '', qty: $event.detail.qty }]; pindahOpen = true">
+        @pindah-lot.window="lot = $event.detail; tujuan = [{ lokasi_id: '', qty: $event.detail.qty }]; ditolak = false; $refs.catatan.value = ''; pindahOpen = true">
 
     <x-page-header
         title="Stok per Rak"
@@ -59,8 +60,8 @@
         <div class="w-full sm:w-48">
         <select name="lokasi_id" onchange="this.form.submit()" class="{{ $pilih }}" aria-label="Lokasi">
             <option value="">Semua Lokasi</option>
-            @foreach ($filter['gudang_id'] ? $lokasi->where('gudang_id', $filter['gudang_id']) : $lokasi as $l)
-                <option value="{{ $l->id }}" @selected($filter['lokasi_id'] === $l->id)>{{ $l->kode }}</option>
+            @foreach ($lokasiPilihan as $l)
+                <option value="{{ $l->id }}" @selected($filter['lokasi_id'] === $l->id)>{{ $l->kode }}{{ $namaGudang ? ' — '.$namaGudang[$l->gudang_id] : '' }}</option>
             @endforeach
         </select>
         </div>
@@ -110,8 +111,12 @@
     @can('lokasi.mutasi')
     <form method="POST" action="{{ route('stok.lokasi.pindah') }}">
         @csrf
+        <input type="hidden" name="_modal" value="pindah">
         <input type="hidden" name="stok_lokasi_id" :value="lot?.id">
         <x-modal name="pindahOpen" title="Pindah / Tempatkan Barang" maxWidth="lg">
+            @if ($lotLama)
+                <div x-show="ditolak">@include('partials.modal-error')</div>
+            @endif
             <p class="text-xs font-medium" x-text="lot?.label"></p>
             <p class="text-xs text-text-muted">Isi lot: <span x-text="lot?.qty"></span>. Boleh dipecah ke beberapa lokasi.</p>
             <template x-for="(baris, i) in tujuan" :key="i">
@@ -119,7 +124,8 @@
                     <select :name="`tujuan[${i}][lokasi_id]`" x-model="baris.lokasi_id" required class="{{ $pilih }} flex-1" aria-label="Lokasi Tujuan">
                         <option value="">— Lokasi tujuan —</option>
                         <template x-for="l in pilihan()" :key="l.id">
-                            <option :value="l.id" x-text="l.kode"></option>
+                            {{-- Opsi dirender setelah x-model; :selected menjaga pilihan saat modal dibuka ulang. --}}
+                            <option :value="l.id" :selected="l.id == baris.lokasi_id" x-text="l.kode"></option>
                         </template>
                     </select>
                     <input type="number" min="1" step="1" :name="`tujuan[${i}][qty]`" x-model="baris.qty" required class="{{ $pilih }} w-32" aria-label="Qty">
@@ -127,7 +133,7 @@
                 </div>
             </template>
             <button type="button" class="text-xs font-medium underline self-start" @click="tujuan.push({ lokasi_id: '', qty: '' })">+ Tambah tujuan</button>
-            <input type="text" name="catatan" maxlength="255" placeholder="Catatan (opsional)" class="{{ $pilih }}">
+            <input type="text" name="catatan" x-ref="catatan" maxlength="255" placeholder="Catatan (opsional)" value="{{ $lotLama ? old('catatan') : '' }}" class="{{ $pilih }}">
             <x-slot:footer>
                 <x-button type="button" variant="secondary" size="sm" @click="pindahOpen = false">Batal</x-button>
                 <x-button type="submit" variant="primary" size="sm">Simpan</x-button>

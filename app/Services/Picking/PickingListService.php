@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Authorization\LocationScopeService;
 use App\Services\Lokasi\CadanganService;
 use App\Services\Lokasi\LokasiService;
+use App\Support\KunciNomor;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -89,7 +90,7 @@ class PickingListService
             }
 
             return $picking;
-        });
+        }, 3);
     }
 
     /** Ganti baris satu item dengan rekomendasi FIFO dari qty yang diminta. */
@@ -427,6 +428,7 @@ class PickingListService
     private function nomorBerikut(): string
     {
         $awalan = 'PL-'.date('Ym').'-';
+        KunciNomor::ambil($awalan);
         $terakhir = PickingList::where('no_picking', 'like', $awalan.'%')->orderByDesc('no_picking')->value('no_picking');
         $urut = $terakhir ? (int) substr($terakhir, strlen($awalan)) + 1 : 1;
 

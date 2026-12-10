@@ -10,6 +10,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Session\TokenMismatchException;
+use Illuminate\Support\Arr;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -62,7 +63,10 @@ return Application::configure(basePath: dirname(__DIR__))
                 return response()->json($data, 422);
             }
 
-            return back()->with($e->getFlashKey(), $e->getMessage());
+            // input() tidak memuat file unggahan; isian dikembalikan agar form dan modal tidak kosong.
+            return back()
+                ->withInput(Arr::except($request->input(), ['password', 'password_confirmation', 'current_password']))
+                ->with($e->getFlashKey(), $e->getMessage());
         });
 
         // Model not found → user-friendly message

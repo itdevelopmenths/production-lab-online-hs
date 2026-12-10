@@ -378,35 +378,33 @@ class TransferController extends Controller
         }
 
         try {
-            DB::beginTransaction();
+            // Transaksi terluar: deadlock di dalam create() atau ship() hanya bisa diulang dari sini.
+            [$transfer, $message] = DB::transaction(function () use ($request, $validated, $jenis, $batchId, $user) {
+                $transferData = [
+                    'jenis' => $jenis,
+                    'gudang_asal_id' => $validated['gudang_asal_id'],
+                    'gudang_tujuan_id' => $validated['gudang_tujuan_id'],
+                    'request_id' => $validated['request_id'] ?? null,
+                    'referensi_batch_id' => $batchId,
+                    'catatan' => $validated['catatan'] ?? null,
+                    'items' => $validated['items'],
+                ];
 
-            $transferData = [
-                'jenis' => $jenis,
-                'gudang_asal_id' => $validated['gudang_asal_id'],
-                'gudang_tujuan_id' => $validated['gudang_tujuan_id'],
-                'request_id' => $validated['request_id'] ?? null,
-                'referensi_batch_id' => $batchId,
-                'catatan' => $validated['catatan'] ?? null,
-                'items' => $validated['items'],
-            ];
+                $transfer = $this->transferService->create($transferData, $user);
 
-            $transfer = $this->transferService->create($transferData, $user);
+                if ($request->input('action') === 'ship') {
+                    $this->transferService->ship($transfer, $user);
 
-            if ($request->input('action') === 'ship') {
-                $this->transferService->ship($transfer, $user);
-                $message = "Transfer {$transfer->no_transfer} berhasil dibuat dan langsung dikirim (In Transit). Stok gudang asal telah dipotong.";
-            } else {
-                $message = "Draft Transfer {$transfer->no_transfer} berhasil dibuat.";
-            }
-            DB::commit();
+                    return [$transfer, "Transfer {$transfer->no_transfer} berhasil dibuat dan langsung dikirim (In Transit). Stok gudang asal telah dipotong."];
+                }
+
+                return [$transfer, "Draft Transfer {$transfer->no_transfer} berhasil dibuat."];
+            }, 3);
 
             return redirect()->route('transfers.show', $transfer)->with('success', $message);
         } catch (ValidationException $e) {
-            DB::rollBack();
             throw $e;
         } catch (\Throwable $e) {
-            DB::rollBack();
-
             return back()->withInput()->with('error', $e->getMessage());
         }
     }

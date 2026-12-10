@@ -21,8 +21,9 @@ class LokasiQuery
             ->join('gudang', 'gudang.id', '=', 'lokasi_rak.gudang_id')
             ->leftJoin('stok_lokasi', fn ($join) => $join->on('stok_lokasi.lokasi_id', '=', 'lokasi_rak.id')->where('stok_lokasi.qty_sisa', '>', 0))
             ->leftJoin('produk', 'produk.id', '=', 'stok_lokasi.produk_id')
-            ->groupBy('lokasi_rak.id', 'lokasi_rak.kode', 'lokasi_rak.keterangan', 'produk.id', 'produk.sku', 'produk.nama', 'produk.satuan')
+            ->groupBy('gudang.nama', 'lokasi_rak.id', 'lokasi_rak.kode', 'lokasi_rak.keterangan', 'produk.id', 'produk.sku', 'produk.nama', 'produk.satuan')
             ->select(
+                'gudang.nama as nama_gudang',
                 'lokasi_rak.kode as kode_lokasi',
                 'lokasi_rak.keterangan',
                 'produk.sku',
@@ -58,6 +59,7 @@ class LokasiQuery
             ->where('stok_lokasi.qty_sisa', '>', 0)
             ->select(
                 'stok_lokasi.*',
+                'gudang.nama as nama_gudang',
                 'lokasi_rak.kode as kode_lokasi',
                 'produk.sku',
                 'produk.nama as nama_barang',
@@ -97,6 +99,7 @@ class LokasiQuery
                 ->whereIn('mutasi_lokasi.referensi_tipe', ['transfer', 'transfer_batal']))
             ->select(
                 'mutasi_lokasi.*',
+                'gudang.nama as nama_gudang',
                 'produk.sku',
                 'produk.nama as nama_barang',
                 'produk.satuan',

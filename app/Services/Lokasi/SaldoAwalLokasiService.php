@@ -4,6 +4,7 @@ namespace App\Services\Lokasi;
 
 use App\Exceptions\LokasiException;
 use App\Models\Gudang;
+use App\Models\KartuStok;
 use App\Models\Kategori;
 use App\Models\LokasiRak;
 use App\Models\MutasiLokasi;
@@ -26,6 +27,9 @@ use Illuminate\Validation\ValidationException;
 class SaldoAwalLokasiService
 {
     private const KOLOM = ['kode barang', 'tanggal fifo', 'lokasi', 'sisa stok fifo'];
+
+    /** Penanda di kartu stok bahwa stok terakhir diisi oleh saldo awal. */
+    private const CATATAN_STOK = 'Saldo awal lokasi rak';
 
     private const ERROR_RUMUS = '~^#(N/A|REF!|VALUE!|NAME\?|DIV/0!|NUM!|NULL!|ERROR!|SPILL!|CALC!)~i';
 
@@ -73,7 +77,7 @@ class SaldoAwalLokasiService
      * @param  ?string  $tanggalPengganti  `Y-m-d` untuk sel tanggal FIFO yang kosong.
      * @param  bool  $lengkap  Buat barang yang belum ada dan isi stok gudang dari file.
      * @param  ?int  $kategoriId  Kategori barang baru (mode lengkap).
-     * @return array{lot: int, total: float, lot_tanggal_pengganti: int, barang_baru: array<int, string>}
+     * @return array{lot: int, total: float, lot_tanggal_pengganti: int, barang_baru: array<int, string>, dinolkan: array<int, string>}
      */
     public function muat(int $gudangId, string $path, ?string $tanggalPengganti = null, bool $lengkap = false, ?int $kategoriId = null): array
     {
@@ -89,6 +93,9 @@ class SaldoAwalLokasiService
             // Dikunci dan diperiksa ulang: gudang bisa diaktifkan selagi file dibaca.
             Gudang::lockForUpdate()->findOrFail($gudangId);
             $this->pastikanBelumAktif($gudangId);
+
+            $dimuatSebelumnya = StokLokasi::where('gudang_id', $gudangId)->where('sumber_tipe', 'saldo_awal')
+                ->distinct()->orderBy('produk_id')->pluck('produk_id');
 
             // Baris Picking List lama tetap ada: stok_lokasi_id-nya nullOnDelete.
             StokLokasi::where('gudang_id', $gudangId)->delete();
@@ -122,13 +129,17 @@ class SaldoAwalLokasiService
                 $jumlah[$lot['produk_id']] = round(($jumlah[$lot['produk_id']] ?? 0) + $lot['qty_sisa'], 2);
             }
 
+            $dinolkan = [];
+
             if ($lengkap) {
                 // Urutan id tetap agar kunci baris stok tidak saling menunggu.
                 ksort($jumlah);
 
                 foreach ($jumlah as $produkId => $qty) {
-                    $this->stok->setAbsolut($produkId, $gudangId, $qty, 'Saldo awal lokasi rak');
+                    $this->stok->setAbsolut($produkId, $gudangId, $qty, self::CATATAN_STOK);
                 }
+
+                $dinolkan = $this->nolkan($gudangId, $dimuatSebelumnya->diff(array_keys($jumlah)));
             }
 
             return [
@@ -136,6 +147,7 @@ class SaldoAwalLokasiService
                 'total' => round(array_sum(array_column($lots, 'qty_sisa')), 2),
                 'lot_tanggal_pengganti' => $pengganti,
                 'barang_baru' => $dibuat,
+                'dinolkan' => $dinolkan,
             ];
         });
     }
@@ -316,6 +328,33 @@ class SaldoAwalLokasiService
                 'created_by' => auth()->id(),
             ]);
         }
+    }
+
+    /**
+     * Nolkan stok barang yang hilang dari file, hanya bila perubahan terakhirnya berasal dari saldo awal.
+     *
+     * @return array<int, string> SKU yang dinolkan
+     */
+    private function nolkan(int $gudangId, Collection $produkIds): array
+    {
+        $sku = [];
+
+        foreach ($produkIds as $produkId) {
+            $terakhir = KartuStok::where('gudang_id', $gudangId)->where('produk_id', $produkId)
+                ->orderByDesc('created_at')->orderByDesc('id')->value('catatan');
+
+            if ($terakhir !== self::CATATAN_STOK) {
+                continue;
+            }
+
+            if ($this->stok->setAbsolut((int) $produkId, $gudangId, 0, self::CATATAN_STOK)) {
+                $sku[] = Produk::whereKey($produkId)->value('sku');
+            }
+        }
+
+        sort($sku);
+
+        return $sku;
     }
 
     private static function bersihkan(string $teks): string

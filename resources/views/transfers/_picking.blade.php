@@ -75,7 +75,8 @@
                         @if($ubahPicking)
                             <tr>
                                 <td class="px-4 py-2" colspan="6">
-                                    <div x-data="{ buka: false }" class="flex flex-wrap items-center gap-3">
+                                    @php($dibuka = old('_modal') === 'nonfifo-'.$item->id)
+                                    <div x-data="{ buka: @js($dibuka) }" class="flex flex-wrap items-center gap-3">
                                         @if($lotPilihan->has($item->id))
                                             <button type="button" class="text-xs font-medium underline underline-offset-4" @click="buka = true">Pilih lot sendiri (NON FIFO)</button>
                                         @endif
@@ -88,17 +89,21 @@
                                         <form method="POST" action="{{ route('transfers.picking.item', [$transfer, $item]) }}">
                                             @csrf @method('PUT')
                                             <input type="hidden" name="metode" value="non_fifo">
+                                            <input type="hidden" name="_modal" value="nonfifo-{{ $item->id }}">
                                             <x-modal name="buka" title="NON FIFO: {{ $item->produk?->sku }}" maxWidth="lg">
+                                                @if($dibuka)
+                                                    @include('partials.modal-error')
+                                                @endif
                                                 <p class="text-xs text-muted-foreground">Diminta {{ $angka($item->qty_diminta ?? $item->qty_dikirim) }}. Isi qty pada lot yang diambil.</p>
                                                 @forelse($lotPilihan[$item->id] as $lot)
                                                     <label class="flex items-center justify-between gap-3 text-xs">
                                                         <span><span class="font-mono">{{ $lot['kode'] }}</span> · {{ $lot['tanggal_fifo'] }} · tersedia {{ $angka($lot['bebas']) }}</span>
-                                                        <input type="number" min="0" step="1" max="{{ (int) $lot['bebas'] }}" name="ambil[{{ $lot['id'] }}]" value="{{ $lot['dipilih'] ? (int) $lot['dipilih'] : '' }}" class="{{ $isian }} w-24 text-right">
+                                                        <input type="number" min="0" step="1" max="{{ (int) $lot['bebas'] }}" name="ambil[{{ $lot['id'] }}]" value="{{ $dibuka ? old('ambil.'.$lot['id']) : ($lot['dipilih'] ? (int) $lot['dipilih'] : '') }}" class="{{ $isian }} w-24 text-right">
                                                     </label>
                                                 @empty
                                                     <p class="text-xs">Tidak ada lot tersedia.</p>
                                                 @endforelse
-                                                <input type="text" name="alasan" maxlength="255" required placeholder="Alasan (wajib)" class="{{ $isian }}">
+                                                <input type="text" name="alasan" maxlength="255" required placeholder="Alasan (wajib)" value="{{ $dibuka ? old('alasan') : '' }}" class="{{ $isian }}">
                                                 <x-slot:footer>
                                                     <x-button type="button" variant="secondary" size="sm" @click="buka = false">Batal</x-button>
                                                     <x-button type="submit" variant="primary" size="sm">Simpan</x-button>
