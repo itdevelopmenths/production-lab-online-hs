@@ -21,7 +21,7 @@ class DesignSystemComponentsTest extends TestCase
         $stat = Blade::render('<x-stat-box title="Total Nilai" value="12.500.000" prefix="Rp" iconColor="emerald" trend="+8.5%"><x-slot:icon><svg></svg></x-slot:icon></x-stat-box>');
         $this->assertStringContainsString('text-[28px]', $stat);
         $this->assertStringContainsString('tracking-[-0.308px]', $stat);
-        $this->assertStringContainsString('bg-emerald-50 dark:bg-emerald-500/15', $stat);
+        $this->assertStringContainsString('bg-card dark:bg-card text-foreground dark:text-foreground', $stat);
         $this->assertStringContainsString('flex-1 min-w-0', $stat);
         $this->assertStringContainsString('break-words', $stat);
 
@@ -32,7 +32,8 @@ class DesignSystemComponentsTest extends TestCase
 
         $pill = Blade::render('<x-badge variant="completed" :pill="true">Selesai</x-badge>');
         $this->assertStringContainsString('rounded-full', $pill);
-        $this->assertStringContainsString('dark:bg-emerald-500/10', $pill);
+        $this->assertStringContainsString('dark:bg-transparent', $pill);
+        $this->assertStringContainsString('bg-emerald-500', $pill); // titik status
     }
 
     public function test_form_architecture_and_teleported_searchable_select(): void

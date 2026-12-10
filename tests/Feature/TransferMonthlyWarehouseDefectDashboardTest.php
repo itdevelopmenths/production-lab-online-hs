@@ -186,8 +186,8 @@ class TransferMonthlyWarehouseDefectDashboardTest extends TestCase
         $this->assertEquals(11.11, (float) $maretMatrix['loss_rate_percent']);
         $this->assertNotEmpty($maretMatrix['warehouses']);
 
-        // 6. Verifikasi rendering view transfers.index (HTTP GET)
-        $response = $this->actingAs($this->operasional)->get(route('transfers.index', ['year' => $year, 'month' => $month]));
+        // 6. Verifikasi rendering rekap defect di Beranda (HTTP GET)
+        $response = $this->actingAs($this->operasional)->get(route('dashboard', ['year' => $year, 'month' => $month]));
         $response->assertOk();
         $response->assertSee('Dashboard Barang Rusak');
         $response->assertSee('11.11%');

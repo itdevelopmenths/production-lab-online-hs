@@ -176,12 +176,17 @@ class RequestAndTransferHttpTest extends TestCase
         // Destination received 90 good stock
         $this->assertEquals(90, app(StokService::class)->saldo($this->bahanBaku->id, $this->gudangLab->id));
 
-        // 5. Verify defect dashboard index renders and header avoids duplicate create CTAs / redundant links
+        // 5. Rekap defect tampil di Beranda
+        $dashboard = $this->actingAs($this->manager)->get(route('dashboard', ['year' => date('Y')]));
+        $dashboard->assertOk();
+        $dashboard->assertSee('Dashboard Barang Rusak');
+        $dashboard->assertSee('Total Barang Rusak');
+        $dashboard->assertSee('10'); // 10 rusak displayed
+
+        // 6. Daftar transfer tanpa rekap defect, CTA buat transfer ganda, atau tautan berlebih
         $indexResponse = $this->actingAs($this->manager)->get(route('transfers.index', ['year' => date('Y')]));
         $indexResponse->assertOk();
-        $indexResponse->assertSee('Dashboard Barang Rusak');
-        $indexResponse->assertSee('Total Barang Rusak');
-        $indexResponse->assertSee('10'); // 10 rusak displayed
+        $indexResponse->assertDontSee('Dashboard Barang Rusak');
 
         $indexHtml = $indexResponse->getContent();
         $this->assertSame(1, substr_count($indexHtml, route('transfers.create')));
