@@ -97,8 +97,12 @@ class LokasiQuery
             ->leftJoin('transfers as trf', fn ($join) => $join
                 ->on(DB::raw('CAST(trf.id AS VARCHAR(36))'), '=', 'mutasi_lokasi.referensi_id')
                 ->whereIn('mutasi_lokasi.referensi_tipe', ['transfer', 'transfer_batal']))
+            ->leftJoin('gudang as trf_asal', 'trf_asal.id', '=', 'trf.gudang_asal_id')
+            ->leftJoin('gudang as trf_tujuan', 'trf_tujuan.id', '=', 'trf.gudang_tujuan_id')
             ->select(
                 'mutasi_lokasi.*',
+                'trf_asal.nama as nama_gudang_asal_transfer',
+                'trf_tujuan.nama as nama_gudang_tujuan_transfer',
                 'gudang.nama as nama_gudang',
                 'produk.sku',
                 'produk.nama as nama_barang',

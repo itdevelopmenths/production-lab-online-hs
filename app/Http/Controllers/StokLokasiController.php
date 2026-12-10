@@ -37,7 +37,7 @@ class StokLokasiController extends Controller
         'lokasi' => ['kode_lokasi' => 'Kode Lokasi', 'sku' => 'Kode Barang', 'nama_barang' => 'Nama Barang', 'qty' => 'Stok Saat Ini', 'satuan' => 'Satuan', 'keterangan' => 'Keterangan'],
         'fifo' => ['sku' => 'Kode Barang', 'nama_barang' => 'Nama Barang', 'tanggal_fifo' => 'Tanggal FIFO', 'kode_lokasi' => 'Lokasi', 'qty' => 'Sisa Stok', 'dicadangkan' => 'Dicadangkan', 'tersedia' => 'Tersedia', 'no_po' => 'Nomor PO'],
         'belum' => ['sku' => 'Kode Barang', 'nama_barang' => 'Nama Barang', 'tanggal_fifo' => 'Tanggal FIFO', 'qty' => 'Qty', 'satuan' => 'Satuan', 'umur' => 'Umur (hari)', 'no_po' => 'Nomor PO'],
-        'mutasi' => ['tanggal' => 'Tanggal', 'sku' => 'Kode', 'nama_barang' => 'Nama', 'qty' => 'Qty', 'satuan' => 'Satuan', 'dari' => 'Dari', 'ke' => 'Ke', 'jenis' => 'Jenis', 'keterangan' => 'Keterangan', 'tanggal_fifo' => 'Tanggal FIFO', 'referensi' => 'Referensi', 'pencatat' => 'Pencatat'],
+        'mutasi' => ['tanggal' => 'Tanggal', 'sku' => 'Kode', 'nama_barang' => 'Nama', 'qty' => 'Qty', 'satuan' => 'Satuan', 'gudang_dari' => 'Gudang Dari', 'dari' => 'Lokasi Dari', 'gudang_ke' => 'Gudang Ke', 'ke' => 'Lokasi Ke', 'jenis' => 'Jenis', 'keterangan' => 'Keterangan', 'tanggal_fifo' => 'Tanggal FIFO', 'referensi' => 'Referensi', 'pencatat' => 'Pencatat'],
     ];
 
     public function __construct(private LokasiQuery $query, private LocationScopeService $scope) {}
@@ -143,12 +143,15 @@ class StokLokasiController extends Controller
         return back()->with('success', 'Barang berhasil dipindahkan.');
     }
 
-    /** Kolom layar dan export; "Gudang" ditambahkan hanya bila isinya bisa berasal dari beberapa gudang. */
+    /**
+     * Kolom layar dan export; "Gudang" ditambahkan hanya bila isinya bisa berasal dari beberapa gudang.
+     * Log mutasi tidak memakainya karena sudah menyebut gudang asal dan tujuan per baris.
+     */
     private function kolom(string $tab, Request $request): array
     {
         abort_unless(array_key_exists($tab, self::TAB), 404);
 
-        return ($this->tampilkanGudang($request) ? ['gudang' => 'Gudang'] : []) + self::KOLOM[$tab];
+        return ($tab !== 'mutasi' && $this->tampilkanGudang($request) ? ['gudang' => 'Gudang'] : []) + self::KOLOM[$tab];
     }
 
     private function tampilkanGudang(Request $request): bool
@@ -229,6 +232,7 @@ class StokLokasiController extends Controller
             'umur' => (float) floor($baris->created_at->diffInDays(now())),
             'tanggal_fifo' => Carbon::parse($baris->tanggal_fifo)->toDateString(),
             'tanggal' => Carbon::parse($baris->tanggal)->toDateString(),
+            'gudang_dari', 'gudang_ke' => $this->gudangMutasi($baris, $kunci),
             'dari' => $baris->kode_dari ?? '-',
             'ke' => $baris->kode_ke ?? '-',
             'keterangan' => (string) ($baris->getAttribute('keterangan') ?? $baris->getAttribute('catatan') ?? ''),
@@ -237,6 +241,23 @@ class StokLokasiController extends Controller
             'no_po' => $baris->no_po ?? '-',
             default => (string) ($baris->getAttribute($kunci) ?? '-'),
         };
+    }
+
+    /** Mutasi transfer menyebut kedua gudang; selain itu hanya sisi yang punya lokasi rak. */
+    private function gudangMutasi(object $baris, string $kunci): string
+    {
+        $keluarDariSini = $kunci === 'gudang_dari';
+
+        if ($baris->nama_gudang_tujuan_transfer !== null) {
+            // Pembatalan membalik arah: barang kembali ke gudang asal transfer.
+            $pakaiAsal = $keluarDariSini !== ($baris->referensi_tipe === 'transfer_batal');
+
+            return (string) (($pakaiAsal ? $baris->nama_gudang_asal_transfer : $baris->nama_gudang_tujuan_transfer) ?? '-');
+        }
+
+        $lokasiId = $keluarDariSini ? $baris->dari_lokasi_id : $baris->ke_lokasi_id;
+
+        return $lokasiId ? (string) $baris->nama_gudang : '-';
     }
 
     /** Isi modal Pindah; `$lot` berasal dari LokasiQuery::stokFifo. */

@@ -29,7 +29,9 @@ class SemuaGudangTest extends TestCase
 
         foreach (['lokasi', 'fifo', 'belum', 'mutasi'] as $tab) {
             $baris = collect($this->getJson(route('stok.lokasi.data', ['tab' => $tab]))->assertOk()->json('data'));
-            $this->assertTrue($baris->contains('gudang', $this->pusat->nama), $tab);
+            // Log mutasi menyebut gudang lewat Gudang Dari / Gudang Ke, tanpa kolom Gudang.
+            $this->assertTrue($baris->contains($tab === 'mutasi' ? 'gudang_ke' : 'gudang', $this->pusat->nama), $tab);
+            $this->assertSame($tab !== 'mutasi', array_key_exists('gudang', $baris->first()), $tab);
         }
 
         $this->get(route('stok.lokasi.index'))->assertSee('RB01-L01-B01 — '.$this->pusat->nama);

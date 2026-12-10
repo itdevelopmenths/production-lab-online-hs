@@ -11,6 +11,7 @@ use App\Models\Produk;
 use App\Models\PurchaseOrder;
 use App\Models\StokLokasi;
 use App\Models\Supplier;
+use App\Models\Transfer;
 use App\Models\User;
 use App\Services\Lokasi\BacaCsv;
 use App\Services\Lokasi\LokasiKonteks;
@@ -110,6 +111,32 @@ class LayarStokRakTest extends TestCase
         $this->assertSame(['-', 'RB01-L01-B01', 'masuk'], [$baris['dari'], $baris['ke'], $baris['jenis']]);
         $this->assertSame(auth()->user()->name, $baris['pencatat']);
         $this->assertEquals(5, $baris['qty']);
+    }
+
+    public function test_tab_mutasi_menampilkan_gudang_asal_dan_tujuan(): void
+    {
+        $ops = Gudang::where('kode', 'GD-OPS')->firstOrFail();
+        $transfer = Transfer::create([
+            'no_transaksi' => 'TRF-RAK-1', 'jenis' => 'pemenuhan_request_bahan', 'gudang_asal_id' => $this->pusat->id,
+            'gudang_tujuan_id' => $ops->id, 'status' => 'dikirim', 'created_by' => auth()->id(),
+        ]);
+        $stok = app(StokService::class);
+        $arah = fn (): array => collect($this->baris('mutasi'))
+            ->map(fn (array $b) => [$b['jenis'], $b['gudang_dari'], $b['gudang_ke']])->all();
+        $pusat = $this->pusat->nama;
+
+        $lot = $this->isi($this->binA, 5);
+        $this->assertContains(['masuk', '-', $pusat], $arah());
+
+        $this->post(route('stok.lokasi.pindah'), ['stok_lokasi_id' => $lot->id, 'tujuan' => [['lokasi_id' => $this->binB->id, 'qty' => 1]]]);
+        $this->assertContains(['pindah', $pusat, $pusat], $arah());
+
+        $stok->keluar($this->botol->id, $this->pusat->id, 2, 'transfer', $transfer->id, lokasi: LokasiKonteks::dariLokasi($this->binA->id));
+        $this->assertContains(['keluar', $pusat, $ops->nama], $arah());
+
+        // Pembatalan: barang kembali dari arah gudang tujuan ke gudang asal.
+        $stok->masuk($this->botol->id, $this->pusat->id, 2, 'transfer', $transfer->id, lokasi: LokasiKonteks::batalTransfer('item-1'));
+        $this->assertContains(['masuk', $ops->nama, $pusat], $arah());
     }
 
     public function test_gudang_belum_aktif_tidak_muncul(): void
