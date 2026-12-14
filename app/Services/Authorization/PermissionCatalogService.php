@@ -231,6 +231,7 @@ class PermissionCatalogService
                         'analisa.view' => 'Lihat Perhitungan Analisa Stok',
                         'analisa.manage' => 'Simpan Konfigurasi Parameter',
                         'analisa.periode_impor' => 'Atur Jumlah Hari Periode Impor',
+                        'analisa.lt_safety.view' => 'Tampilkan Kolom LT Rata-rata & Safety Stock',
                         'analisa.snapshot' => 'Simpan Riwayat Snapshot Analisa',
                         'analisa.create_po' => 'Buat PO Otomatis dari Rekomendasi',
                     ],

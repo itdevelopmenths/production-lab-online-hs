@@ -161,6 +161,8 @@ class AnalisaController extends Controller
                 'total_nominal_order' => (float) round($rek->total_nominal_order),
                 'generated_at' => $rek->generated_at?->format('d/m/Y H:i'),
                 'generated_by' => $rek->generator?->name ?? 'Sistem',
+                // Dari nilai belum dibulatkan: ADU pecahan kecil tidak boleh jadi 0.
+                ...AnalisaService::sisaHari((float) $rek->stok_saat_ini, (float) $rek->batas_minimum, (float) ($al?->adu ?? 0)),
             ];
         });
 

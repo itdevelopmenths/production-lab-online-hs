@@ -236,13 +236,17 @@
                                 <th class="py-3 px-2.5">Bahan Baku Impor</th>
                                 <th class="py-3 px-2.5">Supplier</th>
                                 <th class="py-3 px-2 text-center">Kelas ABC</th>
+                                @can('analisa.lt_safety.view')
                                 <th class="py-3 px-2.5 text-right">Avg LT</th>
+                                @endcan
                                 <th class="py-3 px-2.5 text-right">Buffer Days</th>
                                 <th class="py-3 px-2.5 text-right">Total OUT</th>
                                 <th class="py-3 px-2.5 text-right">ADU Base</th>
                                 <th class="py-3 px-2.5 text-right bg-gray-100/70 dark:bg-gray-800 text-[#101828] dark:text-white">ADU ETA</th>
                                 <th class="py-3 px-2.5 text-right">Review Periode</th>
+                                @can('analisa.lt_safety.view')
                                 <th class="py-3 px-2.5 text-right">Safety Stock <span class="block font-normal">(Hari)</span></th>
+                                @endcan
                                 <th class="py-3 px-2 text-center w-36">Aksi</th>
                             </tr>
                         </thead>
@@ -297,13 +301,17 @@
                                         <span class="px-2 py-0.5 rounded-full text-[10px] font-medium uppercase" :class="r.klasifikasi_abc_id ? abcBadgeClass(r.klasifikasi_abc) : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700'" :title="r.klasifikasi_abc_nama || r.klasifikasi_abc" x-text="r.klasifikasi_abc_id ? r.klasifikasi_abc : 'Default (C)'"></span>
                                         @endcan
                                     </td>
+                                    @can('analisa.lt_safety.view')
                                     <td class="py-3 px-2.5 text-right tabular-nums text-xs text-[#667085] dark:text-gray-400" x-text="formatLt(r.lead_time_average) + ' hr'"></td>
+                                    @endcan
                                     <td class="py-3 px-2.5 text-right tabular-nums text-xs text-[#667085] dark:text-gray-400" x-text="formatLt(r.tambahan_buffer_hari) + ' hr'"></td>
                                     <td class="py-3 px-2.5 text-right tabular-nums text-[#101828] dark:text-white" x-text="formatNumber(r.out)"></td>
                                     <td class="py-3 px-2.5 text-right tabular-nums text-[#101828] dark:text-white" x-text="formatNumber(r.adu_base)"></td>
                                     <td class="py-3 px-2.5 text-right tabular-nums text-[#101828] dark:text-white bg-[#fafafa] dark:bg-gray-800/40" x-text="formatNumber(r.adu_eta)"></td>
                                     <td class="py-3 px-2.5 text-right tabular-nums text-xs text-[#667085] dark:text-gray-400" x-text="r.review_period + ' Hari'"></td>
+                                    @can('analisa.lt_safety.view')
                                     <td class="py-3 px-2.5 text-right tabular-nums text-[#101828] dark:text-white" x-text="formatLt(r.buffer_days) + ' hr'"></td>
+                                    @endcan
                                     <td class="py-3 px-2 text-center">
                                         @can('analisa.manage')
                                         <div class="flex items-center justify-center gap-1 flex-wrap">
@@ -327,7 +335,7 @@
                             </template>
                             <template x-if="paginatedAnalisaRows().length === 0">
                                 <tr>
-                                    <td colspan="11" class="py-8 text-center text-[#667085] dark:text-gray-400 text-xs">
+                                    <td colspan="{{ auth()->user()->can('analisa.lt_safety.view') ? 11 : 9 }}" class="py-8 text-center text-[#667085] dark:text-gray-400 text-xs">
                                         Tidak ada data working analisa impor yang cocok.
                                     </td>
                                 </tr>

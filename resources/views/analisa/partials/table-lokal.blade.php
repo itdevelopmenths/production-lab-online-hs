@@ -40,6 +40,8 @@
                                 <th class="py-3 px-2.5 text-right">Target</th>
                                 <th class="py-3 px-2.5 text-right">Stok Fisik</th>
                                 <th class="py-3 px-2.5 text-right">Akan Datang</th>
+                                <th class="py-3 px-2.5 text-right" title="Stok Fisik ÷ ADU">Sisa Hari (Habis)</th>
+                                <th class="py-3 px-2.5 text-right" title="(Stok Fisik − Batas Min) ÷ ADU">Sisa Hari (Batas Min)</th>
                                 <th class="py-3 px-2.5 text-right">Selisih</th>
                                 <th class="py-3 px-2.5 text-center">Status</th>
                                 <th class="py-3 px-2.5 text-right">Rumus MOQ</th>
@@ -84,6 +86,8 @@
                                     <td class="py-3 px-2.5 text-right tabular-nums text-[#101828] dark:text-white" x-text="formatNumber(r.target_stock)"></td>
                                     <td class="py-3 px-2.5 text-right tabular-nums text-[#101828] dark:text-white" x-text="formatNumber(r.stok_saat_ini)"></td>
                                     <td class="py-3 px-2.5 text-right tabular-nums text-[#667085] dark:text-gray-400" x-text="formatNumber(r.akan_datang)"></td>
+                                    <td class="py-3 px-2.5 text-right tabular-nums text-[#101828] dark:text-white" x-text="formatSisaHari(r.sisa_hari_habis)"></td>
+                                    <td class="py-3 px-2.5 text-right tabular-nums" :class="r.sisa_hari_batas_min < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-[#101828] dark:text-white'" x-text="formatSisaHari(r.sisa_hari_batas_min)"></td>
                                     <td class="py-3 px-2.5 text-right tabular-nums" :class="r.selisih < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-foreground dark:text-foreground'" x-text="formatNumber(r.selisih)"></td>
                                     <td class="py-3 px-2.5 text-center" x-html="badge(r.status)"></td>
                                     <td class="py-3 px-2.5 text-right tabular-nums text-[#101828] dark:text-white" x-text="formatNumber(r.rumus_moq) + ' ' + r.satuan"></td>
@@ -108,7 +112,7 @@
                             </template>
                             <template x-if="paginatedRows().length === 0">
                                 <tr>
-                                    <td colspan="13" class="py-8 text-center text-[#667085] dark:text-gray-400 text-xs">
+                                    <td colspan="16" class="py-8 text-center text-[#667085] dark:text-gray-400 text-xs">
                                         Tidak ada item bahan lokal yang cocok dengan pencarian atau filter.
                                     </td>
                                 </tr>
@@ -171,8 +175,12 @@
                             <tr>
                                 <th class="py-3 px-2.5">Bahan Baku</th>
                                 <th class="py-3 px-2.5">Supplier</th>
+                                @can('analisa.lt_safety.view')
                                 <th class="py-3 px-2.5 text-right">Avg LT (Hari)</th>
+                                @endcan
+                                @can('analisa.lt_safety.view')
                                 <th class="py-3 px-2.5 text-right">Safety Stock (Hari)</th>
+                                @endcan
                                 <th class="py-3 px-2.5 text-right">Terjual 4 Bulan</th>
                                 <th class="py-3 px-2.5 text-right bg-gray-100/70 dark:bg-gray-800 text-[#101828] dark:text-white">ADU</th>
                                 <th class="py-3 px-2.5 text-right">Review Period</th>
@@ -214,8 +222,12 @@
                                             <a :href="'{{ route('purchasing.index', ['tab' => 'po']) }}' + (r.supplier_nama && r.supplier_nama !== '-' ? '&search=' + encodeURIComponent(r.supplier_nama) : '')" href="{{ route('purchasing.index', ['tab' => 'po']) }}" class="text-[10px] text-[#667085] dark:text-gray-400 hover:text-[#101828] dark:hover:text-white underline ml-1" title="Lihat Daftar Purchase Order Supplier">Histori LT</a>
                                         </div>
                                     </td>
+                                    @can('analisa.lt_safety.view')
                                     <td class="py-3 px-2.5 text-right tabular-nums text-xs text-[#667085] dark:text-gray-400" x-text="formatLt(r.total_avg_lead_time)"></td>
+                                    @endcan
+                                    @can('analisa.lt_safety.view')
                                     <td class="py-3 px-2.5 text-right tabular-nums text-xs text-[#667085] dark:text-gray-400" x-text="formatLt(r.safety_stock)"></td>
+                                    @endcan
                                     <td class="py-3 px-2.5 text-right tabular-nums text-[#101828] dark:text-white" x-text="formatNumber(r.terjual_rata_rata_4bulan)"></td>
                                     <td class="py-3 px-2.5 text-right tabular-nums text-[#101828] dark:text-white bg-[#fafafa] dark:bg-gray-800/40" x-text="formatNumber(r.adu)"></td>
                                     <td class="py-3 px-2.5 text-right tabular-nums text-xs text-[#667085] dark:text-gray-400" x-text="r.review_period + ' Hari'"></td>
@@ -243,7 +255,7 @@
                             </template>
                             <template x-if="paginatedAnalisaRows().length === 0">
                                 <tr>
-                                    <td colspan="9" class="py-8 text-center text-[#667085] dark:text-gray-400 text-xs">
+                                    <td colspan="{{ auth()->user()->can('analisa.lt_safety.view') ? 9 : 7 }}" class="py-8 text-center text-[#667085] dark:text-gray-400 text-xs">
                                         Tidak ada data analisa yang cocok.
                                     </td>
                                 </tr>

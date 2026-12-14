@@ -376,12 +376,16 @@
             ['nama', 'Nama Produk', 'text-left'],
             ['gudang_nama', 'Gudang Produksi', 'text-left'],
             ['adu', 'ADU', 'text-right'],
+            @can('analisa.lt_safety.view')
             ['lead_time_average', 'LT Rata-rata (hari)', 'text-right'],
             ['safety_stock_hari', 'Safety (hari)', 'text-right'],
+            @endcan
             ['batas_minimum', 'Batas Min', 'text-right'],
             ['target_stock', 'Target', 'text-right'],
             ['stok_saat_ini', 'Stok Saat Ini', 'text-right'],
             ['akan_datang', 'Akan Datang', 'text-right'],
+            ['sisa_hari_habis', 'Sisa Hari (Habis)', 'text-right'],
+            ['sisa_hari_batas_min', 'Sisa Hari (Batas Min)', 'text-right'],
             ['selisih', 'Selisih', 'text-right'],
             ['status', 'Status', 'text-center'],
             ['qty_produksi', 'Qty Produksi', 'text-right'],
@@ -398,6 +402,8 @@
             ['stok_total', 'Stok Saat Ini', 'text-right'],
             ['akan_datang', 'Akan Datang', 'text-right'],
             ['stok_all', 'Stok Total', 'text-right'],
+            ['sisa_hari_habis', 'Sisa Hari (Habis)', 'text-right'],
+            ['sisa_hari_batas_min', 'Sisa Hari (Batas Min)', 'text-right'],
             ['selisih', 'Selisih', 'text-right'],
             ['status', 'Status', 'text-center'],
             ['qty_order', 'Kebutuhan Kirim', 'text-right'],
@@ -496,6 +502,10 @@
           if (v === null || v === undefined || isNaN(v)) return '0.0';
           return Number(v).toFixed(1);
         },
+        formatSisaHari(v){
+          if (v === null || v === undefined || isNaN(v)) return '-';
+          return Number(v).toLocaleString('id-ID', { maximumFractionDigits: 1 });
+        },
         formatNumber(v){
           if (v === null || v === undefined || isNaN(v)) return '0';
           return Math.round(Number(v)).toLocaleString('id-ID');
@@ -505,6 +515,7 @@
           return 'Rp ' + Number(v).toLocaleString('id-ID', { maximumFractionDigits: 2 });
         },
         fmt(v, colName){
+          if (String(colName).startsWith('sisa_hari')) return this.formatSisaHari(v);
           if (typeof v === 'number') {
             if (colName === 'total_nominal_order') {
               return 'Rp ' + Math.round(v).toLocaleString('id-ID', { maximumFractionDigits: 0 });
