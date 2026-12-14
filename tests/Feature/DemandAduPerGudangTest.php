@@ -153,6 +153,8 @@ class DemandAduPerGudangTest extends TestCase
         $this->assertEqualsWithDelta(4.0, $row['lead_time_max'], 0.01);
         $this->assertEqualsWithDelta(1.0, $row['safety_stock_hari'], 0.01);
         $this->assertEquals(400.0, $row['batas_minimum']);      // 100 * (3 + 1)
+        $this->assertEquals(5.0, $row['sisa_hari_habis']);      // 500 / 100
+        $this->assertEquals(1.0, $row['sisa_hari_batas_min']);  // (500 - 400) / 100
         $this->assertEquals(1900.0, $row['target_stock']);      // 100 * (3 + 1 + 15)
         $this->assertSame('tidak', $row['status']);              // 1,2 x 400 = 480 <= 500
         $this->assertEquals(-1400.0, $row['selisih']);

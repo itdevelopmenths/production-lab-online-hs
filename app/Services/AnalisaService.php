@@ -1715,6 +1715,7 @@ class AnalisaService
             'status' => $isOrder ? 'order' : 'tidak',
             // Sinyal kebutuhan produksi tambahan (bukan PO ke supplier).
             'qty_order' => $qtyOrder,
+            ...self::sisaHari($stokTotal, $batasMinTotal, $aduTotal),
         ];
     }
 
@@ -1998,6 +1999,20 @@ class AnalisaService
     private function pusatAduLokal(int $produkId): float
     {
         return (float) ($this->demand()->aduBahanPusat([$produkId])[$produkId]['adu_lokal'] ?? 0.0);
+    }
+
+    /**
+     * Sisa hari stok fisik (tanpa Akan Datang): sampai habis, dan sampai menyentuh Batas Min
+     * (negatif = sudah di bawah batas). Null bila ADU 0.
+     *
+     * @return array{sisa_hari_habis: ?float, sisa_hari_batas_min: ?float}
+     */
+    public static function sisaHari(float $stok, float $batasMinimum, float $adu): array
+    {
+        return [
+            'sisa_hari_habis' => $adu > 0 ? $stok / $adu : null,
+            'sisa_hari_batas_min' => $adu > 0 ? ($stok - $batasMinimum) / $adu : null,
+        ];
     }
 
     /** Pemicu order Lokal, Fulfillment, Produksi, dan label halaman Stok (selain bahan impor): hanya melihat Stok Fisik. */
@@ -2314,6 +2329,7 @@ class AnalisaService
                 'selisih' => round($selisih, 2),
                 'status' => $isOrder ? 'order' : 'tidak',
                 'qty_produksi' => $qtyProduksi,
+                ...self::sisaHari($stok, $batasMinimum, $adu),
             ];
         }
 

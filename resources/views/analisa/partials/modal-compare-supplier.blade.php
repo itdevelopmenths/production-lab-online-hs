@@ -46,7 +46,9 @@
                             <th class="py-3 px-4">Supplier</th>
                             <th class="py-3 px-3 text-center">Relasi</th>
                             <th class="py-3 px-4 text-center">PO Selesai</th>
+                            @can('analisa.lt_safety.view')
                             <th class="py-3 px-4 text-right">Avg LT</th>
+                            @endcan
                             <th class="py-3 px-4 text-right">Max LT</th>
                             <th class="py-3 px-4 text-right">Est. Batas Minimum</th>
                             <th class="py-3 px-4 text-right">Est. Target Stock</th>
@@ -71,9 +73,11 @@
                                 <td class="py-3 px-4 text-center tabular-nums font-medium text-[#101828] dark:text-white">
                                     <span x-text="s.total_po_selesai + ' PO'"></span>
                                 </td>
+                                @can('analisa.lt_safety.view')
                                 <td class="py-3 px-4 text-right tabular-nums text-[#667085] dark:text-gray-400">
                                     <span x-text="formatLt(s.average_lt_days) + ' Hari'"></span>
                                 </td>
+                                @endcan
                                 <td class="py-3 px-4 text-right tabular-nums text-[#667085] dark:text-gray-400">
                                     <span x-text="formatLt(s.max_lt_days) + ' Hari'"></span>
                                 </td>
@@ -105,7 +109,7 @@
                         </template>
                         <template x-if="compareProduct.suppliers.length === 0">
                             <tr>
-                                <td colspan="10" class="py-8 text-center text-[#667085] dark:text-gray-400 text-xs">
+                                <td colspan="{{ auth()->user()->can('analisa.lt_safety.view') ? 10 : 9 }}" class="py-8 text-center text-[#667085] dark:text-gray-400 text-xs">
                                     Belum ada daftar supplier yang dihubungkan untuk produk ini.
                                 </td>
                             </tr>
