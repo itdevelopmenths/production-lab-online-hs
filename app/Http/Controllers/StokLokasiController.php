@@ -10,6 +10,7 @@ use App\Models\StokLokasi;
 use App\Rules\QtyBulat;
 use App\Services\Authorization\LocationScopeService;
 use App\Services\Lokasi\BacaCsv;
+use App\Services\Lokasi\CadanganService;
 use App\Services\Lokasi\LokasiQuery;
 use App\Services\Lokasi\LokasiRingkasanService;
 use App\Services\Lokasi\LokasiService;
@@ -63,6 +64,7 @@ class StokLokasiController extends Controller
             'tab' => $tab,
             'daftarTab' => self::TAB,
             'kolom' => $this->kolom($tab, $request),
+            'adaAksi' => $this->adaAksi($tab, $request),
             'namaGudang' => $this->tampilkanGudang($request) ? $gudangs->pluck('nama', 'id') : null,
             'lokasiPilihan' => $lokasiGudang,
             'gudangs' => $gudangs,
@@ -87,10 +89,15 @@ class StokLokasiController extends Controller
             $table->addColumn($kunci, fn ($baris) => $this->nilai($baris, $kunci));
         }
 
-        $bolehPindah = $request->user()->can('lokasi.mutasi') && in_array($tab, ['fifo', 'belum'], true);
+        $bolehPindah = $request->user()->can('lokasi.mutasi');
 
         return $table
-            ->addColumn('action', fn ($baris) => $bolehPindah ? $this->tombolPindah($baris, $tab) : '')
+            ->addColumn('action', fn ($baris) => match (true) {
+                ! $bolehPindah => '',
+                $tab === 'lokasi' => $this->tautanLot($baris),
+                $tab !== 'mutasi' => $this->tombolPindah($baris, $tab),
+                default => '',
+            })
             ->only([...$kunciKolom, 'action'])
             ->rawColumns(['action'])
             ->toJson();
@@ -152,6 +159,16 @@ class StokLokasiController extends Controller
         abort_unless(array_key_exists($tab, self::TAB), 404);
 
         return ($tab !== 'mutasi' && $this->tampilkanGudang($request) ? ['gudang' => 'Gudang'] : []) + self::KOLOM[$tab];
+    }
+
+    /** Tab FIFO dan Belum Ditempatkan selalu punya kolom Aksi; Stok per Lokasi hanya untuk yang boleh memindah. */
+    private function adaAksi(string $tab, Request $request): bool
+    {
+        return match ($tab) {
+            'fifo', 'belum' => true,
+            'lokasi' => $request->user()->can('lokasi.mutasi'),
+            default => false,
+        };
     }
 
     private function tampilkanGudang(Request $request): bool
@@ -263,13 +280,32 @@ class StokLokasiController extends Controller
     /** Isi modal Pindah; `$lot` berasal dari LokasiQuery::stokFifo. */
     private function detailLot(StokLokasi $lot): array
     {
+        $dicadangkan = round((float) $lot->dicadangkan, 2);
+
         return [
             'id' => $lot->id,
             'gudang_id' => $lot->gudang_id,
             'lokasi_id' => $lot->lokasi_id,
             'qty' => $lot->qty_sisa,
+            'dicadangkan' => $dicadangkan,
+            'tersedia' => round((float) $lot->tersedia, 2),
+            'penahan' => $dicadangkan > 0 ? app(CadanganService::class)->nomorPenahan([$lot->id]) : '',
             'label' => "{$lot->sku} · {$lot->kode_lokasi} · FIFO ".$lot->tanggal_fifo->toDateString(),
         ];
+    }
+
+    /** Satu baris Stok per Lokasi bisa berisi beberapa lot, jadi dipilih dulu di tab FIFO. */
+    private function tautanLot(object $baris): string
+    {
+        if (! $baris->produk_id) {
+            return '';
+        }
+
+        $url = route('stok.lokasi.index', ['tab' => 'fifo', 'gudang_id' => $baris->gudang_id, 'lokasi_id' => $baris->lokasi_id, 'produk_id' => $baris->produk_id]);
+
+        return UiTableHelper::actionGroup([
+            '<a href="'.e($url).'" class="text-xs font-medium underline underline-offset-4">Pindah</a>',
+        ]);
     }
 
     private function tombolPindah(StokLokasi $lot, string $tab): string

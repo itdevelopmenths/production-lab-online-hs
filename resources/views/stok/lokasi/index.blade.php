@@ -15,7 +15,7 @@
                 return this.lokasi.filter(l => l.gudang_id === this.lot.gudang_id && l.id !== this.lot.lokasi_id && (this.bolehKeRcv || l.tipe !== 'penerimaan'));
             },
         }"
-        @pindah-lot.window="lot = $event.detail; tujuan = [{ lokasi_id: '', qty: $event.detail.qty }]; ditolak = false; $refs.catatan.value = ''; pindahOpen = true">
+        @pindah-lot.window="lot = $event.detail; tujuan = [{ lokasi_id: '', qty: $event.detail.tersedia || '' }]; ditolak = false; $refs.catatan.value = ''; pindahOpen = true">
 
     <x-page-header
         title="Stok per Rak"
@@ -99,7 +99,7 @@
                         @foreach ($kolom as $judul)
                             <th class="px-4 py-2.5 text-left">{{ $judul }}</th>
                         @endforeach
-                        @if (in_array($tab, ['fifo', 'belum'], true))
+                        @if ($adaAksi)
                             <th class="px-4 py-2.5 text-center">Aksi</th>
                         @endif
                     </tr>
@@ -119,6 +119,9 @@
             @endif
             <p class="text-xs font-medium" x-text="lot?.label"></p>
             <p class="text-xs text-text-muted">Isi lot: <span x-text="lot?.qty"></span>. Boleh dipecah ke beberapa lokasi.</p>
+            <p class="text-xs font-medium text-amber-700 dark:text-amber-400" x-show="lot?.dicadangkan > 0">
+                Dicadangkan <span x-text="lot?.dicadangkan"></span> (<span x-text="lot?.penahan"></span>). Bisa dipindah: <span x-text="lot?.tersedia"></span>.
+            </p>
             <template x-for="(baris, i) in tujuan" :key="i">
                 <div class="flex items-center gap-2">
                     <select :name="`tujuan[${i}][lokasi_id]`" x-model="baris.lokasi_id" required class="{{ $pilih }} flex-1" aria-label="Lokasi Tujuan">
@@ -147,7 +150,7 @@
     <script>
     $(function(){
         const kolom = @js(array_keys($kolom)).map(k => ({ data: k, orderable: false, className: ['qty', 'dicadangkan', 'tersedia', 'umur'].includes(k) ? 'text-right tabular-nums' : '' }));
-        @if (in_array($tab, ['fifo', 'belum'], true))
+        @if ($adaAksi)
             kolom.push({ data: 'action', orderable: false, searchable: false, className: 'text-center' });
         @endif
         const tabel = $('#tbl-rak').DataTable({

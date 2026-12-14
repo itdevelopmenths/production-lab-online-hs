@@ -24,8 +24,11 @@ class LokasiQuery
             ->groupBy('gudang.nama', 'lokasi_rak.id', 'lokasi_rak.kode', 'lokasi_rak.keterangan', 'produk.id', 'produk.sku', 'produk.nama', 'produk.satuan')
             ->select(
                 'gudang.nama as nama_gudang',
+                'lokasi_rak.id as lokasi_id',
+                'lokasi_rak.gudang_id',
                 'lokasi_rak.kode as kode_lokasi',
                 'lokasi_rak.keterangan',
+                'produk.id as produk_id',
                 'produk.sku',
                 'produk.nama as nama_barang',
                 'produk.satuan',
