@@ -17,6 +17,7 @@ class PurchaseOrderTermin extends Model
         'nominal_tagihan',
         'nominal_usd',
         'nominal_dibayar',
+        'nominal_dibayar_usd',
         'status',
         'keterangan',
     ];
@@ -26,6 +27,8 @@ class PurchaseOrderTermin extends Model
         'tanggal_tempo' => 'date',
         'nominal_tagihan' => 'decimal:2',
         'nominal_dibayar' => 'decimal:2',
+        'nominal_usd' => 'decimal:2',
+        'nominal_dibayar_usd' => 'decimal:2',
     ];
 
     public const STATUS = ['belum_lunas', 'parsial', 'lunas', 'overdue'];

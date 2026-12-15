@@ -2,94 +2,21 @@
 
 namespace Tests\Feature;
 
-use App\Models\Gudang;
-use App\Models\PoStage;
-use App\Models\Produk;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Testing\TestResponse;
+use Tests\Feature\Concerns\BuatPoImpor;
 use Tests\TestCase;
 
 class PurchasingCetakPoImporTest extends TestCase
 {
+    use BuatPoImpor;
     use RefreshDatabase;
-
-    private User $manager;
-
-    private User $purchasing;
-
-    private Gudang $gudang;
-
-    private Supplier $impor;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->seed();
-
-        $this->manager = User::where('email', 'manager@heavenscent.id')->firstOrFail();
-        $this->purchasing = User::where('email', 'purchasing@heavenscent.id')->firstOrFail();
-        $this->gudang = Gudang::where('kode', 'GD-PUSAT')->firstOrFail();
-        $this->gudang->update([
-            'alamat' => 'Komplek Sinar Buduran III, Blok A-45',
-            'pic_nama' => 'Yumna',
-            'pic_telepon' => '+62 822-2932-6357',
-        ]);
-        $this->impor = Supplier::where('kategori', 'impor')->firstOrFail();
-        $this->impor->update([
-            'alamat' => 'No. 188 Industrial Zone, Qingdao',
-            'port_of_loading' => 'Qingdao Port, China',
-            'email' => 'export@supplier.test',
-        ]);
-    }
-
-    private function payload(array $override = [], array $item = [], ?Supplier $supplier = null): array
-    {
-        $supplier ??= $this->impor;
-        $produk = Produk::bahan()->active()->firstOrFail();
-        $supplier->produks()->syncWithoutDetaching([$produk->id => ['status' => 'aktif']]);
-
-        return array_merge([
-            'supplier_id' => $supplier->id,
-            'gudang_id' => $this->gudang->id,
-            'tanggal' => '2026-12-07',
-            'skema_bayar' => 'cash',
-            'kurs_usd' => 16000,
-            'items' => [array_merge([
-                'produk_id' => $produk->id,
-                'qty' => 700,
-                'qty_satuan_beli' => 700,
-                'satuan_beli' => 'pcs',
-                'faktor_konversi' => 1,
-                'harga_total' => 1,
-                'harga_satuan_usd' => 5.15,
-            ], $item)],
-        ], $override);
-    }
-
-    private function storePo(array $payload): PurchaseOrder
-    {
-        $this->actingAs($this->purchasing)->post(route('purchasing.store'), $payload)
-            ->assertSessionHasNoErrors();
-
-        return PurchaseOrder::latest('created_at')->orderByDesc('no_po')->firstOrFail();
-    }
-
-    private function approve(PurchaseOrder $po): PurchaseOrder
-    {
-        $po->stages()->create([
-            'stage' => PoStage::STAGE_2,
-            'urutan' => 3,
-            'putaran' => 1,
-            'status' => 'selesai',
-            'waktu_mulai' => now()->subHours(2),
-            'waktu_selesai' => now()->subHour(),
-            'pic_user_id' => $this->manager->id,
-        ]);
-
-        return $po;
+        $this->setUpImpor();
     }
 
     public function test_store_import_po_computes_rupiah_from_usd_and_kurs(): void
@@ -109,15 +36,6 @@ class PurchasingCetakPoImporTest extends TestCase
         $this->actingAs($this->purchasing)
             ->post(route('purchasing.store'), $this->payload(['kurs_usd' => null]))
             ->assertSessionHasErrors('kurs_usd');
-    }
-
-    private function biayaUsd(): array
-    {
-        // Nilai Rupiah sengaja ngawur: untuk impor hanya input USD yang dipakai.
-        return [
-            'diskon_total' => 999, 'ppn_nominal' => 999, 'ongkos_kirim' => 999, 'adjustment' => 999,
-            'diskon_usd' => 5, 'ppn_usd' => 10, 'ongkir_usd' => 100, 'adjustment_usd' => 0.5,
-        ];
     }
 
     public function test_header_costs_are_entered_in_usd_and_converted_into_hpp(): void
@@ -298,34 +216,6 @@ class PurchasingCetakPoImporTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('supplier', ['nama' => 'Ningbo Trading', 'email' => 'sales@ningbo.test', 'port_of_loading' => 'Ningbo Port']);
-    }
-
-    private function termin(float ...$usd): array
-    {
-        // Nilai Rupiah dari browser sengaja ngawur: untuk impor hanya USD yang dipakai.
-        return ['skema_bayar' => 'termin', 'termins' => array_map(
-            fn (float $nilai, int $i) => ['tanggal_tempo' => '2027-01-'.(10 + $i), 'nominal_usd' => $nilai, 'nominal_tagihan' => 1],
-            $usd,
-            array_keys($usd),
-        )];
-    }
-
-    /** PO 700 x 5,1537 x 16.250 = Rp 58.623.338 (USD 3.607,59) dengan tiga termin USD. */
-    private function poTerminGanjil(): PurchaseOrder
-    {
-        $override = ['kurs_usd' => 16250] + $this->termin(1202.53, 1202.53, 1202.53);
-
-        return $this->approve($this->storePo($this->payload($override, ['harga_satuan_usd' => 5.1537])));
-    }
-
-    private function bayar(PurchaseOrder $po, array $data): TestResponse
-    {
-        $po->update(['status' => 'disetujui']); // syarat pembayaran: sudah disetujui Manager
-
-        return $this->actingAs($this->manager)->post(route('purchasing.pay', $po), $data + [
-            'skema' => 'termin',
-            'tanggal_bayar' => '2026-12-15',
-        ]);
     }
 
     public function test_termins_are_entered_in_usd_and_add_up_to_the_rupiah_total(): void

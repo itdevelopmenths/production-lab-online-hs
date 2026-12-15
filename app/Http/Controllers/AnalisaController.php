@@ -1600,6 +1600,7 @@ class AnalisaController extends Controller
                 'diskon_usd' => $data['diskon_usd'],
                 'ppn_usd' => $data['ppn_usd'],
                 'ongkir_usd' => $data['ongkir_usd'],
+                'grand_total_usd' => $data['grand_total_usd'] ?? null,
                 'adjustment_usd' => $data['adjustment_usd'],
                 'created_by' => auth()->id(),
             ]);

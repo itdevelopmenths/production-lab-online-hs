@@ -16,12 +16,15 @@ class Payment extends Model
         'tanggal_bayar',
         'nominal',
         'nominal_usd',
+        'kurs_usd',
         'bukti_file',
     ];
 
     protected $casts = [
         'tanggal_bayar' => 'date',
         'nominal' => 'decimal:2',
+        'nominal_usd' => 'decimal:2',
+        'kurs_usd' => 'decimal:2',
     ];
 
     public const SKEMA = ['cash', 'tempo', 'termin', 'pelunasan'];
