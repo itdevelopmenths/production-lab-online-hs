@@ -649,8 +649,9 @@
             $qtyOrdered = (float) $po->items->sum('qty');
             $qtyReceived = (float) $po->barangDatang->flatMap(fn ($bd) => $bd->items)->sum(fn ($bi) => $bi->qtyStok());
             $recvPct = $qtyOrdered > 0 ? (int) min(100, round($qtyReceived / $qtyOrdered * 100)) : 0;
-            $nilaiPo = (float) $po->totalNilai();
-            $dibayarPo = (float) $po->totalDibayar();
+            $usdPo = $po->hitungDalamUsd();
+            $nilaiPo = $usdPo ? (float) $po->grand_total_usd : (float) $po->totalNilai();
+            $dibayarPo = $usdPo ? $po->dibayarUsd() : (float) $po->totalDibayar();
             $bayarPct = $nilaiPo > 0 ? (int) min(100, round($dibayarPo / $nilaiPo * 100)) : 0;
             $supplierInitials = collect(preg_split('/\s+/', trim($po->supplier->nama)))->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode('');
         @endphp
@@ -670,20 +671,25 @@
                         <div>
                             <p class="text-[12px] text-muted-foreground">Nilai Pesanan</p>
                             <p class="mt-1 flex items-baseline gap-1.5 tabular-nums">
-                                <span class="text-base font-medium text-muted-foreground">Rp</span>
-                                <span class="text-[36px] leading-none font-semibold tracking-[-0.035em] text-foreground">{{ number_format((float) ($po->grand_total ?? 0), 0, ',', '.') }}</span>
+                                @if($usdPo)
+                                    <span class="text-base font-medium text-muted-foreground">$</span>
+                                    <span class="text-[36px] leading-none font-semibold tracking-[-0.035em] text-foreground">{{ number_format((float) $po->grand_total_usd, 2) }}</span>
+                                @else
+                                    <span class="text-base font-medium text-muted-foreground">Rp</span>
+                                    <span class="text-[36px] leading-none font-semibold tracking-[-0.035em] text-foreground">{{ number_format((float) ($po->grand_total ?? 0), 0, ',', '.') }}</span>
+                                @endif
                             </p>
                         </div>
                         <div>
                             <div class="flex items-center justify-between text-[12px] tabular-nums mb-1.5">
-                                <span class="text-muted-foreground">Dibayar <strong class="font-semibold text-foreground">Rp {{ number_format($dibayarPo, 0, ',', '.') }}</strong></span>
+                                <span class="text-muted-foreground">Dibayar <strong class="font-semibold text-foreground">{{ $usdPo ? '$'.number_format($dibayarPo, 2) : 'Rp '.number_format($dibayarPo, 0, ',', '.') }}</strong></span>
                                 <span class="font-medium text-foreground">{{ $bayarPct }}%</span>
                             </div>
                             <div class="h-2 rounded-full bg-[#EEF0F3] dark:bg-gray-800 overflow-hidden" role="progressbar" aria-valuenow="{{ $bayarPct }}" aria-valuemin="0" aria-valuemax="100" aria-label="Progres pembayaran">
                                 <div class="h-full rounded-full bg-gradient-to-r from-[#111111] to-[#3b4258] dark:from-white dark:to-[#c9ceda]" style="width: {{ $bayarPct }}%"></div>
                             </div>
                             <div class="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
-                                <span>Sisa {{ $po->uang((float) $po->sisaTagihan()) }}</span>
+                                <span>Sisa {{ $po->sisaLabel() }}</span>
                                 <span class="capitalize">{{ $po->skema_bayar ?? 'cash' }}@if($po->skema_bayar === 'tempo' && $po->tanggal_tempo) · jatuh tempo {{ $po->tanggal_tempo->format('d/m/Y') }}@endif</span>
                             </div>
                         </div>
@@ -857,10 +863,18 @@
                                     </td>
                                     @if($canSeePrice)
                                         <td class="py-3.5 px-4 text-right align-top tabular-nums text-foreground whitespace-nowrap">
-                                            Rp {{ number_format($it->harga_total, 0, ',', '.') }}
+                                            @if($po->pakaiUsd() && $it->harga_satuan_usd !== null)
+                                                ${{ number_format($it->totalUsd(), 2) }}
+                                            @else
+                                                Rp {{ number_format($it->harga_total, 0, ',', '.') }}
+                                            @endif
                                         </td>
                                         <td class="py-3.5 px-4 text-right align-top tabular-nums font-medium text-foreground whitespace-nowrap">
-                                            Rp {{ number_format($it->netTotal(), abs($it->netTotal() - round($it->netTotal())) < 0.00001 ? 0 : 2, ',', '.') }}
+                                            @if($po->pakaiUsd())
+                                                ${{ number_format($po->keUsd((float) $it->netTotal()), 2) }}
+                                            @else
+                                                Rp {{ number_format($it->netTotal(), abs($it->netTotal() - round($it->netTotal())) < 0.00001 ? 0 : 2, ',', '.') }}
+                                            @endif
                                         </td>
                                         <td class="py-3.5 px-4 text-right align-top tabular-nums font-medium text-foreground bg-gray-50 dark:bg-gray-800/40 whitespace-nowrap" title="HPP / Satuan Dasar ({{ $it->produk?->satuan }}): {{ $it->formattedHpp() }}">
                                             <div>{{ $it->formattedHpp() }}</div>
@@ -899,6 +913,18 @@
                             $adjustmentGlobal = (float) $po->adjustment != 0
                                 ? (float) $po->adjustment
                                 : (float) $po->items->sum('adjustment');
+                            $totalUsdMode = $po->hitungDalamUsd();
+                            if ($totalUsdMode) {
+                                $subtotalKotor = (float) $po->items->sum(fn ($i) => $i->totalUsd());
+                                $diskonGlobal = (float) $po->diskon_usd;
+                                $ppnGlobal = (float) $po->ppn_usd;
+                                $ongkirGlobal = (float) $po->ongkir_usd;
+                                $adjustmentGlobal = (float) $po->adjustment_usd;
+                            }
+                            $mt = $totalUsdMode ? '$' : 'Rp ';
+                            $dp = $totalUsdMode ? 2 : 0;
+                            $ds = $totalUsdMode ? '.' : ',';
+                            $ts = $totalUsdMode ? ',' : '.';
                         @endphp
                         <div class="border-t border-border bg-gray-50 dark:bg-gray-800/40 p-4 sm:px-5 sm:py-4">
                             <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -910,7 +936,7 @@
                                     <dl class="flex items-center justify-between gap-4 text-xs">
                                         <dt class="text-muted-foreground font-medium">Subtotal Bahan (Kotor)</dt>
                                         <dd class=" tabular-nums font-medium text-foreground whitespace-nowrap">
-                                            Rp {{ number_format($subtotalKotor, 0, ',', '.') }}
+                                            {{ $mt }}{{ number_format($subtotalKotor, $dp, $ds, $ts) }}
                                         </dd>
                                     </dl>
 
@@ -922,30 +948,30 @@
                                             <div class="flex items-center justify-between gap-4">
                                                 <dt class="text-muted-foreground">Diskon</dt>
                                                 <dd class=" tabular-nums whitespace-nowrap {{ $diskonGlobal > 0 ? 'text-destructive font-medium' : 'text-muted-foreground' }}">
-                                                    {{ $diskonGlobal > 0 ? '-Rp ' . number_format($diskonGlobal, 0, ',', '.') : 'Rp 0' }}
+                                                    {{ $diskonGlobal > 0 ? '-' . $mt . number_format($diskonGlobal, $dp, $ds, $ts) : $mt . number_format(0, $dp, $ds, $ts) }}
                                                 </dd>
                                             </div>
                                             <div class="flex items-center justify-between gap-4">
                                                 <dt class="text-muted-foreground">PPN</dt>
                                                 <dd class=" tabular-nums whitespace-nowrap {{ $ppnGlobal > 0 ? 'text-foreground font-medium' : 'text-muted-foreground' }}">
-                                                    {{ $ppnGlobal > 0 ? '+Rp ' . number_format($ppnGlobal, 0, ',', '.') : 'Rp 0' }}
+                                                    {{ $ppnGlobal > 0 ? '+' . $mt . number_format($ppnGlobal, $dp, $ds, $ts) : $mt . number_format(0, $dp, $ds, $ts) }}
                                                 </dd>
                                             </div>
                                             <div class="flex items-center justify-between gap-4">
                                                 <dt class="text-muted-foreground">Ongkir</dt>
                                                 <dd class=" tabular-nums whitespace-nowrap {{ $ongkirGlobal > 0 ? 'text-foreground font-medium' : 'text-muted-foreground' }}">
-                                                    {{ $ongkirGlobal > 0 ? '+Rp ' . number_format($ongkirGlobal, 0, ',', '.') : 'Rp 0' }}
+                                                    {{ $ongkirGlobal > 0 ? '+' . $mt . number_format($ongkirGlobal, $dp, $ds, $ts) : $mt . number_format(0, $dp, $ds, $ts) }}
                                                 </dd>
                                             </div>
                                             <div class="flex items-center justify-between gap-4">
                                                 <dt class="text-muted-foreground">Adjustment</dt>
                                                 <dd class=" tabular-nums whitespace-nowrap {{ $adjustmentGlobal < 0 ? 'text-destructive font-medium' : ($adjustmentGlobal > 0 ? 'text-foreground dark:text-foreground font-medium' : 'text-muted-foreground') }}">
                                                     @if($adjustmentGlobal > 0)
-                                                        +Rp {{ number_format($adjustmentGlobal, 0, ',', '.') }}
+                                                        +{{ $mt }}{{ number_format($adjustmentGlobal, $dp, $ds, $ts) }}
                                                     @elseif($adjustmentGlobal < 0)
-                                                        -Rp {{ number_format(abs($adjustmentGlobal), 0, ',', '.') }}
+                                                        -{{ $mt }}{{ number_format(abs($adjustmentGlobal), $dp, $ds, $ts) }}
                                                     @else
-                                                        Rp 0
+                                                        {{ $mt }}{{ number_format(0, $dp, $ds, $ts) }}
                                                     @endif
                                                 </dd>
                                             </div>
@@ -955,7 +981,11 @@
                                     <dl class="pt-2.5 border-t border-border flex items-baseline justify-between gap-4">
                                         <dt class="text-xs sm:text-sm font-semibold text-foreground">Grand Total Nilai Pesanan</dt>
                                         <dd class=" tabular-nums font-medium text-base text-foreground whitespace-nowrap">
-                                            Rp {{ number_format($po->totalNilai(), 0, ',', '.') }}
+                                            @if($totalUsdMode)
+                                                ${{ number_format((float) $po->grand_total_usd, 2) }}
+                                            @else
+                                                Rp {{ number_format($po->totalNilai(), 0, ',', '.') }}
+                                            @endif
                                         </dd>
                                     </dl>
                                 </div>
@@ -1659,20 +1689,22 @@
                         @endif
                         <div class="flex justify-between">
                             <span class="text-muted-foreground">Total Tagihan</span>
-                            <span class="font-medium tabular-nums text-foreground">{{ $po->uang((float) $po->totalNilai()) }}</span>
+                            <span class="font-medium tabular-nums text-foreground">{{ $po->totalLabel() }}</span>
                         </div>
                         <div class="flex justify-between">
                             <span class="text-muted-foreground">Telah Dibayar</span>
-                            <span class="font-medium tabular-nums text-foreground">{{ $po->uang((float) $po->totalDibayar()) }}</span>
+                            <span class="font-medium tabular-nums text-foreground">{{ $po->dibayarLabel() }}</span>
                         </div>
                         <div class="flex justify-between pt-1.5 border-t border-border">
                             <span class="font-medium text-foreground">Sisa Tagihan</span>
                             <span class="font-medium tabular-nums {{ $po->status === 'dibatalkan' ? 'text-muted-foreground' : ($po->isLunas() ? 'text-foreground' : 'text-destructive') }}">
-                                {{ $po->uang((float) $po->sisaTagihan()) }}
+                                {{ $po->sisaLabel() }}
                             </span>
                         </div>
                         @if($po->pakaiUsd())
-                        <p class="text-[10px] text-muted-foreground tabular-nums text-right">Kurs PO Rp {{ number_format($po->kurs_usd, 0, ',', '.') }} / USD · Total Rp {{ number_format($po->totalNilai(), 0, ',', '.') }}</p>
+                        @php $selisihKurs = $po->selisihKurs(); @endphp
+                        <p class="text-[10px] text-muted-foreground tabular-nums text-right">Kurs PO (estimasi) Rp {{ number_format($po->kurs_usd, 0, ',', '.') }} / USD
+                            @if($selisihKurs != 0) · Selisih kurs: {{ $selisihKurs > 0 ? '+' : '-' }}Rp {{ number_format(abs($selisihKurs), 0, ',', '.') }} @endif</p>
                         @endif
                     </div>
 

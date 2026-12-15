@@ -179,4 +179,17 @@ class PurchasingImporKursBayarTest extends TestCase
         $ap = collect($this->actingAs($this->manager)->getJson(route('purchasing.data-ap').'?draw=1&start=0&length=50')->json('data'));
         $this->assertSame('$0.00', $ap->firstWhere('no_po', $po->no_po)['sisa_label']);
     }
+
+    public function test_detail_shows_usd_everywhere_except_hpp(): void
+    {
+        $po = $this->approve($this->storePo($this->payload($this->biayaUsd())));
+        $html = $this->actingAs($this->manager)->get(route('purchasing.show', $po))->assertOk()->getContent();
+        $teks = html_entity_decode(strip_tags($html));
+
+        foreach (['$3,710.50', '$3,605.00', '-$5.00', '+$10.00', '+$100.00', '+$0.50'] as $nilai) {
+            $this->assertStringContainsString($nilai, $teks);
+        }
+        $this->assertStringNotContainsString('Rp 59.368.000', $teks);
+        $this->assertStringContainsString('Rp 84.811', $teks);
+    }
 }
