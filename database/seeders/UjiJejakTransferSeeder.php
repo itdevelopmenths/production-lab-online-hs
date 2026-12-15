@@ -35,10 +35,10 @@ use Illuminate\Support\Facades\Storage;
  *   php artisan db:seed --class=UjiJejakTransferSeeder
  *
  * Satu batch UJI-T-n berstatus Release, dibuat lewat alur asli (Request, persetujuan, Transfer, penerimaan):
- *  - Alkohol : resep 460, diminta 460, dikirim 500 (digenapkan) = Lebih 40; ada evidence.
- *              Setelah Release ada bahan tambahan: diminta 10, dikirim 50 = Tambahan 50.
+ *  - Alkohol : resep 460, diminta 460, dikirim 500 (digenapkan); ada evidence.
+ *              Setelah Release ada bahan tambahan: diminta 10, dikirim 50. Diterima 550.
  *  - Bibit   : resep 200, diterima 200; ditambah satu transfer 50 yang masih di jalan (tidak dihitung).
- *  - Botol   : resep 90, dikirim 100, diterima baik 97 dan rusak 3 = Lebih 7. Bila Gudang Pusat memakai rak,
+ *  - Botol   : resep 90, dikirim 100, diterima baik 97 dan rusak 3; Kembali 7 bila tanpa Loss. Bila Gudang Pusat memakai rak,
  *              botol diambil lewat Picking List sehingga PO dan supplier aslinya tampil.
  *
  * Aman dijalankan berulang: tiap kali membuat batch baru. Hanya menyentuh produk ber-SKU "UJI-T-".
