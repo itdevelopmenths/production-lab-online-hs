@@ -460,7 +460,7 @@ class TransferController extends Controller
         $lotPilihan = $ubahPicking && $user->can('picking.override')
             ? $rincianPicking->mapWithKeys(fn (array $r) => [$r['item']->id => $layananPicking->lotPilihan($picking, $r['item'])])
             : collect();
-        $calonPic = $ubahPicking ? $layananPicking->calonPic((int) $picking->gudang_id) : collect();
+        $calonPic = $ubahPicking ? $layananPicking->calonPic($picking) : collect();
         $bolehCetakPicking = $picking && $layananPicking->bisaDicetakOleh($picking, $transfer, $user);
 
         return view('transfers.show', compact(

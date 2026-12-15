@@ -72,13 +72,27 @@
                 <x-badge :variant="$transfer->status" :pill="true">{{ $statusLabel }}</x-badge>
             </x-slot:badge>
             <x-slot:actions>
-                @if(in_array($transfer->status, ['dikirim', 'selesai'], true))
-                    <x-button href="{{ route('transfers.surat-jalan', $transfer) }}" target="_blank" variant="secondary" size="sm">
-                        <x-slot:icon>
-                            <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-                        </x-slot:icon>
-                        Cetak Surat Jalan
-                    </x-button>
+                @php
+                    $bolehCetakSuratJalan = in_array($transfer->status, ['dikirim', 'selesai'], true);
+                @endphp
+                @if($bolehCetakPicking || $bolehCetakSuratJalan)
+                    <div class="relative" x-data="{ cetakOpen: false }" @click.outside="cetakOpen = false" @focusout="if (! $el.contains($event.relatedTarget)) cetakOpen = false" @keydown.escape="cetakOpen = false; $el.querySelector('button').focus()">
+                        <x-button type="button" variant="secondary" size="sm" @click="cetakOpen = ! cetakOpen" x-bind:aria-expanded="cetakOpen" aria-controls="menu-cetak-transfer">
+                            <x-slot:icon>
+                                <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                            </x-slot:icon>
+                            Cetak
+                            <svg class="size-3.5 transition-transform" :class="cetakOpen && 'rotate-180'" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                        </x-button>
+                        <div id="menu-cetak-transfer" x-show="cetakOpen" x-cloak x-transition.opacity.duration.100ms class="absolute left-0 lg:left-auto lg:right-0 top-full mt-1.5 z-30 w-52 p-1.5 bg-white dark:bg-gray-900 border border-[#E8E8E8] dark:border-gray-700 rounded-xl shadow-[0_8px_24px_rgba(16,24,40,0.10)]">
+                            @if($bolehCetakPicking)
+                                <a href="{{ route('transfers.picking.cetak', $transfer) }}" target="_blank" @click="cetakOpen = false" class="block px-3 py-2 text-xs font-medium text-[#101828] dark:text-white hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors rounded-lg">Cetak Picking List</a>
+                            @endif
+                            @if($bolehCetakSuratJalan)
+                                <a href="{{ route('transfers.surat-jalan', $transfer) }}" target="_blank" @click="cetakOpen = false" class="block px-3 py-2 text-xs font-medium text-[#101828] dark:text-white hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors rounded-lg">Cetak Surat Jalan</a>
+                            @endif
+                        </div>
+                    </div>
                 @endif
 
                 @if($canShip)

@@ -163,8 +163,8 @@ class PickingListService
             if ($userId !== null) {
                 $orang = User::find($userId);
 
-                if (! $orang || ! $this->akses->canAccessWarehouse($orang, (int) $picking->gudang_id)) {
-                    throw ValidationException::withMessages(['pic_user_id' => 'PIC harus user yang punya akses ke gudang asal.']);
+                if (! $orang || ! $this->bolehJadiPic($orang, $picking->loadMissing('transfer'))) {
+                    throw ValidationException::withMessages(['pic_user_id' => 'PIC harus user yang punya akses ke gudang asal atau gudang tujuan.']);
                 }
             }
 
@@ -417,12 +417,20 @@ class PickingListService
         })->filter(fn (array $lot) => $lot['bebas'] > 0)->values();
     }
 
-    /** @return Collection<int, User> user yang boleh menjadi PIC di gudang ini */
-    public function calonPic(int $gudangId): Collection
+    /** @return Collection<int, User> user yang boleh menjadi PIC Picking List ini */
+    public function calonPic(PickingList $picking): Collection
     {
+        $picking->loadMissing('transfer');
+
         return User::with(['roles.permissions', 'permissions'])->orderBy('name')->get()
-            ->filter(fn (User $orang) => $this->akses->canAccessWarehouse($orang, $gudangId))
+            ->filter(fn (User $orang) => $this->bolehJadiPic($orang, $picking))
             ->values();
+    }
+
+    private function bolehJadiPic(User $orang, PickingList $picking): bool
+    {
+        return $this->akses->canAccessWarehouse($orang, (int) $picking->gudang_id)
+            || $this->akses->canAccessWarehouse($orang, (int) $picking->transfer->gudang_tujuan_id);
     }
 
     /**

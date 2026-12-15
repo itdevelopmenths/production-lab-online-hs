@@ -52,7 +52,7 @@ Cadangan **dihitung** dari baris Picking List yang masih aktif, tidak disimpan s
 
 | Tindakan | Status yang boleh | Aturan |
 |---|---|---|
-| Pilih PIC | draft, siap_ambil | PIC = user yang punya akses gudang asal |
+| Pilih PIC | draft, siap_ambil | PIC = user yang punya akses gudang asal atau gudang tujuan |
 | Ganti ke NON FIFO per item | draft, siap_ambil | Pilih lot dan qty sendiri dari qty Tersedia; alasan wajib; izin `picking.override`; total ≤ `qty_diminta` |
 | Kembali ke FIFO per item | draft, siap_ambil | Rekomendasi item dihitung ulang |
 | Turunkan qty ambil (fisik kurang) | draft, siap_ambil | Alasan wajib; `qty_dikirim` mengikuti |

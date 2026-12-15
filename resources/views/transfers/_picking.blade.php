@@ -16,13 +16,8 @@
             @endif
         </div>
     @else
-        @if($bolehCetakPicking)
-            <div class="px-4 py-3 flex flex-wrap items-center gap-3 border-b border-border text-xs">
-                <x-button href="{{ route('transfers.picking.cetak', $transfer) }}" variant="outline" size="sm" target="_blank">Cetak Picking List</x-button>
-                @if($picking->jumlah_cetak > 0)
-                    <span class="text-muted-foreground">Sudah dicetak {{ $picking->jumlah_cetak }} kali, terakhir {{ $picking->dicetak_pada->format('d/m/Y H:i') }}.</span>
-                @endif
-            </div>
+        @if($bolehCetakPicking && $picking->jumlah_cetak > 0)
+            <p class="px-4 py-3 border-b border-border text-xs text-muted-foreground">Sudah dicetak {{ $picking->jumlah_cetak }} kali, terakhir {{ $picking->dicetak_pada->format('d/m/Y H:i') }}.</p>
         @endif
         <div tabindex="0" role="region" aria-label="Picking List" class="overflow-x-auto">
             <table class="w-full text-sm">
@@ -131,7 +126,7 @@
                 <div class="flex flex-wrap items-center gap-2">
                     <form method="POST" action="{{ route('transfers.picking.pic', $transfer) }}" class="flex items-center gap-2">
                         @csrf @method('PUT')
-                        <select name="pic_user_id" class="{{ $isian }}" aria-label="PIC pengambilan">
+                        <select name="pic_user_id" class="{{ $isian }}" aria-label="PIC pengambilan" data-search="Cari nama user...">
                             <option value="">— PIC —</option>
                             @foreach($calonPic as $orang)
                                 <option value="{{ $orang->id }}" @selected($picking->pic_user_id === $orang->id)>{{ $orang->name }}</option>

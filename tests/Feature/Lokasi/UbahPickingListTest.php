@@ -169,19 +169,24 @@ class UbahPickingListTest extends TestCase
         $this->assertEquals(80, $baris->fresh()->qty_ambil);
     }
 
-    public function test_pic_harus_punya_akses_gudang_asal(): void
+    public function test_pic_harus_punya_akses_gudang_asal_atau_tujuan(): void
     {
         $this->isi($this->binA, 100);
         $t = $this->transfer([[$this->botol->id, 80]]);
         $orang = User::where('email', 'gudang@heavenscent.id')->firstOrFail();
         $orang->forceFill(['warehouse_access_type' => 'assigned'])->save();
-        $orang->gudangs()->sync([Gudang::where('id', '<>', $this->pusat->id)->firstOrFail()->id]);
+        $orang->gudangs()->sync([Gudang::whereNotIn('id', [$this->pusat->id, $t->gudang_tujuan_id])->firstOrFail()->id]);
 
         $this->ditolak(fn () => $this->picking->pilihPic($t->pickingList, $orang->id));
+        $this->assertNotContains($orang->id, $this->picking->calonPic($t->pickingList)->pluck('id'));
 
-        $orang->gudangs()->sync([$this->pusat->id]);
-        $this->picking->pilihPic($t->pickingList, $orang->id);
-        $this->assertSame($orang->id, (int) $t->pickingList->fresh()->pic_user_id);
+        foreach ([$this->pusat->id, $t->gudang_tujuan_id] as $gudangId) {
+            $orang->gudangs()->sync([$gudangId]);
+            $this->assertContains($orang->id, $this->picking->calonPic($t->pickingList)->pluck('id'));
+            $this->picking->pilihPic($t->pickingList, null);
+            $this->picking->pilihPic($t->pickingList, $orang->id);
+            $this->assertSame($orang->id, (int) $t->pickingList->fresh()->pic_user_id);
+        }
     }
 
     public function test_non_fifo_menolak_lot_yang_sama_ditulis_dua_kali(): void

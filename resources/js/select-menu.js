@@ -2,6 +2,7 @@
  * Dropdown menu kustom untuk semua <select> (kecuali `multiple` atau yang bertanda `data-native`).
  * Select asli tetap ada (tersembunyi) sebagai sumber nilai, jadi form, DataTables
  * dan handler `change` jQuery tetap bekerja tanpa perubahan.
+ * Tambahkan `data-search="placeholder"` untuk kotak pencarian di atas daftar.
  * Pengecualian: tambahkan `data-native` pada select untuk memakai tampilan bawaan browser.
  * Select internal SweetAlert (`.swal2-select`) selalu dikecualikan, karena SweetAlert
  * menyembunyikannya sendiri dan hanya memakainya untuk input bertipe select.
@@ -54,6 +55,19 @@ function enhance(select) {
 
     let items = [];
     let active = -1;
+    let search = null;
+    let empty = null;
+    if (select.dataset.search !== undefined) {
+        search = document.createElement('input');
+        search.type = 'text';
+        search.className = 'dd-search';
+        search.autocomplete = 'off';
+        search.placeholder = select.dataset.search || 'Cari...';
+        search.setAttribute('aria-label', search.placeholder);
+        empty = document.createElement('p');
+        empty.className = 'dd-empty';
+        empty.textContent = 'Tidak ada yang cocok.';
+    }
 
     const sync = () => {
         const opt = select.options[select.selectedIndex];
@@ -80,6 +94,20 @@ function enhance(select) {
             menu.appendChild(el);
             return el;
         });
+        if (search) {
+            search.value = '';
+            empty.hidden = true;
+            menu.prepend(search);
+            menu.appendChild(empty);
+        }
+    };
+
+    const filter = () => {
+        const q = search.value.trim().toLowerCase();
+        items.forEach((el) => { el.hidden = !el.textContent.toLowerCase().includes(q); });
+        const first = items.findIndex((el) => !el.hidden && !el.disabled);
+        empty.hidden = first !== -1;
+        highlight(first);
     };
 
     const highlight = (i, scroll = true) => {
@@ -135,6 +163,7 @@ function enhance(select) {
         place();
         highlight(select.selectedIndex);
         openInstance = api;
+        search?.focus({ preventScroll: true });
     };
 
     const choose = (i) => {
@@ -149,7 +178,7 @@ function enhance(select) {
 
     const step = (dir) => {
         let i = active;
-        do { i += dir; } while (items[i] && items[i].disabled);
+        do { i += dir; } while (items[i] && (items[i].disabled || items[i].hidden));
         if (items[i]) highlight(i);
     };
 
@@ -167,16 +196,22 @@ function enhance(select) {
         const el = e.target.closest('.dd-item');
         if (el) choose(Number(el.dataset.index));
     });
-    wrap.addEventListener('keydown', (e) => {
+    const onKey = (e) => {
         if (menu.hidden) return;
+        // di kotak pencarian, spasi / Home / End milik teks
+        if (e.target === search && [' ', 'Home', 'End'].includes(e.key)) return;
         if (e.key === 'ArrowDown') { e.preventDefault(); step(1); }
         else if (e.key === 'ArrowUp') { e.preventDefault(); step(-1); }
         else if (e.key === 'Home') { e.preventDefault(); highlight(items.findIndex((el) => !el.disabled)); }
         else if (e.key === 'End') { e.preventDefault(); highlight(items.length - 1 - [...items].reverse().findIndex((el) => !el.disabled)); }
         else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(active); }
         else if (e.key === 'Escape') { e.preventDefault(); close(true); }
-        else if (e.key === 'Tab') close();
-    });
+        else if (e.key === 'Tab') close(e.target === search);
+    };
+    wrap.addEventListener('keydown', onKey);
+    // menu dipindah ke body saat terbuka, jadi keydown dari kotak pencarian tidak sampai ke wrap
+    menu.addEventListener('keydown', onKey);
+    search?.addEventListener('input', filter);
 
     // kode lain (mis. tombol reset: $('#x').val('')) mengubah value tanpa event change
     const proto = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
@@ -201,9 +236,15 @@ function scan(root = document) {
 document.addEventListener('mousedown', (e) => {
     if (openInstance && !e.target.closest('.dd, .dd-menu')) openInstance.close();
 });
-window.addEventListener('resize', () => openInstance && openInstance.close());
+// keyboard layar di HP memicu resize/scroll: jangan tutup menu saat sedang mengetik pencarian
+const dismiss = () => {
+    if (!openInstance) return;
+    if (document.activeElement?.classList.contains('dd-search')) openInstance.reposition();
+    else openInstance.close();
+};
+window.addEventListener('resize', dismiss);
 window.addEventListener('scroll', (e) => {
-    if (openInstance && !(e.target instanceof Element && e.target.closest('.dd-menu'))) openInstance.close();
+    if (!(e.target instanceof Element && e.target.closest('.dd-menu'))) dismiss();
 }, true);
 
 const start = () => {

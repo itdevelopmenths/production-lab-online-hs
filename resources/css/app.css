@@ -782,6 +782,10 @@ textarea.po-field { height: auto; padding: 0.5rem 0.625rem; line-height: 1.4; re
 .dd-item:hover { background: #f2f4f7; color: var(--tbl-text); }
 .dd-item.is-selected { color: var(--tbl-text); font-weight: 600; }
 .dd-item:disabled { opacity: 0.4; cursor: not-allowed; }
+.dd-search { position: sticky; top: -4px; display: block; width: 100%; margin-bottom: 4px; padding: 0.5rem 0.625rem; border: 1px solid #e4e7ec; border-radius: 7px; background: #fff; color: var(--tbl-text); font-size: 13px; outline: none; }
+.dd-search:focus { border-color: var(--tbl-text); }
+.dark .dd-search { background: #1a1d24; border-color: rgba(255, 255, 255, 0.1); }
+.dd-empty { padding: 0.5rem 0.625rem; color: var(--tbl-text-2); font-size: 12px; }
 .dd-check { width: 14px; height: 14px; flex: none; opacity: 0; color: var(--tbl-text); }
 .dd-item.is-selected .dd-check { opacity: 1; }
 .dark .dd-menu { background: #1a1d24; border-color: rgba(255, 255, 255, 0.1); box-shadow: 0 12px 28px -8px rgba(0, 0, 0, 0.6); }
