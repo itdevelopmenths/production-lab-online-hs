@@ -24,18 +24,42 @@ class TombolPindahStokRakTest extends TestCase
             ->pluck('action', 'kode_lokasi')->all();
     }
 
-    public function test_stok_per_lokasi_punya_tombol_pindah_ke_lot_barang_di_lokasi_itu(): void
+    private function detailTombol(string $aksi): array
     {
-        $this->isi($this->binA, 5);
+        preg_match('/detail: (\{.*\})\}\)\)/', html_entity_decode($aksi, ENT_QUOTES), $cocok);
+
+        return json_decode($cocok[1] ?? 'null', true) ?? [];
+    }
+
+    public function test_stok_per_lokasi_membuka_form_pindah_langsung(): void
+    {
+        $lot = $this->isi($this->binA, 5);
 
         $aksi = $this->aksi('lokasi');
 
-        $url = route('stok.lokasi.index', ['tab' => 'fifo', 'gudang_id' => $this->pusat->id, 'lokasi_id' => $this->binA->id, 'produk_id' => $this->botol->id]);
-        $this->assertStringContainsString('href="'.e($url).'"', $aksi['RB01-L01-B01']);
-        $this->assertStringContainsString('>Pindah</a>', $aksi['RB01-L01-B01']);
+        $this->assertStringNotContainsString('href=', $aksi['RB01-L01-B01']);
+        $detail = $this->detailTombol($aksi['RB01-L01-B01']);
+        $this->assertSame($lot->id, $detail['id']);
+        $this->assertSame([$lot->id], array_column($detail['lots'], 'id'));
         // Bin kosong tidak punya apa pun untuk dipindah.
         $this->assertSame('', $aksi['RB01-L01-B02']);
         $this->get(route('stok.lokasi.index'))->assertSee('>Aksi</th>', false);
+    }
+
+    public function test_beberapa_lot_bisa_dipilih_dan_bawaannya_lot_tertua_yang_bebas(): void
+    {
+        $baru = $this->isi($this->binA, 5, '2026-11-02');
+        $tertua = $this->isi($this->binA, 3, '2026-11-01');
+
+        $detail = $this->detailTombol($this->aksi('lokasi')['RB01-L01-B01']);
+        $this->assertSame($tertua->id, $detail['id']);
+        $this->assertSame([$tertua->id, $baru->id], array_column($detail['lots'], 'id'));
+
+        $this->cadangkan($tertua, 3);
+
+        $detail = $this->detailTombol($this->aksi('lokasi')['RB01-L01-B01']);
+        $this->assertSame($baru->id, $detail['id']);
+        $this->assertSame([$tertua->id, $baru->id], array_column($detail['lots'], 'id'));
     }
 
     public function test_stok_per_lokasi_tanpa_izin_mutasi_tidak_punya_kolom_aksi(): void

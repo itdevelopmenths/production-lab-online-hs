@@ -118,6 +118,14 @@
                 <div x-show="ditolak">@include('partials.modal-error')</div>
             @endif
             <p class="text-xs font-medium" x-text="lot?.label"></p>
+            <template x-if="lot?.lots?.length > 1">
+                <select class="{{ $pilih }}" aria-label="Ambil dari lot"
+                    @change="const pilih = lot.lots.find(l => l.id == $event.target.value); lot = { ...pilih, lots: lot.lots }; tujuan = [{ lokasi_id: '', qty: pilih.tersedia || '' }]">
+                    <template x-for="l in lot.lots" :key="l.id">
+                        <option :value="l.id" :selected="l.id === lot.id" x-text="`${l.pilihan} · bebas ${l.tersedia}`"></option>
+                    </template>
+                </select>
+            </template>
             <p class="text-xs text-text-muted">Isi lot: <span x-text="lot?.qty"></span>. Boleh dipecah ke beberapa lokasi.</p>
             <p class="text-xs font-medium text-amber-700 dark:text-amber-400" x-show="lot?.dicadangkan > 0">
                 Dicadangkan <span x-text="lot?.dicadangkan"></span> (<span x-text="lot?.penahan"></span>). Bisa dipindah: <span x-text="lot?.tersedia"></span>.

@@ -90,11 +90,12 @@ class StokLokasiController extends Controller
         }
 
         $bolehPindah = $request->user()->can('lokasi.mutasi');
+        $ids = $this->scope->getAccessibleWarehouseIds($request->user());
 
         return $table
             ->addColumn('action', fn ($baris) => match (true) {
                 ! $bolehPindah => '',
-                $tab === 'lokasi' => $this->tautanLot($baris),
+                $tab === 'lokasi' => $this->tombolPindahLokasi($baris, $ids),
                 $tab !== 'mutasi' => $this->tombolPindah($baris, $tab),
                 default => '',
             })
@@ -291,27 +292,33 @@ class StokLokasiController extends Controller
             'tersedia' => round((float) $lot->tersedia, 2),
             'penahan' => $dicadangkan > 0 ? app(CadanganService::class)->nomorPenahan([$lot->id]) : '',
             'label' => "{$lot->sku} · {$lot->kode_lokasi} · FIFO ".$lot->tanggal_fifo->toDateString(),
+            'pilihan' => 'FIFO '.$lot->tanggal_fifo->toDateString().($lot->no_po ? " · {$lot->no_po}" : ''),
         ];
     }
 
-    /** Satu baris Stok per Lokasi bisa berisi beberapa lot, jadi dipilih dulu di tab FIFO. */
-    private function tautanLot(object $baris): string
+    /** Satu baris Stok per Lokasi bisa berisi beberapa lot: semuanya dikirim ke form untuk dipilih. */
+    private function tombolPindahLokasi(object $baris, ?array $gudangIds): string
     {
         if (! $baris->produk_id) {
             return '';
         }
 
-        $url = route('stok.lokasi.index', ['tab' => 'fifo', 'gudang_id' => $baris->gudang_id, 'lokasi_id' => $baris->lokasi_id, 'produk_id' => $baris->produk_id]);
+        $lots = $this->query->stokFifo($gudangIds, ['lokasi_id' => $baris->lokasi_id, 'produk_id' => $baris->produk_id])->get()
+            ->map(fn (StokLokasi $lot) => $this->detailLot($lot));
+        // Bawaan: lot tertua yang masih punya qty bebas.
+        $bawaan = $lots->first(fn (array $lot) => $lot['tersedia'] > 0) ?? $lots->first();
 
-        return UiTableHelper::actionGroup([
-            '<a href="'.e($url).'" class="text-xs font-medium underline underline-offset-4">Pindah</a>',
-        ]);
+        return $this->tombol($bawaan + ['lots' => $lots->all()], 'Pindah');
     }
 
     private function tombolPindah(StokLokasi $lot, string $tab): string
     {
-        $detail = json_encode($this->detailLot($lot), JSON_THROW_ON_ERROR);
-        $judul = $tab === 'belum' ? 'Tempatkan' : 'Pindah';
+        return $this->tombol($this->detailLot($lot), $tab === 'belum' ? 'Tempatkan' : 'Pindah');
+    }
+
+    private function tombol(array $detail, string $judul): string
+    {
+        $detail = json_encode($detail, JSON_THROW_ON_ERROR);
 
         return UiTableHelper::actionGroup([
             '<button type="button" onclick="'.e("window.dispatchEvent(new CustomEvent('pindah-lot', {detail: {$detail}}))").'" class="text-xs font-medium underline underline-offset-4 cursor-pointer">'.$judul.'</button>',
