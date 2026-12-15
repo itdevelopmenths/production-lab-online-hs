@@ -153,4 +153,30 @@ class PurchasingImporKursBayarTest extends TestCase
         $this->assertSame(8400.0, (float) $po->items()->firstOrFail()->hpp_per_satuan);
         $this->assertSame($saldo, KartuStok::where('referensi_id', $po->id)->count());
     }
+
+    public function test_lists_show_usd_for_import_and_rupiah_for_local(): void
+    {
+        $impor = $this->approve($this->storePo($this->payload(['skema_bayar' => 'tempo', 'tanggal_tempo' => '2027-01-07'])));
+        $this->bayar($impor, ['skema' => 'tempo', 'nominal_usd' => 1000, 'kurs_usd' => 16000])->assertSessionHasNoErrors();
+
+        $lokal = $this->storePo($this->payload(['kurs_usd' => null], ['harga_total' => 100000, 'harga_satuan_usd' => null], Supplier::where('kategori', 'lokal')->firstOrFail()));
+
+        $ap = collect($this->actingAs($this->manager)->getJson(route('purchasing.data-ap').'?draw=1&start=0&length=50')->assertOk()->json('data'));
+        $baris = $ap->firstWhere('no_po', $impor->no_po);
+        $this->assertSame(['$3,605.00', '$1,000.00', '$2,605.00'], [$baris['total_label'], $baris['dibayar_label'], $baris['sisa_label']]);
+        $this->assertSame('Rp 100.000', $ap->firstWhere('no_po', $lokal->no_po)['total_label']);
+
+        $daftar = collect($this->actingAs($this->manager)->getJson(route('purchasing.data').'?draw=1&start=0&length=50')->assertOk()->json('data'));
+        $this->assertSame('$3,605.00', $daftar->firstWhere('no_po', $impor->no_po)['total_label']);
+        $this->assertSame('Rp 100.000', $daftar->firstWhere('no_po', $lokal->no_po)['total_label']);
+    }
+
+    public function test_cancelled_import_po_shows_zero_usd_balance_in_lists(): void
+    {
+        $po = $this->storePo($this->payload());
+        $po->update(['status' => 'dibatalkan']);
+
+        $ap = collect($this->actingAs($this->manager)->getJson(route('purchasing.data-ap').'?draw=1&start=0&length=50')->json('data'));
+        $this->assertSame('$0.00', $ap->firstWhere('no_po', $po->no_po)['sisa_label']);
+    }
 }

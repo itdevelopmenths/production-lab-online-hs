@@ -105,7 +105,8 @@ class PurchasingController extends Controller
                 'revisis:id,po_id,status',
             ])
             ->withSum('items as total_nilai', 'harga_total')
-            ->withSum('payments as total_dibayar', 'nominal');
+            ->withSum('payments as total_dibayar', 'nominal')
+            ->withSum('payments as total_dibayar_usd', 'nominal_usd');
 
         if ($canSeePrice && $request->filled('status_bayar')) {
             $this->applyStatusBayarFilter($query, (string) $request->status_bayar);
@@ -215,6 +216,8 @@ class PurchasingController extends Controller
             ->addColumn('status_pembayaran', fn ($po) => $canSeePrice ? ucwords(str_replace('_', ' ', $this->resolveEffectivePaymentStatus($po))) : '—')
             ->addColumn('total_nilai', fn ($po) => $canSeePrice ? number_format((float) $po->totalNilai(), 0, ',', '.') : '—')
             ->addColumn('sisa', fn ($po) => $canSeePrice ? number_format((float) $po->sisaTagihan(), 0, ',', '.') : '—')
+            ->addColumn('total_label', fn ($po) => $canSeePrice ? $po->totalLabel() : '—')
+            ->addColumn('sisa_label', fn ($po) => $canSeePrice ? $po->sisaLabel() : '—')
             ->addColumn('action', function ($po) use ($canEditUser) {
                 $buttons = [
                     UiTableHelper::actionLink(route('purchasing.show', $po), 'Detail', 'eye', 'default'),
@@ -249,6 +252,7 @@ class PurchasingController extends Controller
             ->with(['supplier:id,nama', 'termins'])
             ->withSum('items as total_nilai', 'harga_total')
             ->withSum('payments as total_dibayar', 'nominal')
+            ->withSum('payments as total_dibayar_usd', 'nominal_usd')
             ->withExists('stages as has_stages')
             ->withExists(['revisis as has_pending_revisi' => fn ($q) => $q->where('status', PoRevisi::STATUS_MENUNGGU)]);
 
@@ -284,6 +288,9 @@ class PurchasingController extends Controller
             ->addColumn('total_nilai', fn ($po) => number_format((float) $po->totalNilai(), 0, ',', '.'))
             ->addColumn('total_dibayar', fn ($po) => number_format((float) $po->totalDibayar(), 0, ',', '.'))
             ->addColumn('sisa', fn ($po) => number_format((float) $po->sisaTagihan(), 0, ',', '.'))
+            ->addColumn('total_label', fn ($po) => $po->totalLabel())
+            ->addColumn('dibayar_label', fn ($po) => $po->dibayarLabel())
+            ->addColumn('sisa_label', fn ($po) => $po->sisaLabel())
             ->addColumn('jatuh_tempo_terdekat', function ($po) {
                 if ($po->status === 'dibatalkan') {
                     return '—';

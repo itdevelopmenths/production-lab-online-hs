@@ -310,6 +310,38 @@ class PurchaseOrder extends Model
         ), 2);
     }
 
+    /** Label uang untuk daftar dan detail: USD untuk PO impor ber-kurs, Rupiah untuk lainnya. */
+    public function totalLabel(): string
+    {
+        return $this->hitungDalamUsd()
+            ? $this->formatUsd((float) $this->grand_total_usd)
+            : $this->formatRupiah($this->totalNilai());
+    }
+
+    public function dibayarLabel(): string
+    {
+        return $this->hitungDalamUsd()
+            ? $this->formatUsd($this->dibayarUsd())
+            : $this->formatRupiah($this->totalDibayar());
+    }
+
+    public function sisaLabel(): string
+    {
+        return $this->hitungDalamUsd()
+            ? $this->formatUsd($this->sisaUsd())
+            : $this->formatRupiah($this->sisaTagihan());
+    }
+
+    private function formatUsd(float $usd): string
+    {
+        return '$'.number_format($usd, 2);
+    }
+
+    private function formatRupiah(float $rupiah): string
+    {
+        return 'Rp '.number_format($rupiah, 0, ',', '.');
+    }
+
     public function isLunas(): bool
     {
         if ($this->hitungDalamUsd()) {
