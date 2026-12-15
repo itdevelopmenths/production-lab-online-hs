@@ -487,6 +487,19 @@
                                     </div>
                                 </td>
                             </tr>
+                            @php
+                                // Baris sebelum aturan BOM menyimpan angka yang tidak ikut terisi: sebutkan agar tidak hilang diam-diam.
+                                $selisihLama = $baru && ! $ikut ? round($r->resep - (float) $op->pemakaian_aktual, 4) : 0.0;
+                            @endphp
+                            @if(abs($selisihLama) > 0.0001)
+                            <tr class="ket">
+                                <td colspan="8">
+                                    <p class="text-amber-700 dark:text-amber-400" data-info="lama">
+                                        {{ "Rekonsiliasi sebelumnya: Terpakai {$qty($op->pemakaian_aktual)} {$satuanBahan}, Kembali {$qty($op->qty_kembali)} {$satuanBahan}. Bila masih benar, ".($selisihLama > 0 ? "isi Koreksi {$qty($selisihLama)} {$satuanBahan}." : "tambahkan {$qty(-$selisihLama)} {$satuanBahan} ke Loss.") }}
+                                    </p>
+                                </td>
+                            </tr>
+                            @endif
                             <tr class="ket" x-show="kurang > 0"{!! $sembunyi($kurang > 0) !!}>
                                 <td colspan="8" aria-live="polite">
                                     <p class="text-amber-700 dark:text-amber-400" x-show="kurang > menunggu" data-info="request"{!! $sembunyi($kurang > $menunggu) !!}>

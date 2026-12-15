@@ -401,4 +401,22 @@ class RekonsiliasiBahanTest extends TestCase
         $this->actingAs($manager)->get(route('reports.low-stock'))->assertOk()
             ->assertSeeTextInOrder(['Loss', 'Kembali ke Stok', 'Alkohol Rek', '990', '20', '30']);
     }
+
+    public function test_rekonsiliasi_lama_yang_tidak_sama_dengan_resep_diberi_saran_isian(): void
+    {
+        $halaman = fn () => $this->actingAs($this->operasional)->get(route('batches.show', $this->batch))->assertOk();
+
+        $this->catat(['pemakaian_aktual' => 950, 'qty_loss' => 20, 'qty_kembali' => 30, 'alasan' => 'tumpah', 'keterangan' => 'Botol jatuh']);
+        $halaman()->assertSee('data-info="lama"', false)
+            ->assertSeeText('Rekonsiliasi sebelumnya: Terpakai 950 ml, Kembali 30 ml. Bila masih benar, isi Koreksi 50 ml.');
+
+        $this->batch->opname()->update(['pemakaian_aktual' => 1010, 'qty_kembali' => 0]);
+        $halaman()->assertSeeText('Rekonsiliasi sebelumnya: Terpakai 1.010 ml, Kembali 0 ml. Bila masih benar, tambahkan 10 ml ke Loss.');
+
+        $this->batch->opname()->update(['pemakaian_aktual' => 1000]);
+        $halaman()->assertDontSee('data-info="lama"', false);
+
+        $this->simpan($this->loss(20, 50));
+        $halaman()->assertDontSee('data-info="lama"', false);
+    }
 }

@@ -370,7 +370,7 @@ flowchart LR
    - Sisa tidak dikunci untuk batch itu. Loss diambil dari stok nyata Gudang Operasional.
    - Loss yang sudah tercatat sebelum rekonsiliasi pertama (Penyesuaian Bahan atau opname lama) terisi otomatis di kolom Loss.
    - Menyimpan rekonsiliasi **tidak menggerakkan stok**; stok bergerak sekali saat batch diselesaikan.
-   - Batch Selesai yang direkonsiliasi sebelum aturan ini menampilkan angka tersimpan apa adanya. Batch yang masih Release harus menyimpan rekonsiliasi sekali lagi.
+   - Batch Selesai yang direkonsiliasi sebelum aturan ini menampilkan angka tersimpan apa adanya. Batch yang masih Release harus menyimpan rekonsiliasi sekali lagi. Bila Terpakai lama tidak sama dengan Resep, halaman menyebut angka lama beserta saran isian Koreksi atau Loss.
    - **Bukti opname per bahan** (di bawah tabel): nomor Transfer dan Request, qty diminta/dikirim/diterima, barang rusak saat terima, file evidence, loss dan pengembalian, serta mutasi Kartu Stok batch. PO dan supplier asli hanya tampil bila bahan diambil lewat Picking List rak; selain itu tampil supplier master.
 5. **Kirim Produk Jadi ke Fulfillment:**
    - Klik tombol **"Kirim ke Fulfillment"** untuk membuat dokumen Transfer pengiriman produk jadi berisi seluruh **Hasil Baik** dari batch tersebut menuju Gudang Fulfillment.
