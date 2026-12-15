@@ -51,6 +51,12 @@ class RekonsiliasiBahanService
         });
     }
 
+    /** Kembali = sisa kiriman batch ini di Gudang Operasional; tidak pernah negatif. */
+    public function sisa(float $resep, float $diterima, float $koreksi, float $loss): float
+    {
+        return round(max(0.0, max(0.0, $diterima - $resep) + $koreksi - $loss), 4);
+    }
+
     public function selisih(float $total, float $terpakai, float $loss, float $kembali): float
     {
         $selisih = round($total - $terpakai - $loss - $kembali, 4);

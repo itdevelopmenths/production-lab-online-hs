@@ -373,4 +373,25 @@ class RekonsiliasiBahanTest extends TestCase
         $this->actingAs($manager)->post(route('requests.reject', StockRequest::firstOrFail()), ['alasan' => 'Cek ulang']);
         $halaman()->assertSee('data-info="request">', false)->assertDontSee('data-info="menunggu">', false);
     }
+
+    public function test_sisa_mengikuti_rumus(): void
+    {
+        $this->assertSame(10.0, $this->rek()->sisa(60, 80, 0, 10));
+        $this->assertSame(12.0, $this->rek()->sisa(60, 80, 2, 10));
+        $this->assertSame(1.0, $this->rek()->sisa(60, 0, 2, 1));
+        $this->assertSame(0.0, $this->rek()->sisa(60, 50, 0, 10));
+    }
+
+    public function test_baris_ikut_bom_terpakai_termasuk_loss_dan_pembagi_loss_rate_resep_plus_loss(): void
+    {
+        $this->terimaTambahan($this->alkohol, 50);
+        $this->catat(['pemakaian_aktual' => 970, 'qty_loss' => 20, 'qty_kembali' => 30, 'ikut_bom' => true, 'alasan' => 'tumpah', 'ditemukan_pada' => now()]);
+
+        $this->assertSame(990.0, $this->batch->opname()->firstOrFail()->terpakai());
+        $this->assertEqualsWithDelta(1020, $this->barisRusak()->total_dikirim, 0.001);
+
+        $manager = User::where('email', 'manager@heavenscent.id')->firstOrFail();
+        $this->actingAs($manager)->get(route('reports.low-stock'))->assertOk()
+            ->assertSeeTextInOrder(['Loss', 'Kembali ke Stok', 'Alkohol Rek', '990', '20', '30']);
+    }
 }
