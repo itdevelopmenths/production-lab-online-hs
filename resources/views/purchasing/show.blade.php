@@ -1764,12 +1764,22 @@
                         </div>
                     @elseif(!$po->isLunas() && !$po->isCancelled())
                         <div id="form-pembayaran" class="pt-3 border-t border-border">
+                        @php
+                            $bayarUsd = $po->pakaiUsd();
+                            $fmtKurs = fn ($k) => rtrim(rtrim(number_format((float) $k, 2, '.', ''), '0'), '.');
+                            $kursPoNilai = (float) $po->kurs_usd;
+                            $kursTerakhir = $po->payments->whereNotNull('kurs_usd')
+                                ->sortBy([['tanggal_bayar', 'desc'], ['created_at', 'desc']])->first()?->kurs_usd;
+                            $kursAwal = $fmtKurs($kursTerakhir ?: $po->kurs_usd);
+                            $kursPoLabel = number_format($kursPoNilai, 0, ',', '.');
+                            $sisaMu = $po->hitungDalamUsd() ? $po->sisaUsd() : ($bayarUsd ? $po->keUsd((float) $po->sisaTagihan()) : (float) $po->sisaTagihan());
+                        @endphp
                         @if($po->skema_bayar === 'cash')
                         <!-- Form Pembayaran Tunai (Cash / Transfer Penuh) -->
-                        <form method="POST" action="{{ route('purchasing.pay', $po) }}" aria-label="Formulir Pembayaran Tunai" class="space-y-4">
+                        <form method="POST" action="{{ route('purchasing.pay', $po) }}" aria-label="Formulir Pembayaran Tunai" class="space-y-4"@if($bayarUsd) x-data="payForm({{ $sisaMu }}, 'cash', {{ $sisaMu }}, 'cash', true, {{ $kursAwal }}, {{ $kursPoNilai }})" @submit="confirmKurs($event)"@endif>
                             @csrf
                             <input type="hidden" name="skema" value="cash">
-                            <input type="hidden" name="{{ $po->pakaiUsd() ? 'nominal_usd' : 'nominal' }}" value="{{ $po->pakaiUsd() ? $po->keUsd((float) $po->sisaTagihan()) : (float) $po->sisaTagihan() }}">
+                            <input type="hidden" name="{{ $po->pakaiUsd() ? 'nominal_usd' : 'nominal' }}" value="{{ $sisaMu }}">
 
                             <div>
                                 <label for="pay_tanggal_cash" class="block text-xs font-medium text-foreground mb-1.5">Tanggal Bayar</label>
@@ -1789,7 +1799,11 @@
                                 </p>
                             </div>
 
-                            <x-button type="submit" variant="primary" size="sm" class="w-full">
+                            @if($bayarUsd)
+                                @include('purchasing.partials.kurs-bayar', ['idKurs' => 'pay_kurs_cash'])
+                            @endif
+
+                            <x-button type="submit" variant="primary" size="sm" class="w-full" x-bind:disabled="{{ $bayarUsd ? 'isPayDisabled()' : 'false' }}">
                                 <x-slot:icon>
                                     <svg class="size-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
                                 </x-slot:icon>
@@ -1806,14 +1820,14 @@
                             };
                             $nextUnpaidTermin = $po->termins->where('status', '!=', 'lunas')->first();
                             // PO impor: seluruh isian bayar dalam USD.
-                            $bayarUsd = $po->pakaiUsd();
                             $simbolUang = $bayarUsd ? '$' : 'Rp';
                             $dalamMataUang = fn ($rupiah) => $bayarUsd ? $po->keUsd((float) $rupiah) : (float) $rupiah;
-                            $initialPayNominal = $dalamMataUang(($po->skema_bayar === 'termin' && $nextUnpaidTermin)
-                                ? $nextUnpaidTermin->sisaNominal()
-                                : $po->sisaTagihan());
+                            $sisaTerminMu = fn ($t) => ($bayarUsd && $t->nominal_usd !== null) ? $t->sisaUsd() : $dalamMataUang($t->sisaNominal());
+                            $initialPayNominal = ($po->skema_bayar === 'termin' && $nextUnpaidTermin)
+                                ? $sisaTerminMu($nextUnpaidTermin)
+                                : $sisaMu;
                         @endphp
-                        <form method="POST" action="{{ route('purchasing.pay', $po) }}" aria-label="Formulir Pembayaran Termin atau Tempo" class="space-y-4" x-data="payForm({{ $dalamMataUang($po->sisaTagihan()) }}, '{{ $defaultPaySkema }}', {{ $initialPayNominal }}, '{{ $po->skema_bayar }}', {{ $bayarUsd ? 'true' : 'false' }})">
+                        <form method="POST" action="{{ route('purchasing.pay', $po) }}" aria-label="Formulir Pembayaran Termin atau Tempo" class="space-y-4" x-data="payForm({{ $sisaMu }}, '{{ $defaultPaySkema }}', {{ $initialPayNominal }}, '{{ $po->skema_bayar }}', {{ $bayarUsd ? 'true' : 'false' }}, {{ $bayarUsd ? $kursAwal : 0 }}, {{ $bayarUsd ? $kursPoNilai : 0 }})" @if($bayarUsd) @submit="confirmKurs($event)" @endif>
                             @csrf
                             <div>
                                 <label for="pay_skema" class="block text-xs font-medium text-foreground mb-1.5">Skema Pembayaran</label>
@@ -1836,7 +1850,7 @@
                                     @php $firstUnpaidTerminKe = $po->termins->where('status', '!=', 'lunas')->min('termin_ke'); @endphp
                                     @foreach($po->termins->where('status', '!=', 'lunas')->sortBy('termin_ke') as $tOpt)
                                         @php $terminTerkunci = $tOpt->termin_ke > $firstUnpaidTerminKe; @endphp
-                                        <option value="{{ $tOpt->id }}" data-sisa="{{ $dalamMataUang($tOpt->sisaNominal()) }}" @disabled($terminTerkunci)>
+                                        <option value="{{ $tOpt->id }}" data-sisa="{{ $sisaTerminMu($tOpt) }}" @disabled($terminTerkunci)>
                                             Termin {{ $tOpt->termin_ke }} (Sisa: {{ $po->uang((float) $tOpt->sisaNominal()) }}){{ $terminTerkunci ? ' — lunasi Termin '.$firstUnpaidTerminKe.' dulu' : '' }}
                                         </option>
                                     @endforeach
@@ -1910,8 +1924,8 @@
                                     @endif
                                     @if($po->skema_bayar === 'termin' && $nextUnpaidTermin)
                                     <button type="button"
-                                        @click="setNominal({{ $dalamMataUang($nextUnpaidTermin->sisaNominal()) }}, 'termin', '{{ $nextUnpaidTermin->id }}')"
-                                        :class="nominal === {{ $dalamMataUang($nextUnpaidTermin->sisaNominal()) }} ? 'bg-primary text-primary-foreground font-medium' : 'bg-card border border-border hover:bg-gray-50 text-foreground'"
+                                        @click="setNominal({{ $sisaTerminMu($nextUnpaidTermin) }}, 'termin', '{{ $nextUnpaidTermin->id }}')"
+                                        :class="nominal === {{ $sisaTerminMu($nextUnpaidTermin) }} ? 'bg-primary text-primary-foreground font-medium' : 'bg-card border border-border hover:bg-gray-50 text-foreground'"
                                         class="px-2.5 py-1 text-[11px] transition cursor-pointer rounded-[6px]">
                                         Termin {{ $nextUnpaidTermin->termin_ke }} ({{ $po->uang((float) $nextUnpaidTermin->sisaNominal()) }})
                                     </button>
@@ -1943,6 +1957,10 @@
                                     </button>
                                 </div>
                             </div>
+
+                            @if($bayarUsd)
+                                @include('purchasing.partials.kurs-bayar', ['idKurs' => 'pay_kurs_tempo'])
+                            @endif
 
                             @if($po->skema_bayar === 'tempo')
                             <!-- Fitur Adjustment Tanggal Jatuh Tempo (Khusus Skema Tempo) -->
@@ -1997,7 +2015,7 @@
                                 <span class="font-medium tabular-nums text-foreground text-right">
                                     @if($pay->nominal_usd !== null)
                                         ${{ number_format($pay->nominal_usd, 2) }}
-                                        <span class="block text-[10px] font-normal text-muted-foreground">Rp {{ number_format($pay->nominal, 0, ',', '.') }}</span>
+                                        <span class="block text-[10px] font-normal text-muted-foreground">@if($pay->kurs_usd !== null)kurs Rp {{ number_format((float) $pay->kurs_usd, 0, ',', '.') }} · @endif Rp {{ number_format($pay->nominal, 0, ',', '.') }}</span>
                                     @else
                                         Rp {{ number_format($pay->nominal, 0, ',', '.') }}
                                     @endif
@@ -2420,7 +2438,7 @@
             };
         }
 
-        function payForm(sisaTagihan, defaultSkema, defaultNominal, poSkemaBayar, usd = false) {
+        function payForm(sisaTagihan, defaultSkema, defaultNominal, poSkemaBayar, usd = false, kursAwal = 0, kursPo = 0) {
             // Rupiah bulat; USD (PO impor) dua desimal.
             const bulat = (val) => usd ? Math.round(Number(val) * 100) / 100 : Math.round(Number(val));
 
@@ -2431,8 +2449,34 @@
                 skema: defaultSkema || 'tempo',
                 nominal: defaultNominal !== undefined && defaultNominal !== null ? bulat(defaultNominal) : bulat(sisaTagihan),
                 displayNominal: '',
+                kurs: Number(kursAwal) || 0,
+                kursDikonfirmasi: false,
                 isPayDisabled() {
-                    return this.nominal <= 0 || this.nominal > this.sisa;
+                    return this.nominal <= 0 || this.nominal > this.sisa || (usd && !(this.kurs > 0));
+                },
+                get rupiahAktual() {
+                    return Math.round(Math.round((Number(this.nominal) || 0) * (Number(this.kurs) || 0) * 100) / 100);
+                },
+                get selisihKurs() {
+                    return this.rupiahAktual - Math.round((Number(this.nominal) || 0) * kursPo);
+                },
+                formatRp(val) {
+                    return Math.round(Number(val) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+                },
+                confirmKurs(event) {
+                    if (!usd || this.kursDikonfirmasi || !(kursPo > 0)) return;
+                    const simpang = Math.abs(Number(this.kurs) - kursPo) / kursPo;
+                    if (simpang <= 0.05) return;
+                    event.preventDefault();
+                    const form = event.target;
+                    const pesan = 'Kurs Rp ' + this.formatRp(this.kurs) + ' menyimpang ' + Math.round(simpang * 100) + '% dari kurs PO Rp ' + this.formatRp(kursPo) + '. Lanjut mencatat pembayaran?';
+                    const lanjut = () => { this.kursDikonfirmasi = true; form.requestSubmit(); };
+                    if (window.Swal) {
+                        window.Swal.fire({ title: 'Kurs menyimpang jauh', text: pesan, icon: 'warning', showCancelButton: true, confirmButtonText: 'Ya, catat', cancelButtonText: 'Periksa lagi' })
+                            .then((r) => { if (r.isConfirmed) lanjut(); });
+                    } else if (window.confirm(pesan)) {
+                        lanjut();
+                    }
                 },
                 get sisaAfterPay() {
                     return bulat(this.sisa - (Number(this.nominal) || 0));

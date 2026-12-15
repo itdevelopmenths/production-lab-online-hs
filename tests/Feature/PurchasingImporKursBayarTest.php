@@ -192,4 +192,27 @@ class PurchasingImporKursBayarTest extends TestCase
         $this->assertStringNotContainsString('Rp 59.368.000', $teks);
         $this->assertStringContainsString('Rp 84.811', $teks);
     }
+
+    public function test_pay_form_asks_for_kurs_with_last_payment_as_default(): void
+    {
+        $po = $this->approve($this->storePo($this->payload(['skema_bayar' => 'tempo', 'tanggal_tempo' => '2027-01-07'])));
+        $po->update(['status' => 'disetujui']);
+        $this->bayar($po, ['skema' => 'tempo', 'nominal_usd' => 500, 'kurs_usd' => 16400]);
+
+        $this->actingAs($this->manager)->get(route('purchasing.show', $po))->assertOk()
+            ->assertSee('name="kurs_usd"', false)
+            ->assertSee('value="16400"', false)
+            ->assertSee('kurs Rp 16.400', false)
+            ->assertSee('$500.00');
+    }
+
+    public function test_cash_pay_form_asks_for_kurs_and_defaults_to_po_kurs(): void
+    {
+        $po = $this->approve($this->storePo($this->payload(['skema_bayar' => 'cash'])));
+        $po->update(['status' => 'disetujui']);
+
+        $this->actingAs($this->manager)->get(route('purchasing.show', $po))->assertOk()
+            ->assertSee('name="kurs_usd"', false)
+            ->assertSee('value="16000"', false);
+    }
 }
