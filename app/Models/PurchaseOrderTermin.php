@@ -17,6 +17,7 @@ class PurchaseOrderTermin extends Model
         'nominal_tagihan',
         'nominal_usd',
         'nominal_dibayar',
+        'nominal_dibayar_usd',
         'status',
         'keterangan',
     ];
@@ -26,6 +27,8 @@ class PurchaseOrderTermin extends Model
         'tanggal_tempo' => 'date',
         'nominal_tagihan' => 'decimal:2',
         'nominal_dibayar' => 'decimal:2',
+        'nominal_usd' => 'decimal:2',
+        'nominal_dibayar_usd' => 'decimal:2',
     ];
 
     public const STATUS = ['belum_lunas', 'parsial', 'lunas', 'overdue'];
@@ -45,12 +48,21 @@ class PurchaseOrderTermin extends Model
         return $this->status !== 'lunas' && $this->tanggal_tempo->isPast() && ! $this->tanggal_tempo->isToday();
     }
 
+    public function sisaUsd(): float
+    {
+        return max(0, round((float) $this->nominal_usd - (float) $this->nominal_dibayar_usd, 2));
+    }
+
     public function updateStatusAutomatically(): void
     {
         $tagihan = (float) $this->nominal_tagihan;
         $dibayar = (float) $this->nominal_dibayar;
 
-        if ($dibayar >= $tagihan && $tagihan > 0) {
+        $lunas = $this->nominal_usd !== null
+            ? $this->sisaUsd() <= 0.001 && (float) $this->nominal_usd > 0
+            : $dibayar >= $tagihan && $tagihan > 0;
+
+        if ($lunas) {
             $this->status = 'lunas';
         } elseif ($this->isOverdue()) {
             $this->status = 'overdue';

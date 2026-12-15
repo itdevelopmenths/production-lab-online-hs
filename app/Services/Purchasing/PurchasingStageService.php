@@ -678,6 +678,9 @@ class PurchasingStageService
                 ]);
             }
 
+            // HPP final PO impor dikunci dari kurs yang benar-benar dibayar, sebelum stok masuk.
+            app(PurchasingHppImporService::class)->kunci($po);
+
             // 1. Posting stok dan set qty_diterima
             foreach ($bardat->items as $item) {
                 if ($item->rincian->isNotEmpty()) {

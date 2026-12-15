@@ -566,11 +566,11 @@
                     }
                 },
                 {
-                    data: 'total_nilai',
+                    data: 'total_label',
                     orderable: false,
                     className: 'text-left tabular-nums text-foreground',
                     render: function(data) {
-                        return (!data || data === '—') ? '—' : `Rp ${data}`;
+                        return data || '—';
                     }
                 },
                 {
@@ -630,29 +630,26 @@
                     { data: 'tanggal', className: 'tabular-nums' },
                     { data: 'skema_bayar' },
                     {
-                        data: 'total_nilai',
-                        className: 'text-right tabular-nums text-foreground',
-                        render: function(data) { return `Rp ${data}`; }
+                        data: 'total_label',
+                        className: 'text-right tabular-nums text-foreground'
                     },
                     {
-                        data: 'total_dibayar',
-                        className: 'text-right tabular-nums text-foreground font-medium',
-                        render: function(data) { return `Rp ${data}`; }
+                        data: 'dibayar_label',
+                        className: 'text-right tabular-nums text-foreground font-medium'
                     },
                     {
-                        data: 'sisa',
+                        data: 'sisa_label',
                         className: 'text-right tabular-nums font-medium',
                         render: function(data, type, row) {
-                            if (data === '—' || data === null || data === undefined) return '—';
+                            if (!data) return '—';
                             const statusNorm = (row.status_pembayaran || '').toLowerCase().trim();
                             if (statusNorm.includes('batal')) {
-                                return `<span class="text-muted-foreground font-medium tabular-nums">Rp 0</span>`;
+                                return `<span class="text-muted-foreground font-medium tabular-nums">${data}</span>`;
                             }
-                            const isLunas = data === '0' || statusNorm === 'lunas';
-                            if (isLunas) {
-                                return `<span class="text-foreground font-medium tabular-nums">Rp 0</span>`;
+                            if (statusNorm === 'lunas') {
+                                return `<span class="text-foreground font-medium tabular-nums">${data}</span>`;
                             }
-                            return `<span class="text-rose-600 font-medium tabular-nums">Rp ${data}</span>`;
+                            return `<span class="text-rose-600 font-medium tabular-nums">${data}</span>`;
                         }
                     },
                     {

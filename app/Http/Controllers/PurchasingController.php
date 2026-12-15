@@ -105,7 +105,8 @@ class PurchasingController extends Controller
                 'revisis:id,po_id,status',
             ])
             ->withSum('items as total_nilai', 'harga_total')
-            ->withSum('payments as total_dibayar', 'nominal');
+            ->withSum('payments as total_dibayar', 'nominal')
+            ->withSum('payments as total_dibayar_usd', 'nominal_usd');
 
         if ($canSeePrice && $request->filled('status_bayar')) {
             $this->applyStatusBayarFilter($query, (string) $request->status_bayar);
@@ -215,6 +216,8 @@ class PurchasingController extends Controller
             ->addColumn('status_pembayaran', fn ($po) => $canSeePrice ? ucwords(str_replace('_', ' ', $this->resolveEffectivePaymentStatus($po))) : '—')
             ->addColumn('total_nilai', fn ($po) => $canSeePrice ? number_format((float) $po->totalNilai(), 0, ',', '.') : '—')
             ->addColumn('sisa', fn ($po) => $canSeePrice ? number_format((float) $po->sisaTagihan(), 0, ',', '.') : '—')
+            ->addColumn('total_label', fn ($po) => $canSeePrice ? $po->totalLabel() : '—')
+            ->addColumn('sisa_label', fn ($po) => $canSeePrice ? $po->sisaLabel() : '—')
             ->addColumn('action', function ($po) use ($canEditUser) {
                 $buttons = [
                     UiTableHelper::actionLink(route('purchasing.show', $po), 'Detail', 'eye', 'default'),
@@ -249,6 +252,7 @@ class PurchasingController extends Controller
             ->with(['supplier:id,nama', 'termins'])
             ->withSum('items as total_nilai', 'harga_total')
             ->withSum('payments as total_dibayar', 'nominal')
+            ->withSum('payments as total_dibayar_usd', 'nominal_usd')
             ->withExists('stages as has_stages')
             ->withExists(['revisis as has_pending_revisi' => fn ($q) => $q->where('status', PoRevisi::STATUS_MENUNGGU)]);
 
@@ -284,6 +288,9 @@ class PurchasingController extends Controller
             ->addColumn('total_nilai', fn ($po) => number_format((float) $po->totalNilai(), 0, ',', '.'))
             ->addColumn('total_dibayar', fn ($po) => number_format((float) $po->totalDibayar(), 0, ',', '.'))
             ->addColumn('sisa', fn ($po) => number_format((float) $po->sisaTagihan(), 0, ',', '.'))
+            ->addColumn('total_label', fn ($po) => $po->totalLabel())
+            ->addColumn('dibayar_label', fn ($po) => $po->dibayarLabel())
+            ->addColumn('sisa_label', fn ($po) => $po->sisaLabel())
             ->addColumn('jatuh_tempo_terdekat', function ($po) {
                 if ($po->status === 'dibatalkan') {
                     return '—';
@@ -435,6 +442,7 @@ class PurchasingController extends Controller
                 'diskon_usd' => $data['diskon_usd'],
                 'ppn_usd' => $data['ppn_usd'],
                 'ongkir_usd' => $data['ongkir_usd'],
+                'grand_total_usd' => $data['grand_total_usd'] ?? null,
                 'adjustment_usd' => $data['adjustment_usd'],
             ]);
 
@@ -625,6 +633,7 @@ class PurchasingController extends Controller
                 'diskon_usd' => $data['diskon_usd'],
                 'ppn_usd' => $data['ppn_usd'],
                 'ongkir_usd' => $data['ongkir_usd'],
+                'grand_total_usd' => $data['grand_total_usd'] ?? null,
                 'adjustment_usd' => $data['adjustment_usd'],
             ]);
 
@@ -856,6 +865,13 @@ class PurchasingController extends Controller
 
         if ($purchaseOrder->pakaiUsd()) {
             $data['ongkir_usd'] = $ongkirUsd;
+
+            if ($purchaseOrder->grand_total_usd !== null) {
+                $data['grand_total_usd'] = round(
+                    (float) $purchaseOrder->grand_total_usd - (float) $purchaseOrder->ongkir_usd + (float) $ongkirUsd,
+                    2
+                );
+            }
         }
 
         DB::transaction(function () use ($purchaseOrder, $data, $orderedItems, $totals, $newOngkir, $newGrandTotal) {
@@ -1032,6 +1048,7 @@ class PurchasingController extends Controller
             'tanggal_bayar' => ['required', 'date'],
             'nominal' => ['required_without:nominal_usd', 'nullable', 'numeric', 'gt:0'],
             'nominal_usd' => ['nullable', 'numeric', 'gt:0'],
+            'kurs_usd' => ['nullable', 'numeric', 'gt:0'],
             'termin_id' => [
                 'nullable',
                 Rule::exists('purchase_order_termins', 'id')->where(fn ($q) => $q->where('po_id', $purchaseOrder->id)),
@@ -1054,11 +1071,13 @@ class PurchasingController extends Controller
 
         $purchaseOrder->recordAudit(
             event: 'paid',
-            actionTitle: 'Pencatatan pembayaran '.ucfirst($data['skema']).' senilai '.($payment->nominal_usd === null ? '' : '$'.number_format((float) $payment->nominal_usd, 2).' / ').'Rp '.number_format((float) $payment->nominal, 0, ',', '.')." untuk PO {$purchaseOrder->no_po}",
+            actionTitle: 'Pencatatan pembayaran '.ucfirst($data['skema']).' senilai '.($payment->nominal_usd === null ? '' : '$'.number_format((float) $payment->nominal_usd, 2).' (kurs Rp '.number_format((float) $payment->kurs_usd, 0, ',', '.').') = ').'Rp '.number_format((float) $payment->nominal, 0, ',', '.')." untuk PO {$purchaseOrder->no_po}",
             customChanges: $customChanges,
             metadata: [
                 'skema' => $data['skema'],
                 'nominal' => (float) $payment->nominal,
+                'nominal_usd' => $payment->nominal_usd === null ? null : (float) $payment->nominal_usd,
+                'kurs_usd' => $payment->kurs_usd === null ? null : (float) $payment->kurs_usd,
                 'tanggal_bayar' => $data['tanggal_bayar'],
                 'tanggal_tempo_baru' => $data['tanggal_tempo_baru'] ?? null,
             ]

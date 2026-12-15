@@ -616,6 +616,13 @@ Saat membuat atau merevisi PO, sistem menghitung biaya bersih dan HPP per barang
    $$\text{Sisa Tagihan} = \max\Big(0,\; \text{Grand Total} - \sum \text{Nominal Pembayaran}\Big)$$
 5. **Alokasi Pembayaran Otomatis ke Jadwal Termin (Berurutan):**
    - Ketika staf mencatat pembayaran sejumlah uang, sistem otomatis melunasi jadwal termin secara berurutan mulai dari **Termin ke-1, Termin ke-2, dan seterusnya** hingga nominal pembayaran teralokasi seluruhnya.
+6. **PO Impor: Kurs per Pembayaran, Selisih Kurs & HPP Final:**
+   - Semua nilai PO impor diinput dalam USD. Kurs di PO hanya estimasi. Setiap pembayaran mencatat USD yang dibayar dan kurs saat transfer (`payments.kurs_usd`), sehingga Rupiah aktual pembayaran = USD dibayar × kurs bayar (dibulatkan ke Rupiah).
+   - PO impor lunas ketika total USD yang dibayar mencapai Grand Total USD. Rupiah tidak menentukan lunas atau belum, jadi selisih kurs tidak membuat sisa tagihan tersangkut.
+   - **Selisih kurs** per pembayaran = Rupiah aktual − (USD dibayar × kurs PO). Positif berarti Rupiah yang keluar lebih besar dari estimasi.
+   - **HPP final** dikunci sekali saat Input Sistem selesai, sebelum stok diposting:
+     $$\text{Kurs Efektif} = \frac{\sum \text{Rupiah aktual pembayaran} + \text{Sisa USD} \times \text{Kurs Pembayaran Terakhir}}{\text{Grand Total USD}}$$
+     Bagian yang belum dibayar dinilai dengan kurs pembayaran terakhir. Jika belum ada pembayaran sama sekali, dipakai kurs PO. HPP per satuan tiap barang dihitung ulang dengan kurs efektif ini (disimpan di `purchase_orders.kurs_hpp`). Pembayaran yang dicatat setelah penguncian tidak mengubah HPP. Grand Total Rupiah di PO tetap sebagai estimasi.
 
 ---
 
