@@ -107,20 +107,20 @@ class JejakBahanBatchTest extends TestCase
             ->get($this->alkohol->id);
     }
 
-    public function test_diterima_dan_lebih_dihitung_dari_transfer_awal(): void
+    public function test_diterima_dihitung_dari_transfer_selesai(): void
     {
         $this->kirim('TRF-JJK-AWAL', 500);
 
         $jejak = $this->jejak();
 
-        $this->assertSame([500.0, 40.0], [$jejak->diterima, $jejak->lebih]);
+        $this->assertSame(500.0, $jejak->diterima);
         $this->assertSame(
             ['TRF-JJK-AWAL', 'REQ-TRF-JJK-AWAL', null, 500.0, false],
             [$jejak->transfers[0]->no_transaksi, $jejak->transfers[0]->no_request, $jejak->transfers[0]->qty_diminta, $jejak->transfers[0]->qty_dikirim, $jejak->transfers[0]->tambahan],
         );
     }
 
-    public function test_transfer_tambahan_perjalanan_dan_batal_tidak_dihitung_sebagai_diterima_awal(): void
+    public function test_tambahan_ikut_diterima_sedangkan_perjalanan_dan_batal_tidak(): void
     {
         $this->kirim('TRF-JJK-AWAL', 300, rusak: 5);
         $this->kirim('TRF-JJK-TMB', 50, tambahan: true);
@@ -129,7 +129,7 @@ class JejakBahanBatchTest extends TestCase
 
         $jejak = $this->jejak();
 
-        $this->assertSame([295.0, 0.0], [$jejak->diterima, $jejak->lebih]);
+        $this->assertSame(345.0, $jejak->diterima);
         $this->assertEqualsCanonicalizing(['TRF-JJK-AWAL', 'TRF-JJK-TMB', 'TRF-JJK-OTW'], $jejak->transfers->pluck('no_transaksi')->all());
         $awal = $jejak->transfers->firstWhere('no_transaksi', 'TRF-JJK-AWAL');
         $this->assertSame([5.0, 'Jerigen bocor'], [$awal->qty_rusak, $awal->keterangan_rusak]);
@@ -160,13 +160,13 @@ class JejakBahanBatchTest extends TestCase
         $this->assertSame(['Issue B-JJK-0001', 460.0, 40.0], [$mutasi[0]->catatan, abs((float) $mutasi[0]->qty), (float) $mutasi[0]->saldo_setelah]);
     }
 
-    public function test_halaman_batch_menampilkan_lebih_dan_bukti(): void
+    public function test_halaman_batch_menampilkan_kembali_dan_bukti(): void
     {
         $this->lotDariPo($this->kirim('TRF-JJK-RAK', 500, rusak: 3), 'PO-JJK-001', 'PT Lot Asli');
 
         $this->actingAs($this->user)->get(route('batches.show', $this->batch))
             ->assertOk()
-            ->assertSee('+37')
+            ->assertSeeTextInOrder(['Rekonsiliasi Bahan Baku', 'Diterima', 'Kembali', '497', '37'])
             ->assertSee('TRF-JJK-RAK')
             ->assertSee('REQ-TRF-JJK-RAK')
             ->assertSee('PO-JJK-001')

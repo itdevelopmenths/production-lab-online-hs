@@ -78,12 +78,12 @@ class BatchBahanTambahanTest extends TestCase
         return $this->sebagai('operasional')->post(route('batches.release', $this->batch));
     }
 
-    private function opname(string $alkohol, ?string $alasan = 'penguapan', ?string $keterangan = 'Suhu ruang tinggi')
+    private function opname(string $lossAlkohol, ?string $alasan = 'penguapan', ?string $keterangan = 'Suhu ruang tinggi')
     {
         return $this->sebagai('operasional')->post(route('batches.opname', $this->batch), [
             'items' => [
-                ['bahan_id' => $this->alkohol->id, 'pemakaian_aktual' => $alkohol, 'alasan' => $alasan, 'keterangan' => $keterangan],
-                ['bahan_id' => $this->oil->id, 'pemakaian_aktual' => '100'],
+                ['bahan_id' => $this->alkohol->id, 'qty_loss' => $lossAlkohol, 'alasan' => $alasan, 'keterangan' => $keterangan],
+                ['bahan_id' => $this->oil->id],
             ],
         ]);
     }
@@ -166,8 +166,8 @@ class BatchBahanTambahanTest extends TestCase
     {
         $this->release();
 
-        $this->opname('410', null)->assertSessionHasErrors('items.0.alasan');
-        $this->opname('410', 'penguapan', '')->assertSessionHasErrors('items.0.keterangan');
+        $this->opname('10', null)->assertSessionHasErrors('items.0.alasan');
+        $this->opname('10', 'penguapan', '')->assertSessionHasErrors('items.0.keterangan');
 
         $this->assertSame(0, $this->batch->opname()->count());
         $this->assertSame(0, StockRequest::count());
@@ -176,23 +176,23 @@ class BatchBahanTambahanTest extends TestCase
     public function test_simpan_pemakaian_lebih_tidak_membuat_request_tetapi_mengunci(): void
     {
         $this->release();
-        $this->opname('410')->assertSessionHas('success');
+        $this->opname('10')->assertSessionHas('success');
         $this->assertStringContainsString('Penyesuaian Bahan', session('success'));
-        $this->opname('415');
+        $this->opname('15');
         $this->assertSame(0, StockRequest::count());
 
         $this->selesaikan()->assertSessionHas('error');
-        $this->assertStringContainsString('Alkohol 96%: 15 ml belum diminta', session('error'));
+        $this->assertStringContainsString('Alkohol 96%: kurang 15 ml, 15 ml belum diminta', session('error'));
 
         $audit = $this->batch->operationalAudits()->where('event', 'opname')->get()
-            ->first(fn ($a) => ($a->new_values['Pemakaian Aktual Alkohol 96% (RAW-ALK)'] ?? null) === '410 ml (Suhu ruang tinggi)');
+            ->first(fn ($a) => ($a->new_values['Terpakai Alkohol 96% (RAW-ALK)'] ?? null) === '410 ml (Suhu ruang tinggi)');
         $this->assertSame('penguapan', $audit->metadata['alasan']);
     }
 
     public function test_request_lewat_penyesuaian_diajukan_dan_diaudit(): void
     {
         $this->release();
-        $this->opname('410');
+        $this->opname('10');
         $this->minta($this->alkohol->id, '10')->assertSessionHasNoErrors();
 
         $request = StockRequest::with('items')->firstOrFail();
@@ -215,7 +215,7 @@ class BatchBahanTambahanTest extends TestCase
         $staf->givePermissionTo(['batch.view', 'batch.opname', 'batch.complete']);
 
         $this->actingAs($staf)->post(route('batches.opname', $this->batch), ['items' => [
-            ['bahan_id' => $this->alkohol->id, 'pemakaian_aktual' => '410', 'alasan' => 'penguapan', 'keterangan' => 'Panas'],
+            ['bahan_id' => $this->alkohol->id, 'qty_loss' => '10', 'alasan' => 'penguapan', 'keterangan' => 'Panas'],
         ]])->assertSessionHas('success');
         $this->assertStringContainsString('minta rekan yang berizin', session('success'));
         $this->assertSame(1, $this->batch->opname()->count());
@@ -227,19 +227,16 @@ class BatchBahanTambahanTest extends TestCase
             ->assertDontSee('batch-adjust-form', false);
     }
 
-    public function test_permintaan_berlebih_harus_dikembalikan_sebelum_selesai(): void
+    public function test_permintaan_berlebih_tetap_di_gudang_operasional(): void
     {
         $this->release();
-        $this->opname('410');
+        $this->opname('10');
         $this->minta($this->alkohol->id, '20');
         $this->penuhi(StockRequest::firstOrFail());
-        $this->selesaikan()->assertSessionHas('error');
 
-        $this->sebagai('operasional')->post(route('batches.opname', $this->batch), ['items' => [
-            ['bahan_id' => $this->alkohol->id, 'pemakaian_aktual' => '410', 'qty_kembali' => '10'],
-            ['bahan_id' => $this->oil->id, 'pemakaian_aktual' => '100'],
-        ]]);
         $this->selesaikan()->assertSessionHas('success');
+
+        $this->assertEqualsWithDelta(10, $this->saldo($this->alkohol), 0.0001);
     }
 
     public function test_bahan_di_luar_resep_yang_sudah_diterima_bisa_diminta_lagi(): void
@@ -267,7 +264,7 @@ class BatchBahanTambahanTest extends TestCase
     public function test_batch_terkunci_sampai_bahan_tambahan_diterima_lalu_stok_dipotong(): void
     {
         $this->release();
-        $this->opname('410');
+        $this->opname('10');
         $this->minta($this->alkohol->id, '10');
 
         $this->selesaikan()->assertSessionHas('error');
@@ -283,7 +280,7 @@ class BatchBahanTambahanTest extends TestCase
 
         $this->assertSame('selesai', $this->batch->fresh()->status);
         $this->assertEqualsWithDelta(0, $this->saldo($this->alkohol), 0.0001);
-        $this->assertSame(1, KartuStok::where('catatan', 'Bahan tambahan B-TEST-0002')->where('tipe', 'out')->count());
+        $this->assertSame(1, KartuStok::where('catatan', 'Loss B-TEST-0002')->where('tipe', 'out')->count());
 
         $audit = $this->batch->operationalAudits()->where('event', 'complete')->firstOrFail();
         $this->assertSame('10 ml', $audit->old_values['Stok Alkohol 96% (RAW-ALK)']);
@@ -296,25 +293,25 @@ class BatchBahanTambahanTest extends TestCase
         $this->assertContains(400.0, array_column($audits, 'qty_issued'));
     }
 
-    public function test_stok_tambahan_yang_sudah_tidak_ada_tidak_menjebak_batch_dan_tercatat_di_audit(): void
+    public function test_stok_yang_turun_setelah_diterima_mengunci_tanpa_mutasi(): void
     {
         $this->release();
-        $this->opname('410');
+        $this->opname('10');
         $this->minta($this->alkohol->id, '10');
         $this->penuhi(StockRequest::firstOrFail());
         app(StokService::class)->setAbsolut($this->alkohol->id, $this->gudangOp->id, 4);
 
-        $this->selesaikan()->assertSessionHas('success');
+        $this->selesaikan()->assertSessionHas('error');
 
-        $this->assertEqualsWithDelta(0, $this->saldo($this->alkohol), 0.0001);
-        $audit = $this->batch->operationalAudits()->where('event', 'complete')->firstOrFail();
-        $this->assertSame('Alkohol 96% 6 ml', $audit->metadata['tidak_terpotong']);
+        $this->assertStringContainsString('Alkohol 96%: kurang 6 ml', session('error'));
+        $this->assertSame('release', $this->batch->fresh()->status);
+        $this->assertEqualsWithDelta(4, $this->saldo($this->alkohol), 0.0001);
     }
 
     public function test_tabel_alokasi_menampilkan_issue_dan_tambahan_tanpa_saling_menimpa(): void
     {
         $this->release();
-        $this->opname('410');
+        $this->opname('10');
         $this->minta($this->alkohol->id, '10');
         $halaman = fn () => $this->sebagai('operasional')->get(route('batches.show', $this->batch))->assertOk();
 
@@ -344,7 +341,7 @@ class BatchBahanTambahanTest extends TestCase
         $this->release();
         $this->assertFalse($this->halamanBatch()->viewData('showProgresPemenuhan'));
 
-        $this->opname('410');
+        $this->opname('10');
         $this->minta($this->alkohol->id, '10');
         $halaman = $this->halamanBatch();
         $rekap = $halaman->viewData('rekapBahan');
@@ -366,7 +363,7 @@ class BatchBahanTambahanTest extends TestCase
         $this->release();
         $this->assertSame([], $this->prefill());
 
-        $this->opname('410');
+        $this->opname('10');
         $this->minta($this->alkohol->id, '10');
         $this->assertSame([], $this->prefill(), 'sudah diminta, jangan terisi lagi');
 
@@ -382,7 +379,7 @@ class BatchBahanTambahanTest extends TestCase
     public function test_request_dari_form_untuk_batch_release_dihitung_tambahan_dan_diaudit(): void
     {
         $this->release();
-        $this->opname('410');
+        $this->opname('10');
         $this->minta($this->alkohol->id, '10');
         $ditolak = StockRequest::firstOrFail();
         $this->sebagai('manager')->post(route('requests.reject', $ditolak), ['alasan' => 'Salah gudang']);
@@ -414,8 +411,7 @@ class BatchBahanTambahanTest extends TestCase
     public function test_tabel_opname_ikut_terupdate_setelah_tambahan_diterima(): void
     {
         $this->release();
-        $this->opname('400', null, null);
-        $this->travel(1)->minutes();
+        $this->opname('0', null, null);
         $this->sebagai('operasional')->post(route('batches.adjust-bahan', $this->batch), [
             'alasan' => 'tumpah',
             'catatan' => 'Botol jatuh',
@@ -424,26 +420,19 @@ class BatchBahanTambahanTest extends TestCase
         $this->penuhi(StockRequest::firstOrFail());
 
         $this->halamanBatch()
-            ->assertSeeTextInOrder(['Rekonsiliasi Bahan Baku', 'Resep', 'Tambahan', 'Total', 'Terpakai', '400', '+10', '410'])
-            ->assertSee('name="items[0][pemakaian_aktual]" value="400"', false)
-            ->assertDontSee('Tersimpan 400 ml');
+            ->assertSeeTextInOrder(['Rekonsiliasi Bahan Baku', 'Resep', 'Koreksi', 'Loss', 'Terpakai', 'Diterima', 'Kembali', 'Alkohol 96%', '400', '10'])
+            ->assertSee('name="items[0][qty_loss]" value="0"', false);
 
-        // Pemakaian yang sudah tercakup tambahan tidak minta alasan lagi dan tidak membuat request baru.
-        $this->travel(1)->minutes();
-        $this->opname('410', null, null)->assertSessionHas('success');
+        $this->opname('10')->assertSessionHas('success');
         $this->assertSame(1, StockRequest::count());
-
-        // Angka yang disimpan setelah tambahan diterima tidak ditimpa.
-        $this->travel(1)->minutes();
-        $this->opname('405', null, null);
-        $this->halamanBatch()
-            ->assertSee('name="items[0][pemakaian_aktual]" value="405"', false);
+        $this->halamanBatch()->assertSee('name="items[0][qty_loss]" value="10"', false);
+        $this->selesaikan()->assertSessionHas('success');
     }
 
     public function test_form_penyesuaian_menunjukkan_sisa_kekurangan(): void
     {
         $this->release();
-        $this->opname('410');
+        $this->opname('10');
         $this->halamanBatch()
             ->assertSee('data-kurang="'.$this->alkohol->id.'"', false)
             ->assertDontSee('data-kurang="'.$this->oil->id.'"', false)
@@ -463,19 +452,12 @@ class BatchBahanTambahanTest extends TestCase
         $this->halamanBatch()->assertSee('Kurang 6 ml');
     }
 
-    public function test_penyesuaian_bahan_juga_mengunci_dan_terbuka_bila_request_ditolak(): void
+    public function test_request_menunggu_tanpa_loss_tidak_mengunci(): void
     {
         $this->release();
-        $this->sebagai('operasional')->post(route('batches.adjust-bahan', $this->batch), [
-            'alasan' => 'tumpah',
-            'catatan' => 'Botol jatuh',
-            'items' => [['bahan_id' => $this->alkohol->id, 'qty' => '5']],
-        ]);
-
-        $this->selesaikan()->assertSessionHas('error');
-
-        $this->sebagai('manager')->post(route('requests.reject', StockRequest::firstOrFail()), ['alasan' => 'Tidak perlu']);
+        $this->minta($this->alkohol->id, '5')->assertSessionHasNoErrors();
         $this->rekonsiliasiPas($this->batch);
+
         $this->selesaikan()->assertSessionHas('success');
     }
 }

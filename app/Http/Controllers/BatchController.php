@@ -342,13 +342,17 @@ class BatchController extends Controller
         $perluDiminta = $batch->status === 'release' ? $this->bahanTambahan->perluDiminta($batch) : [];
         $barisRekonsiliasi = $sudahDiissue ? $this->rekonsiliasi->baris($batch) : collect();
         $jejakBahan = $sudahDiissue ? $this->jejak->perBahan($batch, $barisRekonsiliasi) : collect();
+        // null = gudang boleh stok minus, jadi tidak ada peringatan kurang.
+        $saldoBahan = $batch->status === 'release' && ! $batch->gudangOperasional?->allow_negative_stock
+            ? $barisRekonsiliasi->mapWithKeys(fn ($r) => [$r->bahan_id => $this->stok->saldo($r->bahan_id, (int) $batch->gudang_operasional_id)])->all()
+            : null;
         $lossTercatat = $batch->status === 'release' && ! $barisRekonsiliasi->contains(fn ($r) => $r->opname?->formatBaru())
             ? app(TransferService::class)->lossTercatatBatch($batch)
             : [];
 
         $readinessSummary = $this->buildReadinessSummary($batch, $hasDeficitFisik, $hasDeficitRencana);
         $selesaiAudits = $batch->status === 'selesai'
-            ? $this->buildSelesaiAudits($batch, $bahanIds)
+            ? $this->buildSelesaiAudits($batch, $bahanIds, $jejakBahan)
             : [];
 
         // Setelah Release resep sudah di-issue: progres hanya soal bahan tambahan.
@@ -402,6 +406,7 @@ class BatchController extends Controller
             'perluDiminta',
             'barisRekonsiliasi',
             'jejakBahan',
+            'saldoBahan',
             'lossTercatat',
             'earlyWarnings',
             'hasDeficitFisik',
@@ -508,10 +513,6 @@ class BatchController extends Controller
             }
         }
 
-        $belum = $this->bahanTambahan->belumTerpenuhi($batch);
-        if ($belum !== []) {
-            throw new BahanTambahanBelumTerpenuhiException($belum);
-        }
         $tambahanDiterima = $this->bahanTambahan->diterima($batch);
 
         DB::transaction(function () use ($batch, $data, $tambahanDiterima) {
@@ -520,6 +521,10 @@ class BatchController extends Controller
             $belumSeimbang = $this->rekonsiliasi->belumSeimbang($batch);
             if ($belumSeimbang !== []) {
                 throw new RekonsiliasiBahanBelumSeimbangException($belumSeimbang);
+            }
+            $belum = $this->bahanTambahan->belumTerpenuhi($batch);
+            if ($belum !== []) {
+                throw new BahanTambahanBelumTerpenuhiException($belum);
             }
 
             $gudang = $batch->gudang_operasional_id ?? $batch->gudang_tujuan_rencana_id;
@@ -616,10 +621,9 @@ class BatchController extends Controller
                 }
             }
 
-            // Sisa dikembalikan dulu agar ikut tersedia saat bahan tambahan dipotong.
+            // Koreksi masuk dulu agar ikut tersedia saat Loss dipotong.
             $stokBerubah = $this->kembalikanSisa($batch);
-            [$stokTerpotong, $tidakTerpotong] = $this->potongBahanTambahan($batch, $tambahanDiterima);
-            foreach ($stokTerpotong as $label => [$sebelum, $sesudah]) {
+            foreach ($this->potongLoss($batch) as $label => [$sebelum, $sesudah]) {
                 $stokBerubah[$label] = [$stokBerubah[$label][0] ?? $sebelum, $sesudah];
             }
             $perubahan = ['status' => ['release', 'selesai']] + $stokBerubah;
@@ -635,7 +639,6 @@ class BatchController extends Controller
                     'qty_rusak' => (float) $finalRusak,
                     'yield' => $batch->yield(),
                     'bahan_tambahan' => $tambahanDiterima === [] ? null : $this->bahanTambahan->rincianAlasan($batch),
-                    'tidak_terpotong' => $tidakTerpotong === [] ? null : implode(', ', $tidakTerpotong),
                 ], fn ($v) => $v !== null)
             );
         });
@@ -685,9 +688,8 @@ class BatchController extends Controller
         $data = $request->validate([
             'items' => ['required', 'array', 'min:1'],
             'items.*.bahan_id' => ['required', 'distinct', 'exists:produk,id'],
-            'items.*.pemakaian_aktual' => ['required', 'numeric', 'min:0', new QtyBulat],
+            'items.*.qty_koreksi' => ['nullable', 'numeric', 'min:0', new QtyBulat],
             'items.*.qty_loss' => ['nullable', 'numeric', 'min:0', new QtyBulat],
-            'items.*.qty_kembali' => ['nullable', 'numeric', 'min:0', new QtyBulat],
             'items.*.alasan' => ['nullable', Rule::in(array_keys(BahanTambahanService::ALASAN))],
             'items.*.keterangan' => ['nullable', 'string', 'max:255'],
         ], [
@@ -707,28 +709,25 @@ class BatchController extends Controller
             }
 
             $nama = $info->bahan?->nama ?? '-';
-            $terpakai = (float) $row['pemakaian_aktual'];
+            $koreksi = (float) ($row['qty_koreksi'] ?? 0);
             $loss = (float) ($row['qty_loss'] ?? 0);
-            $kembali = (float) ($row['qty_kembali'] ?? 0);
 
-            if ($kembali > 0 && $this->rekonsiliasi->selisih($info->total, $terpakai, $loss, $kembali) < 0) {
-                $errors["items.{$index}.qty_kembali"] = "{$nama}: Terpakai + Loss + Kembali melebihi total bahan.";
+            if ($koreksi - $info->resep > 0.0001) {
+                $errors["items.{$index}.qty_koreksi"] = "{$nama}: Koreksi melebihi resep.";
             }
-            if ($loss > 0 || $this->rekonsiliasi->selisih($info->total, $terpakai, $loss, 0) < 0) {
-                if (empty($row['alasan'])) {
-                    $errors["items.{$index}.alasan"] = "{$nama}: pilih alasan loss atau kekurangan bahan.";
-                }
-                if (blank($row['keterangan'] ?? null)) {
-                    $errors["items.{$index}.keterangan"] = "{$nama}: isi keterangan loss atau kekurangan bahan.";
-                }
+            if ($loss > 0 && empty($row['alasan'])) {
+                $errors["items.{$index}.alasan"] = "{$nama}: pilih alasan loss.";
+            }
+            if (($loss > 0 || $koreksi > 0) && blank($row['keterangan'] ?? null)) {
+                $errors["items.{$index}.keterangan"] = "{$nama}: isi keterangan loss atau koreksi.";
             }
 
             $items[] = [
                 'info' => $info,
-                'pemakaian_aktual' => $terpakai,
+                'pemakaian_aktual' => max(0.0, round($info->resep - $koreksi, 4)),
                 'qty_loss' => $loss,
-                'qty_kembali' => $kembali,
-                'alasan' => $row['alasan'] ?? null,
+                'qty_kembali' => $koreksi,
+                'alasan' => $loss > 0 ? ($row['alasan'] ?? null) : null,
                 'keterangan' => $row['keterangan'] ?? null,
             ];
         }
@@ -751,12 +750,12 @@ class BatchController extends Controller
                 $bahan = $info->bahan;
                 $sebelum = $lama->get($info->bahan_id);
 
-                $nilaiLama = $sebelum ? $this->nilaiPemakaian($sebelum->pemakaian_aktual, $sebelum->keterangan, $bahan) : null;
-                $nilaiBaru = $this->nilaiPemakaian($item['pemakaian_aktual'], $item['keterangan'], $bahan);
+                $nilaiLama = $sebelum ? $this->nilaiPemakaian($sebelum->terpakai(), $sebelum->keterangan, $bahan) : null;
+                $nilaiBaru = $this->nilaiPemakaian($item['pemakaian_aktual'] + $item['qty_loss'], $item['keterangan'], $bahan);
                 if ($nilaiLama !== $nilaiBaru) {
-                    $perubahan[$this->labelAudit('Pemakaian Aktual', $bahan)] = [$nilaiLama, $nilaiBaru];
+                    $perubahan[$this->labelAudit('Terpakai', $bahan)] = [$nilaiLama, $nilaiBaru];
                 }
-                foreach (['Loss' => 'qty_loss', 'Kembali' => 'qty_kembali'] as $label => $kolom) {
+                foreach (['Loss' => 'qty_loss', 'Koreksi' => 'qty_kembali'] as $label => $kolom) {
                     $qtyLama = (float) ($sebelum?->{$kolom} ?? 0);
                     if (abs($qtyLama - $item[$kolom]) > 0.0001) {
                         $perubahan[$this->labelAudit($label, $bahan)] = [$this->qtyAudit($qtyLama, $bahan), $this->qtyAudit($item[$kolom], $bahan)];
@@ -764,9 +763,7 @@ class BatchController extends Controller
                 }
 
                 $adaLoss = $item['qty_loss'] > 0;
-                $melebihiResep = $item['pemakaian_aktual'] + $item['qty_loss'] - $info->resep > 0.0001;
-                $alasan = $adaLoss || $melebihiResep ? $item['alasan'] : null;
-                $alasanTercatat ??= $alasan;
+                $alasanTercatat ??= $item['alasan'];
 
                 // Tanggal temuan loss dipertahankan selama angkanya tidak berubah.
                 $lossTetap = $adaLoss && $sebelum?->formatBaru() && (float) $sebelum->qty_loss === $item['qty_loss'];
@@ -777,8 +774,9 @@ class BatchController extends Controller
                     'pemakaian_aktual' => $item['pemakaian_aktual'],
                     'qty_loss' => $item['qty_loss'],
                     'qty_kembali' => $item['qty_kembali'],
+                    'ikut_bom' => true,
                     'keterangan' => $item['keterangan'],
-                    'alasan' => $alasan,
+                    'alasan' => $item['alasan'],
                     'ditemukan_pada' => $adaLoss ? ($lossTetap ? ($sebelum->ditemukan_pada ?? $sebelum->created_at) : now()) : null,
                 ]);
             }
@@ -798,7 +796,7 @@ class BatchController extends Controller
         $cara = $request->user()->can('request.bahan.create') ? 'buat' : 'minta rekan yang berizin membuat';
 
         return back()->with('success', $this->bahanTambahan->perluDiminta($batch) !== []
-            ? "Rekonsiliasi bahan dicatat. Masih ada bahan kurang: {$cara} Request lewat Penyesuaian Bahan. Batch terkunci sampai bahan diterima."
+            ? "Rekonsiliasi bahan dicatat. Stok Gudang Operasional kurang untuk loss: {$cara} Request lewat Penyesuaian Bahan. Batch terkunci sampai stok cukup."
             : 'Rekonsiliasi bahan batch dicatat.');
     }
 
@@ -961,41 +959,30 @@ class BatchController extends Controller
     }
 
     /**
-     * Bahan tambahan yang sudah diterima dikeluarkan dari Gudang Operasional saat batch selesai.
-     * Bila stoknya sudah berkurang lewat jalur lain, dipotong sebanyak yang ada dan sisanya dicatat,
-     * supaya batch tidak terjebak.
+     * Loss hasil rekonsiliasi dikeluarkan dari stok Gudang Operasional saat batch selesai.
      *
-     * @param  array<int,float>  $tambahan
-     * @return array{0: array<string, array{0:string,1:string}>, 1: array<int,string>} perubahan stok & yang tidak terpotong
+     * @return array<string, array{0:string,1:string}> perubahan stok untuk audit
      */
-    private function potongBahanTambahan(BatchProduksi $batch, array $tambahan): array
+    private function potongLoss(BatchProduksi $batch): array
     {
-        $batch->loadMissing('gudangOperasional');
-        $bolehMinus = (bool) $batch->gudangOperasional?->allow_negative_stock;
         $gudangId = (int) $batch->gudang_operasional_id;
-        $bahanById = Produk::whereIn('id', array_keys($tambahan))->get(['id', 'sku', 'nama', 'satuan'])->keyBy('id');
+        $loss = $batch->opname()->where('qty_loss', '>', 0)->with('bahan:id,sku,nama,satuan')->get();
+        if (! $gudangId || $loss->isEmpty()) {
+            return [];
+        }
+
         $perubahan = [];
-        $tidakTerpotong = [];
-
-        foreach ($tambahan as $bahanId => $qty) {
-            $bahan = $bahanById->get($bahanId);
-            $potong = $bolehMinus ? $qty : min($qty, max(0.0, $this->stok->saldo($bahanId, $gudangId)));
-            if ($qty - $potong > 0.0001) {
-                $tidakTerpotong[] = ($bahan?->nama ?? '-') . ' ' . $this->qtyAudit($qty - $potong, $bahan);
-            }
-            if ($potong <= 0) {
-                continue;
-            }
-
-            $kartu = $this->stok->keluar($bahanId, $gudangId, $potong, 'batch_produksi', $batch->id, "Bahan tambahan {$batch->no_batch}");
+        foreach ($loss as $op) {
+            $qty = (float) $op->qty_loss;
+            $kartu = $this->stok->keluar((int) $op->bahan_id, $gudangId, $qty, 'batch_produksi', $batch->id, "Loss {$batch->no_batch}");
             $sisa = (float) $kartu->saldo_setelah;
-            $perubahan[$this->labelAudit('Stok', $bahan)] = [
-                $this->qtyAudit($sisa + $potong, $bahan),
-                $this->qtyAudit($sisa, $bahan),
+            $perubahan[$this->labelAudit('Stok', $op->bahan)] = [
+                $this->qtyAudit($sisa + $qty, $op->bahan),
+                $this->qtyAudit($sisa, $op->bahan),
             ];
         }
 
-        return [$perubahan, $tidakTerpotong];
+        return $perubahan;
     }
 
     /** Ajukan Kirim Produk Jadi ke Fulfillment (buat dokumen Transfer modern). */
@@ -1163,14 +1150,14 @@ class BatchController extends Controller
         ];
     }
 
-    private function buildSelesaiAudits(BatchProduksi $batch, \Illuminate\Support\Collection $bahanIds): array
+    private function buildSelesaiAudits(BatchProduksi $batch, \Illuminate\Support\Collection $bahanIds, \Illuminate\Support\Collection $jejakBahan): array
     {
         $issueKartuStok = $bahanIds->isEmpty()
             ? collect()
             : KartuStok::where('referensi_tipe', 'batch_produksi')
                 ->where('referensi_id', $batch->id)
                 ->where('tipe', 'out')
-                ->where(fn ($q) => $q->whereNull('catatan')->orWhere('catatan', 'not like', 'Bahan tambahan %'))
+                ->where(fn ($q) => $q->whereNull('catatan')->orWhere(fn ($w) => $w->where('catatan', 'not like', 'Bahan tambahan %')->where('catatan', 'not like', 'Loss %')))
                 ->whereIn('produk_id', $bahanIds)
                 ->orderByDesc('created_at')
                 ->get()
@@ -1187,10 +1174,12 @@ class BatchController extends Controller
                 'qty_issued' => (float) ($kartu?->qty ?? $a->qty_dialokasikan),
                 'saldo_pasca_issue' => $kartu ? (float) $kartu->saldo_setelah : null,
                 'released_at' => $kartu?->created_at ?? ($a->status === 'dilepas' ? $a->updated_at : null),
-                'opname_aktual' => $op ? (float) $op->pemakaian_aktual : null,
+                'opname_aktual' => $op?->terpakai(),
                 'opname_variance' => $op ? $op->variance() : null,
                 'qty_loss' => $op?->formatBaru() ? (float) $op->qty_loss : null,
-                'qty_kembali' => $op?->formatBaru() ? (float) $op->qty_kembali : null,
+                'qty_kembali' => $op?->formatBaru() ? ($op->ikutBom()
+                    ? $this->rekonsiliasi->sisa((float) $op->pemakaian_teoritis, (float) ($jejakBahan->get($a->bahan_id)?->diterima ?? 0), (float) $op->qty_kembali, (float) $op->qty_loss)
+                    : (float) $op->qty_kembali) : null,
                 'has_opname' => $op !== null,
             ];
         }

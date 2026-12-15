@@ -45,17 +45,17 @@ class UjiJejakTransferSeederTest extends TestCase
         $this->assertSame('release', $this->batch()->status);
 
         [$baris, $alkohol] = $this->bahan('UJI-T-ALK');
-        $this->assertSame([460.0, 500.0, 40.0, 50.0], [$baris->resep, $alkohol->diterima, $alkohol->lebih, $baris->tambahan]);
+        $this->assertSame([460.0, 550.0], [$baris->resep, $alkohol->diterima]);
         $awal = $alkohol->transfers->firstWhere('tambahan', false);
         $this->assertSame([460.0, 500.0], [$awal->qty_diminta, $awal->qty_dikirim]);
         $this->assertCount(1, $awal->evidence);
 
         [, $bibit] = $this->bahan('UJI-T-BBT');
-        $this->assertSame([200.0, 0.0], [$bibit->diterima, $bibit->lebih]);
+        $this->assertSame(200.0, $bibit->diterima);
         $this->assertSame(['selesai', 'dikirim'], $bibit->transfers->pluck('status')->all());
 
         [, $botol] = $this->bahan('UJI-T-BTL');
-        $this->assertSame([97.0, 7.0], [$botol->diterima, $botol->lebih]);
+        $this->assertSame(97.0, $botol->diterima);
         $this->assertSame(3.0, $botol->transfers[0]->qty_rusak);
         $this->assertSame('[UJI] PT Aroma Nusantara', $botol->transfers[0]->asal[0]->supplier);
 

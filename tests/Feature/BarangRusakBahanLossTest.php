@@ -143,10 +143,10 @@ class BarangRusakBahanLossTest extends TestCase
         ])));
     }
 
-    private function opname(float $aktual, ?string $alasan, ?string $keterangan = 'Suhu ruang tinggi', float $loss = 0)
+    private function opname(?string $alasan, ?string $keterangan = 'Suhu ruang tinggi', float $loss = 0)
     {
         return $this->actingAs($this->operasional)->post(route('batches.opname', $this->batch), [
-            'items' => [['bahan_id' => $this->alkohol->id, 'pemakaian_aktual' => $aktual, 'qty_loss' => $loss, 'alasan' => $alasan, 'keterangan' => $keterangan]],
+            'items' => [['bahan_id' => $this->alkohol->id, 'qty_loss' => $loss, 'alasan' => $alasan, 'keterangan' => $keterangan]],
         ]);
     }
 
@@ -171,13 +171,13 @@ class BarangRusakBahanLossTest extends TestCase
 
     public function test_opname_release_beralasan_penguapan_masuk_tanpa_membuat_request(): void
     {
-        $this->opname(400, 'penguapan', 'Ruang panas', loss: 20)->assertSessionHasNoErrors();
+        $this->opname('penguapan', 'Ruang panas', loss: 20)->assertSessionHasNoErrors();
 
         $response = $this->halaman();
         $baris = $this->baris($response);
 
         $this->assertEqualsWithDelta(20, $baris->total_rusak, 0.001);
-        $this->assertEqualsWithDelta(400, $baris->total_dikirim, 0.001);
+        $this->assertEqualsWithDelta(420, $baris->total_dikirim, 0.001);
         $this->assertCount(1, $baris->details);
         $this->assertSame(0, StockRequest::count());
         $response->assertSee('Ruang panas')->assertSee('Penguapan (Rekonsiliasi Batch)');
@@ -224,7 +224,7 @@ class BarangRusakBahanLossTest extends TestCase
 
     public function test_opname_release_beralasan_selain_penguapan_juga_masuk(): void
     {
-        $this->opname(400, 'tumpah', 'Botol jatuh', loss: 12)->assertSessionHasNoErrors();
+        $this->opname('tumpah', 'Botol jatuh', loss: 12)->assertSessionHasNoErrors();
 
         $baris = $this->baris($this->halaman());
 
@@ -245,19 +245,19 @@ class BarangRusakBahanLossTest extends TestCase
     public function test_penyesuaian_dan_opname_penguapan_tidak_dihitung_dua_kali(): void
     {
         $this->sesuaikan('penguapan', 20, 'Tambah bahan');
-        $this->opname(400, 'penguapan', loss: 30)->assertSessionHasNoErrors();
+        $this->opname('penguapan', loss: 30)->assertSessionHasNoErrors();
 
         $baris = $this->baris($this->halaman());
 
         $this->assertEqualsWithDelta(30, $baris->total_rusak, 0.001);
-        $this->assertEqualsWithDelta(400, $baris->total_dikirim, 0.001);
+        $this->assertEqualsWithDelta(430, $baris->total_dikirim, 0.001);
         $this->assertSame(1, $baris->jumlah_dokumen);
         $this->assertEqualsCanonicalizing([30.0], $baris->details->pluck('qty_rusak')->all());
     }
 
     public function test_request_opname_yang_ditolak_tetap_tercatat_sebagai_selisih_opname(): void
     {
-        $this->opname(400, 'penguapan', loss: 20);
+        $this->opname('penguapan', loss: 20);
         $this->sesuaikan('penguapan', 20, 'Tambah bahan');
         StockRequest::query()->update(['status' => 'ditolak']);
 
@@ -281,16 +281,16 @@ class BarangRusakBahanLossTest extends TestCase
 
     public function test_simpan_ulang_opname_yang_sama_tidak_memindahkan_tanggal_temuan(): void
     {
-        $this->opname(400, 'penguapan', loss: 20);
+        $this->opname('penguapan', loss: 20);
         $lama = now()->subDays(40)->startOfSecond();
         DB::table('stock_opname')->update(['ditemukan_pada' => $lama]);
 
-        $this->opname(400, 'penguapan', 'Catatan diperbarui', loss: 20)->assertSessionHasNoErrors();
+        $this->opname('penguapan', 'Catatan diperbarui', loss: 20)->assertSessionHasNoErrors();
         $opname = $this->batch->opname()->firstOrFail();
         $this->assertSame('penguapan', $opname->alasan);
         $this->assertSame($lama->toDateTimeString(), $opname->ditemukan_pada->toDateTimeString());
 
-        $this->opname(400, 'penguapan', loss: 25);
+        $this->opname('penguapan', loss: 25);
         $this->assertTrue($this->batch->opname()->firstOrFail()->ditemukan_pada->isToday());
     }
 }
