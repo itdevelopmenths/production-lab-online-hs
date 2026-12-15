@@ -5,14 +5,13 @@ namespace App\Services\Stok;
 use App\Models\AlokasiBahan;
 use App\Models\BatchProduksi;
 use App\Models\Bom;
-use App\Services\BahanTambahanService;
 use App\Services\RekonsiliasiBahanService;
 use App\Services\StokService;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Biaya batch produksi: HPP bahan dibekukan saat Release (alokasi_bahan.hpp_satuan),
- * lalu saat Selesai dijumlahkan dengan bahan tambahan dan dibagi ke output menjadi hpp_snapshot.
+ * lalu saat Selesai (dikurangi Koreksi) dibagi ke output menjadi hpp_snapshot. Loss dan bahan tambahan tidak masuk HPP.
  */
 class BatchBiayaService
 {
@@ -20,7 +19,6 @@ class BatchBiayaService
 
     public function __construct(
         private readonly StokService $stok,
-        private readonly BahanTambahanService $bahanTambahan,
         private readonly RekonsiliasiBahanService $rekonsiliasi,
     ) {}
 
@@ -48,17 +46,8 @@ class BatchBiayaService
     public function hitung(BatchProduksi $batch, array $qtyBaikPerOutput): HasilBiayaBatch
     {
         $alokasi = $batch->alokasi()->where('status', '!=', 'dibatalkan')->get();
-        $tambahan = $this->bahanTambahan->diterima($batch);
-
-        // HPP hanya menanggung bahan Terpakai: Loss dan Kembali dikeluarkan dari bahan tambahan dulu, lalu resep.
-        $tidakTerpakai = $this->rekonsiliasi->tidakTerpakai($batch);
-        foreach ($tambahan as $bahanId => $qty) {
-            $potong = min($qty, $tidakTerpakai[$bahanId] ?? 0.0);
-            $tambahan[$bahanId] = $qty - $potong;
-            if ($potong > 0) {
-                $tidakTerpakai[$bahanId] -= $potong;
-            }
-        }
+        // HPP hanya menanggung resep dikurangi Koreksi; Loss dan bahan tambahan tidak masuk.
+        $koreksi = $this->rekonsiliasi->kembali($batch);
         $outputs = $batch->outputs()->get()->keyBy('id');
 
         // Deskripsi tiap output yang dihitung: key => [produk_id, qty_rencana, qty_baik].
@@ -76,7 +65,6 @@ class BatchBiayaService
             ->get(['produk_jadi_id', 'bahan_id', 'qty_per_unit']);
 
         $bahanIds = $alokasi->pluck('bahan_id')
-            ->merge(array_keys($tambahan))
             ->merge($bomLines->pluck('bahan_id'))
             ->map(fn ($id) => (int) $id)->unique()->values()->all();
         $hppSaatIni = $bahanIds === [] ? [] : $this->stok->resolveHppMap($bahanIds);
@@ -89,10 +77,10 @@ class BatchBiayaService
         foreach ($alokasi as $alok) {
             $bahanId = (int) $alok->bahan_id;
             $qty = (float) $alok->getRawOriginal('qty_dialokasikan');
-            $potong = min($qty, $tidakTerpakai[$bahanId] ?? 0.0);
+            $potong = min($qty, $koreksi[$bahanId] ?? 0.0);
             if ($potong > 0) {
                 $qty -= $potong;
-                $tidakTerpakai[$bahanId] -= $potong;
+                $koreksi[$bahanId] -= $potong;
             }
             if ($alok->hpp_satuan !== null) {
                 $hpp = (float) $alok->hpp_satuan;
@@ -107,17 +95,8 @@ class BatchBiayaService
             $biayaResep += $qty * $hpp;
         }
 
-        $biayaTambahan = 0.0;
-        foreach ($tambahan as $bahanId => $qty) {
-            $hpp = (float) ($hppSaatIni[$bahanId] ?? 0);
-            if ($qty > 0 && $hpp <= 0) {
-                $lengkap = false;
-            }
-            $biayaTambahan += $qty * $hpp;
-        }
-
         $biayaResep = round($biayaResep, 4);
-        $biayaTambahan = round($biayaTambahan, 4);
+        $biayaTambahan = 0.0;
 
         // Bobot pembagian: qty rencana output × Σ(qty_per_unit BOM × HPP bahan).
         $biayaBomPerUnit = [];

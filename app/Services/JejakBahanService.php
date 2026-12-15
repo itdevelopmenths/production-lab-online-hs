@@ -19,11 +19,10 @@ class JejakBahanService
     public function __construct(private readonly BahanTambahanService $bahanTambahan) {}
 
     /**
-     * `diterima` hanya transfer awal (bukan bahan tambahan, karena tambahan sudah masuk Total rekonsiliasi).
-     * `lebih` = diterima di atas resep; fisiknya tetap di stok Gudang Operasional.
+     * `diterima` = qty baik semua transfer selesai untuk batch ini, termasuk bahan tambahan.
      *
      * @param  Collection<int, object{bahan_id:int, resep:float}>  $baris  hasil RekonsiliasiBahanService::baris()
-     * @return Collection<int, object{diterima:float, lebih:float, supplier_master:?string, transfers:Collection, mutasi:Collection}> keyed by bahan_id
+     * @return Collection<int, object{diterima:float, supplier_master:?string, transfers:Collection, mutasi:Collection}> keyed by bahan_id
      */
     public function perBahan(BatchProduksi $batch, Collection $baris): Collection
     {
@@ -42,11 +41,10 @@ class JejakBahanService
 
         return $baris->mapWithKeys(function (object $b) use ($transfers, $supplierMaster, $mutasi) {
             $kiriman = $transfers->get($b->bahan_id, collect());
-            $diterima = (float) $kiriman->where('status', 'selesai')->where('tambahan', false)->sum('qty_masuk');
+            $diterima = (float) $kiriman->where('status', 'selesai')->sum('qty_masuk');
 
             return [$b->bahan_id => (object) [
                 'diterima' => $diterima,
-                'lebih' => max(0.0, round($diterima - $b->resep, 4)),
                 'supplier_master' => $supplierMaster->get($b->bahan_id),
                 'transfers' => $kiriman->values(),
                 'mutasi' => $mutasi->get($b->bahan_id, collect())->values(),

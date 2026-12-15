@@ -923,7 +923,7 @@ class TransferService
 
     /**
      * Loss dari rekonsiliasi bahan batch (kolom qty_loss), tercatat sejak disimpan.
-     * Pembaginya total bahan batch itu: resep ditambah bahan tambahan yang sudah diterima.
+     * Pembaginya total bahan batch itu: resep + loss (aturan BOM), atau resep + bahan tambahan diterima (baris lama).
      *
      * @param  array<int>|null  $gudangIds
      * @return Collection<int, object>
@@ -949,7 +949,7 @@ class TransferService
             $o->bahan,
             $o->alasan,
             'Rekonsiliasi Batch',
-            (float) $o->pemakaian_teoritis + (float) ($diterima[$o->batch_id][$o->bahan_id] ?? 0),
+            (float) $o->pemakaian_teoritis + ($o->ikutBom() ? (float) $o->qty_loss : (float) ($diterima[$o->batch_id][$o->bahan_id] ?? 0)),
             (float) $o->qty_loss,
             $o->keterangan,
             ($o->ditemukan_pada ?? $o->created_at)->toDateTimeString(),

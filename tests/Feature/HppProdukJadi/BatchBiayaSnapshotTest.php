@@ -12,6 +12,7 @@ use App\Models\StokLapisan;
 use App\Models\Transfer;
 use App\Models\TransferItem;
 use App\Models\User;
+use App\Services\BahanTambahanService;
 use App\Services\Stok\BatchBiayaService;
 use App\Services\StokService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -275,7 +276,7 @@ class BatchBiayaSnapshotTest extends TestCase
         $this->assertSame(1, StokLapisan::where('batch_id', $batch->id)->count());
     }
 
-    public function test_bahan_tambahan_dari_request_adjust_bahan_dihitung_sekali(): void
+    public function test_bahan_tambahan_dari_request_adjust_bahan_tidak_masuk_hpp(): void
     {
         $batch = $this->buatBatchRelease();
 
@@ -296,12 +297,12 @@ class BatchBiayaSnapshotTest extends TestCase
         $this->selesaikanSingle($batch, 10, 0)->assertSessionHas('success');
 
         $batch->refresh();
-        $this->assertEqualsWithDelta(25 * 10, (float) $batch->biaya_bahan_tambahan, 0.01);
+        $this->assertEqualsWithDelta(0, (float) $batch->biaya_bahan_tambahan, 0.01);
         $this->assertEqualsWithDelta(9000, (float) $batch->biaya_bahan_resep, 0.01);
-        $this->assertEqualsWithDelta((9000 + 250) / 10, (float) $batch->outputs()->firstOrFail()->hpp_snapshot, 0.0001);
+        $this->assertEqualsWithDelta(9000 / 10, (float) $batch->outputs()->firstOrFail()->hpp_snapshot, 0.0001);
     }
 
-    public function test_bahan_tambahan_lama_terdeteksi_dari_audit_adjust_bahan(): void
+    public function test_bahan_tambahan_lama_dari_audit_tidak_masuk_hpp(): void
     {
         $batch = $this->buatBatchRelease();
         $lama = $this->buatRequestBahan($batch, false);
@@ -316,7 +317,7 @@ class BatchBiayaSnapshotTest extends TestCase
 
         $this->selesaikanSingle($batch, 10, 0)->assertSessionHas('success');
 
-        $this->assertEqualsWithDelta(4 * 50, (float) $batch->fresh()->biaya_bahan_tambahan, 0.01);
+        $this->assertEqualsWithDelta(0, (float) $batch->fresh()->biaya_bahan_tambahan, 0.01);
     }
 
     public function test_semua_output_rusak_tidak_membuat_snapshot_atau_lapisan(): void
@@ -389,10 +390,10 @@ class BatchBiayaSnapshotTest extends TestCase
             $bindings = array_merge($bindings, $q->bindings);
         });
 
-        $hasil = app(BatchBiayaService::class)->hitung($batch, [$batch->outputs()->firstOrFail()->id => 10]);
+        $diterima = app(BahanTambahanService::class)->diterima($batch);
 
         $this->assertNotContains('bukan-uuid', $bindings);
-        $this->assertEqualsWithDelta(4 * 50, $hasil->biayaBahanTambahan, 0.01);
+        $this->assertEqualsWithDelta(4, $diterima[$this->oil->id], 0.01);
     }
 
     public function test_id_output_ganda_ditolak(): void

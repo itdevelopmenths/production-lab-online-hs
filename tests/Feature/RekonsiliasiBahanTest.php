@@ -15,15 +15,14 @@ use App\Services\DemandAduService;
 use App\Services\RekonsiliasiBahanService;
 use App\Services\StokService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
-/** Total bahan batch = Terpakai + Loss + Kembali. */
+/** Terpakai = Resep - Koreksi + Loss; Loss diambil dari stok Gudang Operasional. */
 class RekonsiliasiBahanTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const CONTOH = ['pemakaian_aktual' => 950, 'qty_loss' => 20, 'qty_kembali' => 30, 'alasan' => 'tumpah', 'keterangan' => 'Botol jatuh'];
+    private const CONTOH = ['qty_koreksi' => 30, 'qty_loss' => 20, 'alasan' => 'tumpah', 'keterangan' => 'Botol jatuh'];
 
     private User $operasional;
 
@@ -84,33 +83,12 @@ class RekonsiliasiBahanTest extends TestCase
         TransferItem::create(['transfer_id' => $trf->id, 'produk_id' => $bahan->id, 'qty_dikirim' => $qty, 'qty_diterima' => $qty, 'qty_baik' => $qty, 'qty_rusak' => 0]);
     }
 
-    public function test_baris_dan_selisih_mengikuti_rumus(): void
-    {
-        $this->terimaTambahan($this->alkohol, 10);
-        $baris = $this->rek()->baris($this->batch)->get($this->alkohol->id);
-        $this->assertSame([1000.0, 10.0, 1010.0], [$baris->resep, $baris->tambahan, $baris->total]);
-        $this->assertNull($baris->selisih);
-        $this->assertSame([$this->alkohol->id => 'Alkohol Rek: belum direkonsiliasi'], $this->rek()->belumSeimbang($this->batch));
-
-        $this->catat(['pemakaian_aktual' => 950, 'qty_loss' => 20, 'qty_kembali' => 30]);
-        $this->assertSame([$this->alkohol->id => 'Alkohol Rek: selisih 10 ml'], $this->rek()->belumSeimbang($this->batch));
-        $this->assertSame([$this->alkohol->id => 30.0], $this->rek()->kembali($this->batch));
-        $this->assertSame([$this->alkohol->id => 50.0], $this->rek()->tidakTerpakai($this->batch));
-        $this->assertEqualsWithDelta(-30, $this->batch->opname()->first()->variance(), 0.001);
-    }
-
     public function test_baris_format_lama_dianggap_belum_direkonsiliasi(): void
     {
         $this->catat(['pemakaian_aktual' => 1000]);
 
         $this->assertFalse($this->batch->opname()->first()->formatBaru());
         $this->assertSame('Alkohol Rek: belum direkonsiliasi', $this->rek()->belumSeimbang($this->batch)[$this->alkohol->id]);
-    }
-
-    public function test_total_pecahan_data_lama_menoleransi_selisih_di_bawah_satu(): void
-    {
-        $this->assertSame(0.0, $this->rek()->selisih(100.5, 100, 0, 0));
-        $this->assertSame(1.0, $this->rek()->selisih(101, 100, 0, 0));
     }
 
     private function barisRusak(): ?object
@@ -161,34 +139,51 @@ class RekonsiliasiBahanTest extends TestCase
         ]);
     }
 
-    public function test_simpan_mencatat_tiga_angka_tanpa_menggerakkan_stok(): void
+    private function loss(float $loss, float $koreksi = 0): array
+    {
+        return ['qty_loss' => $loss, 'qty_koreksi' => $koreksi, 'alasan' => 'tumpah', 'keterangan' => 'Botol jatuh'];
+    }
+
+    private function stok(float $qty): void
+    {
+        app(StokService::class)->masuk($this->alkohol->id, $this->gudangOp->id, $qty, 'mutasi_manual');
+    }
+
+    private function mutasiBatch(): int
+    {
+        return KartuStok::where('referensi_id', $this->batch->id)->count();
+    }
+
+    public function test_simpan_menghitung_terpakai_dari_resep(): void
     {
         $this->simpan(self::CONTOH)->assertSessionHas('success');
 
         $op = $this->batch->opname()->firstOrFail();
-        $this->assertEquals([950, 20, 30], [(float) $op->pemakaian_aktual, (float) $op->qty_loss, (float) $op->qty_kembali]);
+        $this->assertEquals([970, 20, 30], [(float) $op->pemakaian_aktual, (float) $op->qty_loss, (float) $op->qty_kembali]);
+        $this->assertTrue($op->ikutBom());
         $this->assertSame('tumpah', $op->alasan);
-        $this->assertSame(0, KartuStok::where('referensi_id', $this->batch->id)->count());
+        $this->assertSame(0, $this->mutasiBatch());
         $this->assertSame(0, StockRequest::count());
         $this->actingAs($this->operasional)->get(route('batches.show', $this->batch))->assertOk()
-            ->assertSeeTextInOrder(['Rekonsiliasi Bahan Baku', 'Terpakai', 'Loss', 'Kembali', 'Selisih', 'Simpan Rekonsiliasi', 'Selesaikan Batch Produksi']);
+            ->assertSeeTextInOrder(['Rekonsiliasi Bahan Baku', 'Simpan Rekonsiliasi', 'Selesaikan Batch Produksi']);
     }
 
-    public function test_loss_wajib_alasan_dan_keterangan_serta_kembali_tidak_boleh_melebihi_total(): void
+    public function test_koreksi_di_atas_resep_dan_isian_tanpa_alasan_ditolak(): void
     {
-        $this->simpan(['pemakaian_aktual' => 950, 'qty_loss' => 20])->assertSessionHasErrors(['items.0.alasan', 'items.0.keterangan']);
-        $this->simpan(['pemakaian_aktual' => 990, 'qty_kembali' => 30])->assertSessionHasErrors('items.0.qty_kembali');
+        $this->simpan($this->loss(0, 1001))->assertSessionHasErrors('items.0.qty_koreksi');
+        $this->simpan(['qty_koreksi' => 2])->assertSessionHasErrors('items.0.keterangan');
+        $this->simpan(['qty_loss' => 2])->assertSessionHasErrors(['items.0.alasan', 'items.0.keterangan']);
         $this->assertSame(0, $this->batch->opname()->count());
     }
 
     public function test_angka_negatif_desimal_bahan_asing_dan_ganda_ditolak(): void
     {
-        $this->simpan(['pemakaian_aktual' => 1000, 'qty_loss' => -1])->assertSessionHasErrors('items.0.qty_loss');
-        $this->simpan(['pemakaian_aktual' => 999, 'qty_kembali' => '0.5'])->assertSessionHasErrors('items.0.qty_kembali');
+        $this->simpan(['qty_loss' => -1])->assertSessionHasErrors('items.0.qty_loss');
+        $this->simpan(['qty_koreksi' => '0.5'])->assertSessionHasErrors('items.0.qty_koreksi');
 
         $asing = Produk::create(['sku' => 'RAW-ASG', 'nama' => 'Bahan Asing', 'tipe' => 'bahan', 'satuan' => 'ml', 'is_active' => true]);
-        $this->simpan(['pemakaian_aktual' => 1000], [['bahan_id' => $asing->id, 'pemakaian_aktual' => 1]])->assertSessionHasErrors('items');
-        $this->simpan(['pemakaian_aktual' => 1000], [['bahan_id' => $this->alkohol->id, 'pemakaian_aktual' => 1]])->assertSessionHasErrors();
+        $this->simpan([], [['bahan_id' => $asing->id]])->assertSessionHasErrors('items');
+        $this->simpan([], [['bahan_id' => $this->alkohol->id]])->assertSessionHasErrors();
         $this->assertSame(0, $this->batch->opname()->count());
     }
 
@@ -210,60 +205,101 @@ class RekonsiliasiBahanTest extends TestCase
         return app(StokService::class)->saldo($bahan->id, $this->gudangOp->id);
     }
 
-    public function test_selesai_mengembalikan_sisa_dan_mengurangi_biaya(): void
+    public function test_selesai_memasukkan_koreksi_lalu_memotong_loss(): void
     {
         $this->simpan(self::CONTOH);
 
         $this->selesaikan()->assertSessionHas('success');
 
-        $this->assertEqualsWithDelta(30, $this->saldo($this->alkohol), 0.001);
+        $this->assertEqualsWithDelta(10, $this->saldo($this->alkohol), 0.001);
         $this->assertSame(1, KartuStok::where('catatan', 'Sisa dikembalikan B-REK-0001')->where('tipe', 'in')->count());
-        $this->assertEqualsWithDelta(9500, (float) $this->batch->fresh()->biaya_bahan_resep, 0.01);
+        $this->assertSame(1, KartuStok::where('catatan', 'Loss B-REK-0001')->where('tipe', 'out')->count());
+        $this->assertEqualsWithDelta(9700, (float) $this->batch->fresh()->biaya_bahan_resep, 0.01);
+        $this->assertEqualsWithDelta(0, (float) $this->batch->fresh()->biaya_bahan_tambahan, 0.01);
         $audit = $this->batch->operationalAudits()->where('event', 'complete')->firstOrFail();
         $this->assertSame('0 ml', $audit->old_values['Stok Alkohol Rek (RAW-REK)']);
-        $this->assertSame('30 ml', $audit->new_values['Stok Alkohol Rek (RAW-REK)']);
+        $this->assertSame('10 ml', $audit->new_values['Stok Alkohol Rek (RAW-REK)']);
     }
 
-    public function test_loss_yang_diganti_bahan_tambahan_tidak_masuk_hpp(): void
-    {
-        DB::table('produk')->where('id', $this->alkohol->id)->update(['harga_hpp' => 20]);
-        $this->terimaTambahan($this->alkohol, 20);
-        app(StokService::class)->masuk($this->alkohol->id, $this->gudangOp->id, 20, 'mutasi_manual');
-        $this->simpan(['pemakaian_aktual' => 1000, 'qty_loss' => 20, 'alasan' => 'tumpah', 'keterangan' => 'Botol jatuh'])->assertSessionHas('success');
-
-        $this->selesaikan()->assertSessionHas('success');
-
-        $batch = $this->batch->fresh();
-        $this->assertEqualsWithDelta(10000, (float) $batch->biaya_bahan_resep, 0.01);
-        $this->assertEqualsWithDelta(0, (float) $batch->biaya_bahan_tambahan, 0.01);
-    }
-
-    public function test_selesai_ditolak_bila_belum_direkonsiliasi_atau_tambahan_datang_belakangan(): void
+    public function test_selesai_ditolak_bila_belum_direkonsiliasi(): void
     {
         $this->selesaikan()->assertSessionHas('error');
         $this->assertStringContainsString('Alkohol Rek: belum direkonsiliasi', session('error'));
-
-        $this->simpan(self::CONTOH);
-        $this->terimaTambahan($this->alkohol, 10);
-        $this->selesaikan()->assertSessionHas('error');
-        $this->assertStringContainsString('selisih 10 ml', session('error'));
         $this->assertSame('release', $this->batch->fresh()->status);
         $this->actingAs($this->operasional)->get(route('batches.show', $this->batch))
-            ->assertSee('rekonsiliasi bahan belum seimbang');
+            ->assertSee('rekonsiliasi bahan belum disimpan');
     }
 
-    public function test_tambahan_di_luar_resep_bisa_dikembalikan_dan_biayanya_berkurang(): void
+    public function test_stok_kurang_mengunci_tanpa_mutasi_lalu_terbuka_setelah_stok_cukup(): void
+    {
+        $this->simpan($this->loss(10, 4));
+        $this->selesaikan()->assertSessionHas('error');
+        $this->assertStringContainsString('Alkohol Rek: kurang 6 ml, 6 ml belum diminta', session('error'));
+        $this->assertSame('release', $this->batch->fresh()->status);
+        $this->assertSame(0, $this->mutasiBatch());
+
+        $this->stok(6);
+        $this->selesaikan()->assertSessionHas('success');
+        $this->assertEqualsWithDelta(0, $this->saldo($this->alkohol), 0.001);
+    }
+
+    public function test_gudang_boleh_minus_tidak_mengunci(): void
+    {
+        $this->gudangOp->update(['allow_negative_stock' => true]);
+        $this->simpan($this->loss(10));
+
+        $this->selesaikan()->assertSessionHas('success');
+        $this->assertEqualsWithDelta(-10, $this->saldo($this->alkohol), 0.001);
+    }
+
+    public function test_koreksi_sebesar_resep_tetap_bisa_selesai(): void
+    {
+        $this->simpan(['qty_koreksi' => 1000, 'keterangan' => 'Tidak jadi dipakai']);
+
+        $this->selesaikan()->assertSessionHas('success');
+        $this->assertEqualsWithDelta(1000, $this->saldo($this->alkohol), 0.001);
+    }
+
+    public function test_dua_bahan_satu_kurang_tidak_ada_mutasi(): void
     {
         $oil = Produk::create(['sku' => 'RAW-OIL-R', 'nama' => 'Oil Rek', 'tipe' => 'bahan', 'satuan' => 'ml', 'is_active' => true]);
-        DB::table('produk')->where('id', $oil->id)->update(['harga_hpp' => 20]);
-        $this->terimaTambahan($oil, 10);
-        app(StokService::class)->masuk($oil->id, $this->gudangOp->id, 10, 'mutasi_manual');
+        $this->batch->alokasi()->create(['bahan_id' => $oil->id, 'qty_dialokasikan' => 100, 'status' => 'dilepas', 'hpp_satuan' => 10]);
 
-        $this->simpan(self::CONTOH, [['bahan_id' => $oil->id, 'pemakaian_aktual' => 6, 'qty_kembali' => 4]])->assertSessionHas('success');
-        $this->selesaikan()->assertSessionHas('success');
+        $this->simpan(['qty_koreksi' => 30, 'keterangan' => 'Sisa'], [array_merge(['bahan_id' => $oil->id], $this->loss(5))])
+            ->assertSessionHas('success');
 
-        $this->assertEqualsWithDelta(4, $this->saldo($oil), 0.001);
-        $this->assertEqualsWithDelta(6 * 20, (float) $this->batch->fresh()->biaya_bahan_tambahan, 0.01);
+        $this->selesaikan()->assertSessionHas('error');
+        $this->assertSame(0, $this->mutasiBatch());
+    }
+
+    public function test_format_7_desember_terkunci_dan_isian_membawa_loss(): void
+    {
+        $this->catat(['pemakaian_aktual' => 950, 'qty_loss' => 20, 'qty_kembali' => 30, 'alasan' => 'tumpah', 'keterangan' => 'Botol jatuh']);
+
+        $this->selesaikan()->assertSessionHas('error');
+        $this->assertStringContainsString('Alkohol Rek: belum direkonsiliasi', session('error'));
+        $this->actingAs($this->operasional)->get(route('batches.show', $this->batch))->assertOk()
+            ->assertSee('name="items[0][qty_loss]" value="20"', false)
+            ->assertSee('name="items[0][qty_koreksi]" value="0"', false);
+    }
+
+    public function test_tabel_menampilkan_terpakai_diterima_kembali(): void
+    {
+        $this->terimaTambahan($this->alkohol, 1020);
+        $this->simpan($this->loss(10));
+
+        $this->actingAs($this->operasional)->get(route('batches.show', $this->batch))->assertOk()
+            ->assertSeeTextInOrder(['Resep', 'Koreksi', 'Loss', 'Terpakai', 'Diterima', 'Kembali', 'Alkohol Rek', '1.010', '1.020', '10'])
+            ->assertDontSee('Pembanding transfer');
+    }
+
+    public function test_batch_selesai_format_lama_menampilkan_angka_tersimpan(): void
+    {
+        $this->catat(['pemakaian_aktual' => 950, 'qty_loss' => 20, 'qty_kembali' => 30]);
+        $this->batch->update(['status' => 'selesai']);
+
+        $this->actingAs($this->operasional)->get(route('batches.show', $this->batch))->assertOk()
+            ->assertSeeTextInOrder(['Rekonsiliasi Bahan Baku', 'Alkohol Rek', '20', '950', '30']);
     }
 
     public function test_kirim_ulang_selesai_dan_simpan_tidak_mengembalikan_stok_dua_kali(): void
@@ -272,13 +308,13 @@ class RekonsiliasiBahanTest extends TestCase
         $this->selesaikan();
 
         $this->selesaikan()->assertStatus(422);
-        $this->simpan(['pemakaian_aktual' => 900, 'qty_kembali' => 100])->assertStatus(422);
+        $this->simpan(['qty_koreksi' => 100, 'keterangan' => 'Ulang'])->assertStatus(422);
 
-        $this->assertEqualsWithDelta(30, $this->saldo($this->alkohol), 0.001);
+        $this->assertEqualsWithDelta(10, $this->saldo($this->alkohol), 0.001);
         $this->assertEqualsWithDelta(30, (float) $this->batch->opname()->firstOrFail()->qty_kembali, 0.001);
     }
 
-    public function test_adu_dan_laporan_pemakaian_dikurangi_sisa_yang_kembali(): void
+    public function test_adu_dan_laporan_pemakaian_menghitung_loss_dan_koreksi(): void
     {
         $stok = app(StokService::class);
         $stok->masuk($this->alkohol->id, $this->gudangOp->id, 1000, 'mutasi_manual');
@@ -287,12 +323,12 @@ class RekonsiliasiBahanTest extends TestCase
         $this->selesaikan()->assertSessionHas('success');
 
         $adu = app(DemandAduService::class)->aduBahanPusat([$this->alkohol->id]);
-        $this->assertEqualsWithDelta(970, $adu[$this->alkohol->id]['total'], 0.001);
+        $this->assertEqualsWithDelta(990, $adu[$this->alkohol->id]['total'], 0.001);
 
         $manager = User::where('email', 'manager@heavenscent.id')->firstOrFail();
         $row = $this->actingAs($manager)->get(route('reports.material'))->assertOk()
             ->viewData('rows')->firstWhere('produk_id', $this->alkohol->id);
-        $this->assertEqualsWithDelta(970, (float) $row->total_keluar, 0.001);
+        $this->assertEqualsWithDelta(990, (float) $row->total_keluar, 0.001);
     }
 
     public function test_batch_selesai_dan_laporan_selisih_menampilkan_loss_dan_kembali(): void
@@ -301,11 +337,11 @@ class RekonsiliasiBahanTest extends TestCase
         $this->selesaikan();
 
         $this->actingAs($this->operasional)->get(route('batches.show', $this->batch))->assertOk()
-            ->assertSeeTextInOrder(['Terpakai', 'Loss', 'Kembali', 'Alkohol Rek', '950', '20', '30'])
+            ->assertSeeTextInOrder(['Koreksi', 'Loss', 'Terpakai', 'Diterima', 'Kembali', 'Alkohol Rek', '30', '20', '990', '10'])
             ->assertDontSee('Aktual Opname');
         $manager = User::where('email', 'manager@heavenscent.id')->firstOrFail();
         $this->actingAs($manager)->get(route('reports.low-stock'))->assertOk()
-            ->assertSeeTextInOrder(['Loss', 'Kembali', 'Alkohol Rek', '950', '20', '30']);
+            ->assertSeeTextInOrder(['Loss', 'Kembali ke Stok', 'Alkohol Rek', '990', '20', '30']);
     }
 
     private function penyesuaianDiterima(): StockRequest
@@ -323,7 +359,7 @@ class RekonsiliasiBahanTest extends TestCase
     private function assertIsianAwalMemuatLoss(): void
     {
         $this->actingAs($this->operasional)->get(route('batches.show', $this->batch))->assertOk()
-            ->assertSee('name="items[0][pemakaian_aktual]" value="1000"', false)
+            ->assertSee('name="items[0][qty_koreksi]" value="0"', false)
             ->assertSee('name="items[0][qty_loss]" value="20"', false)
             ->assertSee('value="penguapan" selected', false)
             ->assertSee('value="Suhu panas', false);
@@ -345,32 +381,42 @@ class RekonsiliasiBahanTest extends TestCase
         $this->assertIsianAwalMemuatLoss();
     }
 
-    public function test_form_menjelaskan_akibat_selisih_dan_request(): void
+    public function test_sisa_mengikuti_rumus(): void
+    {
+        $this->assertSame(10.0, $this->rek()->sisa(60, 80, 0, 10));
+        $this->assertSame(12.0, $this->rek()->sisa(60, 80, 2, 10));
+        $this->assertSame(1.0, $this->rek()->sisa(60, 0, 2, 1));
+        $this->assertSame(0.0, $this->rek()->sisa(60, 50, 0, 10));
+    }
+
+    public function test_baris_ikut_bom_terpakai_termasuk_loss_dan_pembagi_loss_rate_resep_plus_loss(): void
+    {
+        $this->terimaTambahan($this->alkohol, 50);
+        $this->catat(['pemakaian_aktual' => 970, 'qty_loss' => 20, 'qty_kembali' => 30, 'ikut_bom' => true, 'alasan' => 'tumpah', 'ditemukan_pada' => now()]);
+
+        $this->assertSame(990.0, $this->batch->opname()->firstOrFail()->terpakai());
+        $this->assertEqualsWithDelta(1020, $this->barisRusak()->total_dikirim, 0.001);
+
+        $manager = User::where('email', 'manager@heavenscent.id')->firstOrFail();
+        $this->actingAs($manager)->get(route('reports.low-stock'))->assertOk()
+            ->assertSeeTextInOrder(['Loss', 'Kembali ke Stok', 'Alkohol Rek', '990', '20', '30']);
+    }
+
+    public function test_rekonsiliasi_lama_yang_tidak_sama_dengan_resep_diberi_saran_isian(): void
     {
         $halaman = fn () => $this->actingAs($this->operasional)->get(route('batches.show', $this->batch))->assertOk();
-        $manager = User::where('email', 'manager@heavenscent.id')->firstOrFail();
 
-        // Isian awal seimbang: hanya ringkasan aturan, tanpa pesan per bahan.
-        $halaman()->assertSee('terkunci sampai Request Bahan dibuat')
-            ->assertDontSee('dibuat otomatis')
-            ->assertDontSee('data-info="sisa">', false)
-            ->assertDontSee('data-info="request">', false);
+        $this->catat(['pemakaian_aktual' => 950, 'qty_loss' => 20, 'qty_kembali' => 30, 'alasan' => 'tumpah', 'keterangan' => 'Botol jatuh']);
+        $halaman()->assertSee('data-info="lama"', false)
+            ->assertSeeText('Rekonsiliasi sebelumnya: Terpakai 950 ml, Kembali 30 ml. Bila masih benar, isi Koreksi 50 ml.');
 
-        $this->simpan(['pemakaian_aktual' => 950]);
-        $halaman()->assertSee('data-info="sisa">', false)->assertSee('belum jelas ke mana');
+        $this->batch->opname()->update(['pemakaian_aktual' => 1010, 'qty_kembali' => 0]);
+        $halaman()->assertSeeText('Rekonsiliasi sebelumnya: Terpakai 1.010 ml, Kembali 0 ml. Bila masih benar, tambahkan 10 ml ke Loss.');
 
-        $this->simpan(self::CONTOH);
-        $halaman()->assertDontSee('data-info="sisa">', false);
+        $this->batch->opname()->update(['pemakaian_aktual' => 1000]);
+        $halaman()->assertDontSee('data-info="lama"', false);
 
-        $this->simpan(['pemakaian_aktual' => 1010, 'alasan' => 'lainnya', 'keterangan' => 'Kurang takar']);
-        $halaman()->assertSee('data-info="request">', false)->assertDontSee('data-info="menunggu">', false);
-
-        $this->actingAs($this->operasional)->post(route('batches.adjust-bahan', $this->batch), [
-            'alasan' => 'lainnya', 'catatan' => 'Kurang takar', 'items' => [['bahan_id' => $this->alkohol->id, 'qty' => 10]],
-        ])->assertSessionHasNoErrors();
-        $halaman()->assertSee('data-info="menunggu">', false)->assertDontSee('data-info="request">', false);
-
-        $this->actingAs($manager)->post(route('requests.reject', StockRequest::firstOrFail()), ['alasan' => 'Cek ulang']);
-        $halaman()->assertSee('data-info="request">', false)->assertDontSee('data-info="menunggu">', false);
+        $this->simpan($this->loss(20, 50));
+        $halaman()->assertDontSee('data-info="lama"', false);
     }
 }

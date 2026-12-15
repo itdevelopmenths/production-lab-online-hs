@@ -350,25 +350,27 @@ flowchart LR
    - Sistem memotong saldo stok bahan baku di Gudang Operasional secara otomatis dan mencatatnya di Kartu Stok.
    - *Catatan:* Jika ada satu saja bahan yang saldonya kurang di Gudang Operasional, sistem akan menolak memulai produksi.
    - **Release terkunci** selama ada bahan kurang di Gudang Operasional (kecuali gudang mengizinkan stok minus). Request Bahan terisi otomatis sebesar kekurangannya.
-   - **Bahan tambahan setelah Release** (penguapan, tumpah, susut, rusak): bila Terpakai + Loss pada rekonsiliasi melebihi total bahan, isi alasan dan keterangan, lalu simpan. Menyimpan **tidak** membuat Request. Pengguna membuat Request Bahan sendiri lewat tombol **Penyesuaian Bahan** (satu-satunya tombol permintaan bahan pada batch Release); form itu menyebut kekurangan per bahan, termasuk bahan tambahan di luar resep, dan Request langsung diajukan ke Manajer. Batch terkunci sampai bahan diterima.
-   - **Penyelesaian batch terkunci** sampai bahan tambahan diterima di Gudang Operasional. Request yang ditolak/dibatalkan tidak mengunci, kecuali rekonsiliasi masih mencatat Terpakai + Loss di atas resep. Saat batch selesai, bahan tambahan yang diterima dipotong dari stok; bila stoknya sudah berkurang lewat jalur lain, dipotong sebanyak yang ada dan sisanya dicatat di audit.
-   - **Setelah Release**, kartu Progres Pemenuhan dan isian otomatis Request Bahan hanya menghitung bahan tambahan (resep sudah di-issue). Request Bahan dari form untuk batch Release juga dianggap bahan tambahan. Tabel rekonsiliasi menampilkan Resep, Tambahan, dan Total bahan.
-   - **Jejak audit** mencatat per bahan: stok sebelum/sesudah saat Release dan Selesai, Terpakai, Loss, dan Kembali lama/baru, serta alasan, catatan, sumber, dan nomor Request setiap penambahan bahan.
+   - **Bahan tambahan setelah Release** hanya diperlukan bila stok Gudang Operasional tidak cukup untuk menutup Loss pada rekonsiliasi. Menyimpan rekonsiliasi **tidak** membuat Request. Pengguna membuat Request Bahan sendiri lewat tombol **Penyesuaian Bahan** (satu-satunya tombol permintaan bahan pada batch Release); form itu menyebut kekurangan per bahan, dan Request langsung diajukan ke Manajer.
+   - **Penyelesaian batch terkunci** selama stok Gudang Operasional ditambah Koreksi lebih kecil dari Loss (kecuali gudang mengizinkan stok minus). Request yang masih menunggu tidak mengunci bila stoknya sudah cukup. Bahan tambahan yang diterima tetap menjadi stok; yang dipotong saat batch selesai hanya Loss.
+   - **Setelah Release**, kartu Progres Pemenuhan dan isian otomatis Request Bahan hanya menghitung bahan tambahan (resep sudah di-issue). Request Bahan dari form untuk batch Release juga dianggap bahan tambahan.
+   - **Jejak audit** mencatat per bahan: stok sebelum/sesudah saat Release dan Selesai, Terpakai, Loss, dan Koreksi lama/baru, serta alasan, catatan, sumber, dan nomor Request setiap penambahan bahan.
 3. **Selesaikan Batch & Pemeriksaan Hasil (`Status: Selesai`):**
-   - **Penyelesaian terkunci** selama ada bahan yang belum direkonsiliasi atau selisihnya bukan 0 (lihat butir 4).
-   - Saat batch selesai, qty **Kembali** masuk lagi ke stok Gudang Operasional (Kartu Stok: `Sisa dikembalikan {no_batch}`), baru kemudian bahan tambahan dipotong. Angka rekonsiliasi terkunci setelah Selesai.
+   - **Penyelesaian terkunci** selama ada bahan yang belum direkonsiliasi atau stok untuk Loss kurang (lihat butir 4).
+   - Saat batch selesai, qty **Koreksi** masuk lagi ke stok Gudang Operasional (Kartu Stok: `Sisa dikembalikan {no_batch}`), lalu qty **Loss** dikeluarkan (Kartu Stok: `Loss {no_batch}`). Angka rekonsiliasi terkunci setelah Selesai.
    - Setelah proses pengisian botol dan pengemasan selesai, masukkan hasil akhir untuk setiap produk jadi:
      - **Hasil Baik:** Jumlah parfum lulus QC.
      - **Hasil Rusak:** Jumlah produk gagal/pecah/bocor saat produksi.
    - **Aturan Wajib:** $\text{Hasil Baik} + \text{Hasil Rusak}$ **harus sama persis** dengan $\text{Target Rencana}$!
    - Sistem otomatis menambahkan **Hasil Baik** ke dalam saldo stok produk jadi di Gudang Operasional serta menghitung persentase **Yield (%)** dan **Defect Rate (%)**.
 4. **Rekonsiliasi Bahan Baku (diisi selama Release):**
-   - Untuk setiap bahan: $\text{Total (resep + tambahan diterima)} = \text{Terpakai} + \text{Loss} + \text{Kembali}$.
-   - **Terpakai** = yang masuk produk. **Loss** = yang hilang atau rusak, wajib beralasan dan berketerangan, masuk menu Barang Rusak. **Kembali** = sisa bagus yang dikembalikan ke Gudang Operasional.
+   - Untuk setiap bahan: $\text{Terpakai} = \text{Resep} - \text{Koreksi} + \text{Loss}$. Terpakai mengikuti BOM dan tidak diisi manual.
+   - **Koreksi** (diisi) = pengurang resep bila pemakaian lebih sedikit: bilangan bulat 0 sampai Resep, wajib berketerangan. **Loss** (diisi) = yang hilang atau rusak, wajib beralasan dan berketerangan, masuk menu Barang Rusak.
+   - **Diterima** = qty baik semua transfer selesai untuk batch itu, termasuk bahan tambahan. **Kembali** (dihitung) $= \max(0, \max(0, \text{Diterima} - \text{Resep}) + \text{Koreksi} - \text{Loss})$, yaitu sisa di Gudang Operasional dari kiriman batch ini.
+   - Contoh: resep 60, diterima 80, Loss 10: Terpakai 70, Kembali 10. Dengan Koreksi 2: Terpakai 68, Kembali 12.
+   - Sisa tidak dikunci untuk batch itu. Loss diambil dari stok nyata Gudang Operasional.
    - Loss yang sudah tercatat sebelum rekonsiliasi pertama (Penyesuaian Bahan atau opname lama) terisi otomatis di kolom Loss.
    - Menyimpan rekonsiliasi **tidak menggerakkan stok**; stok bergerak sekali saat batch diselesaikan.
-   - Contoh: resep alkohol 1.000 ml = Terpakai 950 + Loss 20 (tumpah) + Kembali 30.
-   - **Pembanding transfer:** kolom **Diterima** = qty baik dari transfer pemenuhan awal yang selesai untuk batch itu (bahan tambahan tidak dihitung karena sudah ada di Total). **Lebih** = Diterima di atas resep, misalnya resep 460 ml, diterima 500 ml, lebih 40 ml. Kelebihan tetap di stok Gudang Operasional dan tidak ikut Selisih.
+   - Batch Selesai yang direkonsiliasi sebelum aturan ini menampilkan angka tersimpan apa adanya. Batch yang masih Release harus menyimpan rekonsiliasi sekali lagi. Bila Terpakai lama tidak sama dengan Resep, halaman menyebut angka lama beserta saran isian Koreksi atau Loss.
    - **Bukti opname per bahan** (di bawah tabel): nomor Transfer dan Request, qty diminta/dikirim/diterima, barang rusak saat terima, file evidence, loss dan pengembalian, serta mutasi Kartu Stok batch. PO dan supplier asli hanya tampil bila bahan diambil lewat Picking List rak; selain itu tampil supplier master.
 5. **Kirim Produk Jadi ke Fulfillment:**
    - Klik tombol **"Kirim ke Fulfillment"** untuk membuat dokumen Transfer pengiriman produk jadi berisi seluruh **Hasil Baik** dari batch tersebut menuju Gudang Fulfillment.
@@ -660,12 +662,13 @@ Saat membuat atau merevisi PO, sistem menghitung biaya bersih dan HPP per barang
    - Persentase Cacat Produksi (**Defect Rate Batch**):
      $$\text{Defect Rate (\%)} = \frac{\text{Hasil Rusak}}{\text{Hasil Baik} + \text{Hasil Rusak}} \times 100\%$$
 4. **Rekonsiliasi dan Variance Bahan Batch:**
-   $$\text{Selisih Rekonsiliasi}_m = \text{Total}_m - \text{Terpakai}_m - \text{Loss}_m - \text{Kembali}_m$$
-   - Batch hanya bisa diselesaikan bila selisih setiap bahan 0 (total pecahan pada data lama: di bawah 1).
-   $$\text{Variance Resep}_m = (\text{Terpakai}_m + \text{Loss}_m) - \text{Takaran Teoritis Resep (BOM)}_m$$
+   $$\text{Terpakai}_m = \text{Resep}_m - \text{Koreksi}_m + \text{Loss}_m$$
+   $$\text{Kembali}_m = \max\big(0, \max(0, \text{Diterima}_m - \text{Resep}_m) + \text{Koreksi}_m - \text{Loss}_m\big)$$
+   - Batch hanya bisa diselesaikan bila setiap bahan sudah direkonsiliasi dan stok Gudang Operasional + Koreksi tidak lebih kecil dari Loss.
+   $$\text{Variance Resep}_m = \text{Loss}_m - \text{Koreksi}_m$$
    - $> 0$: lebih boros dari resep. $< 0$: lebih hemat. $= 0$: sesuai resep.
    - Data lama (sebelum rekonsiliasi) hanya punya Pemakaian Aktual yang sudah termasuk loss.
-   - ADU bahan dan laporan pemakaian bahan = mutasi keluar batch dikurangi sisa yang dikembalikan.
+   - ADU bahan dan laporan pemakaian bahan = mutasi keluar batch (issue dan Loss) dikurangi Koreksi yang kembali.
 
 ---
 
@@ -687,7 +690,7 @@ Saat membuat atau merevisi PO, sistem menghitung biaya bersih dan HPP per barang
 Menu **Barang Rusak** mengakumulasi per barang per gudang:
 - Qty Rusak QC penerimaan Transfer (gudang tujuan) dan selisih kurang penerimaan PO (gudang tujuan PO).
 - **Bahan loss saat produksi, semua alasan** (Penguapan, Tumpah, Susut, Bahan rusak, Lainnya), pada gudang operasional batch:
-  - **Batch yang sudah direkonsiliasi:** hanya kolom **Loss**, sejak disimpan; tanggal = pertama kali angka itu disimpan; pembagi Loss Rate = total bahan batch (resep + tambahan diterima). Request bahan tambahan batch ini tidak dihitung lagi, dan pemakaian di atas resep yang masuk produk bukan loss.
+  - **Batch yang sudah direkonsiliasi:** hanya kolom **Loss**, sejak disimpan; tanggal = pertama kali angka itu disimpan; pembagi Loss Rate = resep + Loss (baris rekonsiliasi sebelum aturan BOM: resep + bahan tambahan diterima). Request bahan tambahan batch ini tidak dihitung lagi.
   - **Batch lama (belum pernah direkonsiliasi)**, pembagi Loss Rate = qty bahan di-issue ke batch:
     - Penyesuaian Bahan / Request bahan tambahan batch: qty yang diminta, tanggal penyesuaian. Request ditolak/dibatalkan tidak dihitung.
     - Opname Batch yang melebihi resep tanpa Request: pemakaian aktual − teoritis − seluruh bahan tambahan yang sudah diminta batch itu (hanya bila > 0). Baris tanpa alasan tetap masuk.
@@ -700,17 +703,15 @@ Berlaku hanya untuk barang bertipe **Produk Jadi**. Bahan baku dan kemasan tidak
 
 1. **Pembekuan HPP Bahan Saat Release:** Saat batch di-*Release*, HPP tiap bahan alokasi dari `resolveHppMap` disimpan ke `alokasi_bahan.hpp_satuan`. Nilai ini tidak ikut berubah bila harga bahan naik kemudian.
 2. **Biaya Batch Saat Selesai:**
-   $$\text{Biaya Bahan Resep} = \sum_{m} \text{Qty Dialokasikan}_m \times \text{HPP Satuan Snapshot}_m$$
-   $$\text{Biaya Bahan Tambahan} = \sum_{m} \text{Qty Diterima}_m \times \text{HPP Terkini}_m$$
-   - **Bahan tambahan** = Request Bahan hasil **Penyesuaian Bahan** (`adjustBahan`, ditandai `requests.is_bahan_tambahan`; data lama dikenali dari audit `adjust_bahan`) yang transfer pemenuhannya (`pemenuhan_request_bahan`) berstatus **Selesai**. Qty = `qty_baik` yang diterima, dinilai dengan HPP terkini saat batch Selesai. Request Bahan biasa tidak dihitung dua kali.
-   - **HPP hanya menanggung bahan Terpakai:** qty **Loss** dan **Kembali** dari rekonsiliasi dikeluarkan dari biaya, dari bahan tambahan lebih dulu lalu dari resep.
+   $$\text{Biaya Bahan Resep} = \sum_{m} \big(\text{Qty Dialokasikan}_m - \text{Koreksi}_m\big) \times \text{HPP Satuan Snapshot}_m$$
+   - **Loss dan bahan tambahan tidak masuk HPP.** `biaya_bahan_tambahan` batch yang selesai dengan aturan ini selalu 0; batch yang sudah Selesai sebelumnya tidak dihitung ulang.
    - Alokasi berstatus `dibatalkan` tidak dihitung. Bila `hpp_satuan` alokasi masih kosong (data lama), dipakai HPP terkini dan batch ditandai **estimasi**; penyelesaian batch tidak gagal karenanya.
-3. **HPP Snapshot per Output:** $\text{Biaya Total} = \text{Biaya Bahan Resep} + \text{Biaya Bahan Tambahan}$, dibagi antar output dengan bobot:
+3. **HPP Snapshot per Output:** $\text{Biaya Total} = \text{Biaya Bahan Resep}$, dibagi antar output dengan bobot:
    $$\text{Bobot}_p = \text{Qty Rencana}_p \times \sum_{m \in \text{BOM}_p} \big(\text{Qty per Unit}_{p,m} \times \text{HPP}_m\big)$$
    $$\text{HPP Snapshot}_p = \dfrac{\text{Biaya Total} \times \text{Bobot}_p / \sum \text{Bobot}}{\text{Qty Baik}_p}$$
    - HPP bahan pada bobot memakai HPP snapshot alokasi (bila ada), selain itu HPP terkini. Bila seluruh bobot 0, bobot jatuh ke qty rencana.
    - Output dengan **Qty Baik = 0 tidak mendapat lapisan** dan tidak ikut pembagi; biayanya tertanggung output lain. Biaya barang rusak otomatis ditanggung unit baik.
-   - Bila biaya total (resep + tambahan) $\le 0$ padahal ada Qty Baik, batch ditandai **biaya tidak lengkap**.
+   - Bila biaya total $\le 0$ padahal ada Qty Baik, batch ditandai **biaya tidak lengkap**.
    - HPP snapshot disimpan 4 desimal dan **tidak diubah** setelah batch Selesai. Pembulatan 2 desimal hanya pada nilai rupiah akhir.
 4. **Lapisan FIFO per Gudang:** Setiap penambahan stok produk jadi membentuk satu **lapisan** (`stok_lapisan`: batch asal, tanggal produksi, qty awal, qty sisa, HPP satuan). Perubahan lapisan hanya terjadi bersama mutasi stok (`StokService`) dalam transaksi yang sama.
    - **Presisi qty:** mutasi stok produk jadi dibulatkan 2 desimal (sama dengan saldo stok dan kartu stok) sebelum lapisan diubah; qty yang menjadi 0 tidak menyentuh lapisan. Pembagian antar lapisan saat Transfer terima tetap 4 desimal.

@@ -16,9 +16,10 @@ trait MerekonsiliasiBatch
             $batch->opname()->create([
                 'bahan_id' => $baris->bahan_id,
                 'pemakaian_teoritis' => $baris->resep,
-                'pemakaian_aktual' => $baris->total,
+                'pemakaian_aktual' => $baris->resep,
                 'qty_loss' => 0,
                 'qty_kembali' => 0,
+                'ikut_bom' => true,
             ]);
         }
     }

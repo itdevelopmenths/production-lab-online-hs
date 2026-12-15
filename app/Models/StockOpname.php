@@ -19,6 +19,7 @@ class StockOpname extends Model
         'pemakaian_aktual',
         'qty_loss',
         'qty_kembali',
+        'ikut_bom',
         'keterangan',
         'alasan',
         'ditemukan_pada',
@@ -29,6 +30,7 @@ class StockOpname extends Model
         'pemakaian_aktual' => 'decimal:2',
         'qty_loss' => 'decimal:2',
         'qty_kembali' => 'decimal:2',
+        'ikut_bom' => 'boolean',
         'ditemukan_pada' => 'datetime',
     ];
 
@@ -46,6 +48,18 @@ class StockOpname extends Model
     public function formatBaru(): bool
     {
         return $this->qty_loss !== null;
+    }
+
+    /** Aturan BOM: pemakaian_aktual = Resep - Koreksi, qty_kembali = Koreksi. */
+    public function ikutBom(): bool
+    {
+        return (bool) $this->ikut_bom;
+    }
+
+    /** Terpakai yang ditampilkan: aturan BOM memasukkan Loss, baris lama apa adanya. */
+    public function terpakai(): float
+    {
+        return (float) $this->pemakaian_aktual + ($this->ikutBom() ? (float) $this->qty_loss : 0.0);
     }
 
     /** Variance = (terpakai + loss) - teoritis (positif = boros). Baris lama: loss sudah di dalam aktual. */

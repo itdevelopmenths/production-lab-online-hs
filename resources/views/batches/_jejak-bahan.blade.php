@@ -119,7 +119,7 @@
                 </p>
             @endif
             @if($kembali > 0)
-                <p class="text-text-muted">Kembali <span class="tabular-nums font-medium text-text-active">{{ $qty($kembali) }} {{ $satuan }}</span></p>
+                <p class="text-text-muted">{{ $opname->ikutBom() ? 'Koreksi' : 'Kembali' }} <span class="tabular-nums font-medium text-text-active">{{ $qty($kembali) }} {{ $satuan }}</span></p>
             @endif
         </div>
         @endif

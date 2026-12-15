@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Helpers\NumberHelper;
 use App\Models\BatchProduksi;
 use App\Models\Produk;
+use App\Models\StockOpname;
 use App\Models\StockRequest;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +26,8 @@ class BahanTambahanService
     ];
 
     private const EPS = 0.0001;
+
+    public function __construct(private readonly StokService $stok) {}
 
     /**
      * Request bahan tambahan = flag `is_bahan_tambahan` atau tercatat di audit `adjust_bahan` batch (data lama).
@@ -98,30 +101,36 @@ class BahanTambahanService
     }
 
     /**
-     * Pemakaian aktual (opname) di atas resep.
+     * Loss yang tidak tertutup Koreksi dan stok Gudang Operasional. Kosong bila gudang boleh stok minus.
      *
      * @return array<int,float> keyed by bahan_id
      */
-    public function kelebihanOpname(BatchProduksi $batch): array
+    public function kurangStok(BatchProduksi $batch): array
     {
-        return $batch->opname()->get()
-            ->mapWithKeys(fn ($op) => [(int) $op->bahan_id => round($op->variance(), 4)])
-            ->filter(fn (float $lebih) => $lebih > self::EPS)
+        $gudangId = (int) $batch->gudang_operasional_id;
+        if (! $gudangId || $batch->gudangOperasional()->value('allow_negative_stock')) {
+            return [];
+        }
+
+        return $batch->opname()->where('ikut_bom', true)->where('qty_loss', '>', 0)->get()
+            ->mapWithKeys(fn (StockOpname $op) => [(int) $op->bahan_id => round(
+                (float) $op->qty_loss - (float) $op->qty_kembali - $this->stok->saldo((int) $op->bahan_id, $gudangId), 4
+            )])
+            ->filter(fn (float $kurang) => $kurang > self::EPS)
             ->all();
     }
 
     /**
-     * Kekurangan opname yang belum diminta sama sekali (belum diterima dan belum ada request berjalan).
+     * Kekurangan stok yang belum punya request berjalan. Tambahan yang sudah diterima sudah ada di stok.
      *
      * @return array<int,float> keyed by bahan_id
      */
     public function perluDiminta(BatchProduksi $batch): array
     {
-        $diterima = $this->diterima($batch);
         $menunggu = $this->menunggu($batch);
 
-        return collect($this->kelebihanOpname($batch))
-            ->map(fn (float $lebih, int $id) => round($lebih - ($diterima[$id] ?? 0) - ($menunggu[$id] ?? 0), 4))
+        return collect($this->kurangStok($batch))
+            ->map(fn (float $kurang, int $id) => round($kurang - ($menunggu[$id] ?? 0), 4))
             ->filter(fn (float $qty) => $qty > self::EPS)
             ->all();
     }
@@ -133,18 +142,18 @@ class BahanTambahanService
      */
     public function belumTerpenuhi(BatchProduksi $batch): array
     {
-        $menunggu = $this->menunggu($batch);
-        $perlu = $this->perluDiminta($batch);
-        $ids = array_unique(array_merge(array_keys($menunggu), array_keys($perlu)));
-        if ($ids === []) {
+        $kurang = $this->kurangStok($batch);
+        if ($kurang === []) {
             return [];
         }
 
-        $bahan = Produk::whereIn('id', $ids)->get(['id', 'nama', 'satuan'])->keyBy('id');
+        $menunggu = $this->menunggu($batch);
+        $perlu = $this->perluDiminta($batch);
+        $bahan = Produk::whereIn('id', array_keys($kurang))->get(['id', 'nama', 'satuan'])->keyBy('id');
 
         $hasil = [];
-        foreach ($ids as $id) {
-            $bagian = [];
+        foreach ($kurang as $id => $qty) {
+            $bagian = ['kurang '.$this->qty($qty, $bahan->get($id))];
             if (isset($menunggu[$id])) {
                 $bagian[] = $this->qty($menunggu[$id], $bahan->get($id)).' menunggu pemenuhan request';
             }

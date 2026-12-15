@@ -78,7 +78,7 @@ class UjiOpnameBatchSeederTest extends TestCase
 
         $items = $batch->alokasi()->get()->map(fn ($a) => [
             'bahan_id' => $a->bahan_id,
-            'pemakaian_aktual' => $a->bahan_id === $alkohol->id ? 1010 : (float) $a->qty_dialokasikan,
+            'qty_loss' => $a->bahan_id === $alkohol->id ? 10 : 0,
             'alasan' => $a->bahan_id === $alkohol->id ? 'penguapan' : null,
             'keterangan' => $a->bahan_id === $alkohol->id ? '10 ml menguap' : null,
         ])->all();

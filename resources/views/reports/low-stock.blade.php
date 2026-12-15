@@ -33,7 +33,7 @@
                         <th class="px-4 py-3 text-right">Teoritis (BOM)</th>
                         <th class="px-4 py-3 text-right">Realisasi Aktual</th>
                         <th class="px-4 py-3 text-right">Loss</th>
-                        <th class="px-4 py-3 text-right">Kembali</th>
+                        <th class="px-4 py-3 text-right">Kembali ke Stok</th>
                         <th class="px-4 py-3 text-right">Deviasi Variance</th>
                         <th class="px-4 py-3">Keterangan</th>
                     </tr>
@@ -54,7 +54,7 @@
                             {{ \App\Helpers\NumberHelper::formatQty($o->pemakaian_teoritis) }}
                         </td>
                         <td class="px-4 py-3 text-right tabular-nums text-[#101828] dark:text-white font-medium">
-                            {{ \App\Helpers\NumberHelper::formatQty($o->pemakaian_aktual) }}
+                            {{ \App\Helpers\NumberHelper::formatQty($o->terpakai()) }}
                         </td>
                         <td class="px-4 py-3 text-right tabular-nums text-[#667085] dark:text-gray-400">
                             {{ $o->formatBaru() ? \App\Helpers\NumberHelper::formatQty($o->qty_loss) : '-' }}

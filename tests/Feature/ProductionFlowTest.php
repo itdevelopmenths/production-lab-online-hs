@@ -109,7 +109,7 @@ class ProductionFlowTest extends TestCase
         $firstBahan = $batch->alokasi->first();
         $items = $batch->alokasi->values()->map(fn ($a, $i) => [
             'bahan_id' => $a->bahan_id,
-            'pemakaian_aktual' => (float) $a->qty_dialokasikan - ($i === 0 ? 5 : 0),
+            'qty_koreksi' => $i === 0 ? 5 : 0,
             'qty_loss' => $i === 0 ? 5 : 0,
             'alasan' => $i === 0 ? 'tumpah' : null,
             'keterangan' => $i === 0 ? 'Tumpah sedikit saat mixing' : null,
@@ -786,7 +786,7 @@ class ProductionFlowTest extends TestCase
         // 2. State Selesai: rekonsiliasi disimpan saat masih Release
         $opnameItems = $batch->alokasi()->get()->values()->map(fn ($a, $i) => [
             'bahan_id' => $a->bahan_id,
-            'pemakaian_aktual' => (float) $a->qty_dialokasikan - ($i === 0 ? 5 : 0),
+            'qty_koreksi' => $i === 0 ? 5 : 0,
             'qty_loss' => $i === 0 ? 5 : 0,
             'alasan' => $i === 0 ? 'tumpah' : null,
             'keterangan' => $i === 0 ? 'Selisih boros uji' : 'Sesuai takaran',

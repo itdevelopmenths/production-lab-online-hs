@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  *
  *   php artisan db:seed --class=UjiOpnameBatchSeeder
  *
- * Skenario A (UJI-A-n): stok Gudang Operasional pas. Release, lalu isi pemakaian aktual alkohol 1010 (menguap):
+ * Skenario A (UJI-A-n): stok Gudang Operasional pas. Release, lalu isi Loss alkohol 10 (menguap):
  *                       Simpan, lalu buat Request 10 ml lewat Penyesuaian Bahan; batch terkunci sampai bahan diterima.
  * Skenario B (UJI-B-n): alkohol kurang 50 ml, tombol Release terkunci sejak awal.
  *
