@@ -2,20 +2,20 @@
 
 namespace App\Services;
 
-use App\Helpers\NumberHelper;
 use App\Models\BarangDatangRincian;
 use App\Models\BatchProduksi;
 use App\Models\Gudang;
-use App\Models\OperationalAudit;
 use App\Models\PickingList;
+use App\Models\OperationalAudit;
 use App\Models\Produk;
 use App\Models\StockOpname;
 use App\Models\StockRequest;
 use App\Models\Transfer;
+use App\Models\TransferItem;
 use App\Models\User;
+use App\Services\Purchasing\RincianPenerimaanService;
 use App\Services\Lokasi\LokasiKonteks;
 use App\Services\Picking\PickingListService;
-use App\Services\Purchasing\RincianPenerimaanService;
 use App\Services\Stok\LapisanKonteks;
 use App\Support\KunciNomor;
 use Carbon\Carbon;
@@ -40,9 +40,9 @@ class TransferService
      */
     public function nextNoTransaksi(): string
     {
-        $prefix = 'TRF-'.date('Ym').'-';
+        $prefix = 'TRF-' . date('Ym') . '-';
         KunciNomor::ambil($prefix);
-        $last = Transfer::where('no_transaksi', 'like', $prefix.'%')
+        $last = Transfer::where('no_transaksi', 'like', $prefix . '%')
             ->orderByDesc('no_transaksi')
             ->value('no_transaksi');
 
@@ -51,7 +51,7 @@ class TransferService
             $nextSeq = ((int) $m[1]) + 1;
         }
 
-        return $prefix.str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+        return $prefix . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
     }
 
     /**
@@ -318,8 +318,8 @@ class TransferService
                             "Stok tidak mencukupi untuk item '%s' di gudang '%s'. Saldo saat ini: %s, jumlah yang akan dikirim: %s.",
                             $item->produk?->nama ?? $item->produk_id,
                             $transfer->gudangAsal?->nama ?? $transfer->gudang_asal_id,
-                            NumberHelper::formatQty($saldo),
-                            NumberHelper::formatQty((float) $item->qty_dikirim)
+                            \App\Helpers\NumberHelper::formatQty($saldo),
+                            \App\Helpers\NumberHelper::formatQty((float) $item->qty_dikirim)
                         ),
                     ]);
                 }
@@ -421,9 +421,9 @@ class TransferService
                     'items' => sprintf(
                         "Invarian QC Gagal pada item '%s': Total Qty Baik (%s) + Qty Rusak (%s) harus sama persis dengan Qty Dikirim (%s).",
                         $item->produk?->nama ?? $item->produk_id,
-                        NumberHelper::formatQty($qtyBaik),
-                        NumberHelper::formatQty($qtyRusak),
-                        NumberHelper::formatQty($qtyDikirim)
+                        \App\Helpers\NumberHelper::formatQty($qtyBaik),
+                        \App\Helpers\NumberHelper::formatQty($qtyRusak),
+                        \App\Helpers\NumberHelper::formatQty($qtyDikirim)
                     ),
                 ]);
             }
@@ -536,7 +536,7 @@ class TransferService
 
         $transferDetails = $rows->map(fn ($r) => (object) [
             'sumber' => 'transfer',
-            'doc_key' => 'transfer:'.$r->transfer_id,
+            'doc_key' => 'transfer:' . $r->transfer_id,
             'doc_id' => $r->transfer_id,
             'transfer_id' => $r->transfer_id,
             'no_dokumen' => $r->no_transaksi,
@@ -563,7 +563,7 @@ class TransferService
             ->concat($this->barangRusakOpnameRows($gudangIds, $start, $end))
             ->concat($this->barangRusakRekonsiliasiRows($gudangIds, $start, $end))
             ->sortByDesc(fn ($d) => Carbon::parse($d->tanggal)->getTimestamp())
-            ->groupBy(fn ($r) => $r->produk_id.'_'.$r->gudang_id)
+            ->groupBy(fn ($r) => $r->produk_id . '_' . $r->gudang_id)
             ->map(function (Collection $group, string $key) use ($denominators) {
                 $first = $group->first();
                 $totalRusak = (float) $group->sum('qty_rusak');
@@ -624,7 +624,7 @@ class TransferService
                 DB::raw('SUM(ti.qty_dikirim) as total'),
             ]);
         foreach ($transfers as $r) {
-            $key = (int) $r->produk_id.'_'.(int) $r->gudang_id;
+            $key = (int) $r->produk_id . '_' . (int) $r->gudang_id;
             $totals[$key] = ($totals[$key] ?? 0) + (float) $r->total;
         }
 
@@ -645,7 +645,7 @@ class TransferService
                 DB::raw("SUM({$totalExpr}) as total"),
             ]);
         foreach ($purchasing as $r) {
-            $key = (int) $r->produk_id.'_'.(int) $r->gudang_id;
+            $key = (int) $r->produk_id . '_' . (int) $r->gudang_id;
             $totals[$key] = ($totals[$key] ?? 0) + (float) $r->total;
         }
 
@@ -695,7 +695,7 @@ class TransferService
      * Keterangan barang rusak per item penerimaan yang punya rincian: hanya catatan rusak, susut, dan reject.
      * Item tanpa rincian (data lama) tidak ada di hasil.
      *
-     * @return Collection<string, string> kunci: id item Barang Datang
+     * @return Collection<string, string>  kunci: id item Barang Datang
      */
     private function keteranganLossPenerimaan(Collection $bardatItemIds): Collection
     {
@@ -758,25 +758,25 @@ class TransferService
         $keterangan = $this->keteranganLossPenerimaan($rows->pluck('bardat_item_id'));
 
         return $rows->map(fn ($r) => (object) [
-            'sumber' => 'purchasing',
-            'doc_key' => 'po:'.$r->po_id,
-            'doc_id' => $r->po_id,
-            'transfer_id' => null,
-            'no_dokumen' => $r->no_po,
-            'jenis' => 'purchasing',
-            'jenis_label' => 'Penerimaan PO',
-            'produk_id' => (int) $r->produk_id,
-            'sku' => $r->sku,
-            'produk_nama' => $r->produk_nama,
-            'satuan' => $r->satuan,
-            'gudang_id' => (int) $r->gudang_id,
-            'gudang_nama' => $r->gudang_nama,
-            'asal_nama' => $r->supplier_nama ? 'Supplier '.$r->supplier_nama : 'Supplier',
-            'qty_dikirim' => (float) $r->qty_po,
-            'qty_rusak' => (float) $r->qty_rusak,
-            'keterangan' => $keterangan->get($r->bardat_item_id) ?? $r->keterangan_selisih,
-            'tanggal' => (string) $r->tanggal,
-        ]);
+                'sumber' => 'purchasing',
+                'doc_key' => 'po:' . $r->po_id,
+                'doc_id' => $r->po_id,
+                'transfer_id' => null,
+                'no_dokumen' => $r->no_po,
+                'jenis' => 'purchasing',
+                'jenis_label' => 'Penerimaan PO',
+                'produk_id' => (int) $r->produk_id,
+                'sku' => $r->sku,
+                'produk_nama' => $r->produk_nama,
+                'satuan' => $r->satuan,
+                'gudang_id' => (int) $r->gudang_id,
+                'gudang_nama' => $r->gudang_nama,
+                'asal_nama' => $r->supplier_nama ? 'Supplier ' . $r->supplier_nama : 'Supplier',
+                'qty_dikirim' => (float) $r->qty_po,
+                'qty_rusak' => (float) $r->qty_rusak,
+                'keterangan' => $keterangan->get($r->bardat_item_id) ?? $r->keterangan_selisih,
+                'tanggal' => (string) $r->tanggal,
+            ]);
     }
 
     /**
@@ -1199,7 +1199,6 @@ class TransferService
             $row->qty_total = (float) $row->qty_total;
             $row->qty_baik = (float) $row->qty_baik;
             $row->qty_rusak = (float) $row->qty_rusak;
-
             return $row;
         });
 
@@ -1246,10 +1245,9 @@ class TransferService
 
             $skuList = $whEntries
                 ->filter(fn ($r) => $r->qty_rusak > 0)
-                ->groupBy(fn ($r) => $r->sku.'||'.$r->produk_nama)
+                ->groupBy(fn ($r) => $r->sku . '||' . $r->produk_nama)
                 ->map(function ($group) {
                     $first = $group->first();
-
                     return [
                         'sku' => $first->sku,
                         'nama' => $first->produk_nama,
@@ -1287,10 +1285,9 @@ class TransferService
             $mRate = $mQtyKirim > 0 ? round(($mQtyRusak / $mQtyKirim) * 100, 2) : 0.0;
 
             $warehouses = $mEntries
-                ->groupBy(fn ($r) => ($r->gudang_id ?? 'none').'||'.$r->gudang_nama)
+                ->groupBy(fn ($r) => ($r->gudang_id ?? 'none') . '||' . $r->gudang_nama)
                 ->map(function ($group) {
                     $first = $group->first();
-
                     return [
                         'gudang_id' => $first->gudang_id,
                         'gudang_nama' => $first->gudang_nama,
@@ -1360,8 +1357,7 @@ class TransferService
             ])
             ->get()
             ->map(function ($row) {
-                $row->doc_key = 'transfer:'.$row->doc_id;
-
+                $row->doc_key = 'transfer:' . $row->doc_id;
                 return $row;
             });
     }
@@ -1397,8 +1393,7 @@ class TransferService
             ])
             ->get()
             ->map(function ($row) {
-                $row->doc_key = 'purchasing:'.$row->doc_id;
-
+                $row->doc_key = 'purchasing:' . $row->doc_id;
                 return $row;
             });
     }
@@ -1436,8 +1431,7 @@ class TransferService
             ])
             ->get()
             ->map(function ($row) {
-                $row->doc_key = 'batch:'.$row->doc_id;
-
+                $row->doc_key = 'batch:' . $row->doc_id;
                 return $row;
             });
     }
