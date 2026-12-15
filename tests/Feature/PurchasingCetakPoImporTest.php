@@ -274,21 +274,21 @@ class PurchasingCetakPoImporTest extends TestCase
     {
         $po = $this->approve($this->storePo($this->payload($this->termin(1000, 2605))));
 
-        $this->bayar($po, ['nominal_usd' => 400, 'nominal' => 1])->assertSessionHasNoErrors();
+        $this->bayar($po, ['nominal_usd' => 400, 'kurs_usd' => 16000, 'nominal' => 1])->assertSessionHasNoErrors();
 
         $bayar = $po->payments()->firstOrFail();
-        $this->assertSame([6400000.0, 400.0], [(float) $bayar->nominal, (float) $bayar->nominal_usd]);
+        $this->assertSame([6400000.0, 400.0, 16000.0], [(float) $bayar->nominal, (float) $bayar->nominal_usd, (float) $bayar->kurs_usd]);
     }
 
-    public function test_paying_every_termin_in_usd_settles_the_rupiah_exactly(): void
+    public function test_paying_every_termin_in_usd_settles_the_po(): void
     {
         $po = $this->poTerminGanjil();
 
         foreach ($po->termins()->orderBy('termin_ke')->get() as $termin) {
-            $this->bayar($po, ['nominal_usd' => 1202.53, 'termin_id' => $termin->id])->assertSessionHasNoErrors();
+            $this->bayar($po, ['nominal_usd' => 1202.53, 'kurs_usd' => 16250, 'termin_id' => $termin->id])->assertSessionHasNoErrors();
         }
 
-        $this->assertSame(58623338.0, (float) $po->payments()->sum('nominal'));
+        $this->assertSame(58623339.0, (float) $po->payments()->sum('nominal')); // 3 x round(1202,53 x 16.250)
         $this->assertSame('lunas', $po->fresh()->status_pembayaran);
         $this->assertSame(['lunas', 'lunas', 'lunas'], $po->termins()->pluck('status')->all());
     }
@@ -297,9 +297,9 @@ class PurchasingCetakPoImporTest extends TestCase
     {
         $po = $this->approve($this->storePo($this->payload(['skema_bayar' => 'tempo', 'tanggal_tempo' => '2027-01-07'])));
 
-        $this->bayar($po, ['skema' => 'tempo', 'nominal_usd' => 3605.01])
+        $this->bayar($po, ['skema' => 'tempo', 'nominal_usd' => 3605.01, 'kurs_usd' => 16000])
             ->assertSessionHasErrors(['nominal' => 'Nominal pembayaran ($3,605.01) melebihi sisa tagihan PO ($3,605.00). Kelebihan bayar tidak diperbolehkan.']);
-        $this->bayar($po, ['skema' => 'tempo', 'nominal' => 100000])->assertSessionHasErrors('nominal');
+        $this->bayar($po, ['skema' => 'tempo', 'nominal' => 100000, 'kurs_usd' => 16000])->assertSessionHasErrors('nominal');
         $this->assertSame(0, $po->payments()->count());
     }
 

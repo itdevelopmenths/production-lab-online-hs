@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Purchasing\PurchasingImporService;
 use App\Traits\AuditableOperation;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -270,8 +271,54 @@ class PurchaseOrder extends Model
         return max(0, $this->totalNilai() - $this->totalDibayar());
     }
 
+    /** Saldo dihitung dalam USD (bukan Rupiah) untuk PO impor yang punya kurs dan total USD. */
+    public function hitungDalamUsd(): bool
+    {
+        return $this->pakaiUsd() && $this->grand_total_usd !== null;
+    }
+
+    public function dibayarUsd(): float
+    {
+        if (array_key_exists('total_dibayar_usd', $this->attributes)) {
+            return (float) ($this->attributes['total_dibayar_usd'] ?? 0);
+        }
+
+        if ($this->relationLoaded('payments')) {
+            return (float) $this->payments->sum('nominal_usd');
+        }
+
+        return (float) $this->payments()->sum('nominal_usd');
+    }
+
+    public function sisaUsd(): float
+    {
+        if ($this->status === 'dibatalkan') {
+            return 0.0;
+        }
+
+        return max(0, round((float) $this->grand_total_usd - $this->dibayarUsd(), 2));
+    }
+
+    /** Selisih Rupiah aktual terhadap kurs PO; positif = Rupiah yang keluar lebih besar dari estimasi. */
+    public function selisihKurs(): float
+    {
+        $payments = $this->relationLoaded('payments') ? $this->payments : $this->payments()->get();
+        $kursPo = (float) $this->kurs_usd;
+
+        return round($payments->whereNotNull('nominal_usd')->sum(
+            fn ($p) => (float) $p->nominal - PurchasingImporService::keRupiah((float) $p->nominal_usd, $kursPo)
+        ), 2);
+    }
+
     public function isLunas(): bool
     {
+        if ($this->hitungDalamUsd()) {
+            return $this->status !== 'dibatalkan'
+                && $this->status_pembayaran !== 'batal'
+                && $this->sisaUsd() <= 0.001
+                && (float) $this->grand_total_usd > 0;
+        }
+
         return $this->status !== 'dibatalkan'
             && $this->status_pembayaran !== 'batal'
             && $this->sisaTagihan() <= 0
@@ -493,7 +540,11 @@ class PurchaseOrder extends Model
         $total = $this->totalNilai();
         $dibayar = $this->totalDibayar();
 
-        if ($dibayar >= $total && $total > 0) {
+        $lunas = $this->hitungDalamUsd()
+            ? $this->sisaUsd() <= 0.001 && (float) $this->grand_total_usd > 0
+            : $dibayar >= $total && $total > 0;
+
+        if ($lunas) {
             $this->status_pembayaran = 'lunas';
         } else {
             // 1. Cek apakah ada termin yang overdue (baik dari status kolom atau tanggal_tempo lewat)

@@ -1041,6 +1041,7 @@ class PurchasingController extends Controller
             'tanggal_bayar' => ['required', 'date'],
             'nominal' => ['required_without:nominal_usd', 'nullable', 'numeric', 'gt:0'],
             'nominal_usd' => ['nullable', 'numeric', 'gt:0'],
+            'kurs_usd' => ['nullable', 'numeric', 'gt:0'],
             'termin_id' => [
                 'nullable',
                 Rule::exists('purchase_order_termins', 'id')->where(fn ($q) => $q->where('po_id', $purchaseOrder->id)),
@@ -1063,11 +1064,13 @@ class PurchasingController extends Controller
 
         $purchaseOrder->recordAudit(
             event: 'paid',
-            actionTitle: 'Pencatatan pembayaran '.ucfirst($data['skema']).' senilai '.($payment->nominal_usd === null ? '' : '$'.number_format((float) $payment->nominal_usd, 2).' / ').'Rp '.number_format((float) $payment->nominal, 0, ',', '.')." untuk PO {$purchaseOrder->no_po}",
+            actionTitle: 'Pencatatan pembayaran '.ucfirst($data['skema']).' senilai '.($payment->nominal_usd === null ? '' : '$'.number_format((float) $payment->nominal_usd, 2).' (kurs Rp '.number_format((float) $payment->kurs_usd, 0, ',', '.').') = ').'Rp '.number_format((float) $payment->nominal, 0, ',', '.')." untuk PO {$purchaseOrder->no_po}",
             customChanges: $customChanges,
             metadata: [
                 'skema' => $data['skema'],
                 'nominal' => (float) $payment->nominal,
+                'nominal_usd' => $payment->nominal_usd === null ? null : (float) $payment->nominal_usd,
+                'kurs_usd' => $payment->kurs_usd === null ? null : (float) $payment->kurs_usd,
                 'tanggal_bayar' => $data['tanggal_bayar'],
                 'tanggal_tempo_baru' => $data['tanggal_tempo_baru'] ?? null,
             ]

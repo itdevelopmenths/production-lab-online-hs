@@ -56,4 +56,49 @@ class PurchasingImporKursBayarTest extends TestCase
         $this->assertSame(16000.0, (float) $po->payments()->firstOrFail()->kurs_usd);
         $this->assertSame([1000.0, 1000.0], [(float) $termin->fresh()->nominal_usd, (float) $termin->fresh()->nominal_dibayar_usd]);
     }
+
+    public function test_each_payment_keeps_its_own_kurs_and_po_is_settled_in_usd(): void
+    {
+        $po = $this->approve($this->storePo($this->payload($this->termin(1000, 2605))));
+        $t = $po->termins()->orderBy('termin_ke')->get();
+
+        $this->bayar($po, ['nominal_usd' => 1000, 'kurs_usd' => 16500, 'termin_id' => $t[0]->id])->assertSessionHasNoErrors();
+        $this->bayar($po, ['nominal_usd' => 2605, 'kurs_usd' => 15800, 'termin_id' => $t[1]->id])->assertSessionHasNoErrors();
+
+        $this->assertSame([16500000.0, 41159000.0], $po->payments()->orderBy('nominal')->get()->map(fn ($p) => (float) $p->nominal)->all());
+        $po->refresh();
+        $this->assertSame('lunas', $po->status_pembayaran);
+        $this->assertSame(0.0, $po->sisaUsd());
+        $this->assertSame(-21000.0, $po->selisihKurs()); // +500.000 dan -521.000 terhadap kurs PO 16.000
+        $this->assertSame(['lunas', 'lunas'], $po->termins()->orderBy('termin_ke')->pluck('status')->all());
+    }
+
+    public function test_settled_by_usd_even_when_rupiah_total_differs(): void
+    {
+        $po = $this->poTerminGanjil();
+        foreach ($po->termins()->orderBy('termin_ke')->get() as $termin) {
+            $this->bayar($po, ['nominal_usd' => 1202.53, 'kurs_usd' => 16300, 'termin_id' => $termin->id])->assertSessionHasNoErrors();
+        }
+
+        $this->assertSame(58803717.0, (float) $po->payments()->sum('nominal'));
+        $this->assertSame('lunas', $po->fresh()->status_pembayaran);
+    }
+
+    public function test_payment_requires_kurs_and_cannot_exceed_usd_balance(): void
+    {
+        $po = $this->approve($this->storePo($this->payload(['skema_bayar' => 'tempo', 'tanggal_tempo' => '2027-01-07'])));
+        foreach ([null, 0, -1] as $kurs) {
+            $this->bayar($po, ['skema' => 'tempo', 'nominal_usd' => 100, 'kurs_usd' => $kurs])->assertSessionHasErrors('kurs_usd');
+        }
+        $this->bayar($po, ['skema' => 'tempo', 'nominal_usd' => 3605.01, 'kurs_usd' => 16000])
+            ->assertSessionHasErrors(['nominal' => 'Nominal pembayaran ($3,605.01) melebihi sisa tagihan PO ($3,605.00). Kelebihan bayar tidak diperbolehkan.']);
+        $this->assertSame(0, $po->payments()->count());
+    }
+
+    public function test_cancelled_import_po_has_no_usd_balance(): void
+    {
+        $po = $this->storePo($this->payload());
+        $po->update(['status' => 'dibatalkan']);
+        $this->assertSame(0.0, $po->fresh()->sisaUsd());
+    }
 }
