@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\KartuStok;
+use App\Models\PurchaseOrder;
 use App\Models\Supplier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\AssertionFailedError;
 use Tests\Feature\Concerns\BuatPoImpor;
 use Tests\TestCase;
 
@@ -100,5 +103,54 @@ class PurchasingImporKursBayarTest extends TestCase
         $po = $this->storePo($this->payload());
         $po->update(['status' => 'dibatalkan']);
         $this->assertSame(0.0, $po->fresh()->sisaUsd());
+    }
+
+    /** Bayar $100 kurs 16.400 (10 Des), lalu $100 kurs 16.000 (12 Des); sisa $325. */
+    private function poHppDenganDuaPembayaran(): PurchaseOrder
+    {
+        $po = $this->poHpp();
+        $this->bayar($po, ['skema' => 'tempo', 'nominal_usd' => 100, 'kurs_usd' => 16400, 'tanggal_bayar' => '2026-12-10'])->assertSessionHasNoErrors();
+        $this->bayar($po, ['skema' => 'tempo', 'nominal_usd' => 100, 'kurs_usd' => 16000, 'tanggal_bayar' => '2026-12-12'])->assertSessionHasNoErrors();
+
+        return $po;
+    }
+
+    public function test_hpp_is_locked_from_paid_kurs_when_stock_enters(): void
+    {
+        $po = $this->poHppDenganDuaPembayaran();
+        $this->selesaikanSampaiStage8($po);
+
+        $po->refresh();
+        $this->assertSame(16076.1905, (float) $po->kurs_hpp); // (1.640.000 + 1.600.000 + 325 x 16.000) / 525
+        $this->assertSame(8440.0, (float) $po->items()->firstOrFail()->hpp_per_satuan);
+        $this->assertSame(8400000.0, (float) $po->grand_total); // estimasi kurs PO tidak berubah
+    }
+
+    public function test_payment_after_lock_does_not_change_hpp(): void
+    {
+        $po = $this->poHppDenganDuaPembayaran();
+        $this->selesaikanSampaiStage8($po);
+        $this->bayar($po, ['skema' => 'tempo', 'nominal_usd' => 325, 'kurs_usd' => 17000])->assertSessionHasNoErrors();
+
+        $this->assertSame(8440.0, (float) $po->items()->firstOrFail()->hpp_per_satuan);
+        $this->assertSame(16076.1905, (float) $po->fresh()->kurs_hpp);
+    }
+
+    public function test_hpp_without_payments_uses_po_kurs_and_double_submit_is_safe(): void
+    {
+        $po = $this->poHpp();
+        $this->selesaikanSampaiStage8($po);
+        $saldo = KartuStok::where('referensi_id', $po->id)->count();
+
+        try {
+            $this->bukaStage8($po); // submit ganda
+            $this->fail('Submit kedua harus ditolak.');
+        } catch (\Throwable $e) {
+            $this->assertNotInstanceOf(AssertionFailedError::class, $e);
+        }
+
+        $this->assertSame(16000.0, (float) $po->fresh()->kurs_hpp);
+        $this->assertSame(8400.0, (float) $po->items()->firstOrFail()->hpp_per_satuan);
+        $this->assertSame($saldo, KartuStok::where('referensi_id', $po->id)->count());
     }
 }

@@ -8,6 +8,7 @@ use App\Models\Produk;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\Purchasing\PurchasingStageService;
 use Illuminate\Testing\TestResponse;
 
 /** Helper tes PO impor: butuh RefreshDatabase di kelas pemakai. */
@@ -123,5 +124,42 @@ trait BuatPoImpor
             'skema' => 'termin',
             'tanggal_bayar' => '2026-12-15',
         ]);
+    }
+
+    /** PO impor 1.000 pcs x $0,45 + ongkir $75 = $525; kurs PO 16.000 (HPP estimasi Rp 8.400), skema tempo. */
+    protected function poHpp(): PurchaseOrder
+    {
+        return $this->storePo($this->payload([
+            'skema_bayar' => 'tempo',
+            'tanggal_tempo' => '2027-01-31',
+            'ongkir_usd' => 75,
+            'ongkos_kirim' => 1,
+        ], ['qty' => 1000, 'qty_satuan_beli' => 1000, 'harga_satuan_usd' => 0.45]));
+    }
+
+    /** Memajukan PO ke Unloading, lalu menyelesaikan Unloading dan Input Sistem (stok masuk). */
+    protected function selesaikanSampaiStage8(PurchaseOrder $po): void
+    {
+        $gudangUser = User::where('email', 'gudang@heavenscent.id')->firstOrFail();
+        $stages = app(PurchasingStageService::class);
+
+        $po->update(['status' => 'berjalan', 'stage_aktif' => PoStage::STAGE_7]);
+        $po->stages()->create([
+            'stage' => PoStage::STAGE_7,
+            'urutan' => 7,
+            'putaran' => 1,
+            'status' => 'berjalan',
+            'waktu_mulai' => now()->subHours(2),
+        ]);
+
+        $item = $po->items()->firstOrFail();
+        $stages->completeStage7($po->fresh(), $gudangUser, ['items' => [$item->id => ['qty_fisik' => (float) $item->qty, 'rincian' => []]]]);
+        $this->bukaStage8($po);
+    }
+
+    protected function bukaStage8(PurchaseOrder $po): void
+    {
+        $gudangUser = User::where('email', 'gudang@heavenscent.id')->firstOrFail();
+        app(PurchasingStageService::class)->completeStage8($po->fresh(), $gudangUser, now(), null, 'RESI-1');
     }
 }
