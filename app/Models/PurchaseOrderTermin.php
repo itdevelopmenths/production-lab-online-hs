@@ -15,6 +15,7 @@ class PurchaseOrderTermin extends Model
         'termin_ke',
         'tanggal_tempo',
         'nominal_tagihan',
+        'nominal_usd',
         'nominal_dibayar',
         'status',
         'keterangan',

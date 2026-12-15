@@ -11,7 +11,7 @@ class PurchasingCetakController extends Controller
 {
     use ResolvesGudangOnlyUser;
 
-    /** Cetak PO supplier lokal sebagai PDF (memuat harga beli). */
+    /** Cetak PO sebagai PDF (memuat harga beli). Supplier impor memakai template USD. */
     public function __invoke(PurchaseOrder $purchaseOrder): Response
     {
         $this->authorize('purchasing.price.view');
@@ -24,10 +24,12 @@ class PurchasingCetakController extends Controller
 
         $purchaseOrder->load(PurchaseOrder::relasiCetak());
 
-        $alasan = $purchaseOrder->alasanTidakBisaCetakPoLokal();
+        $alasan = $purchaseOrder->alasanTidakBisaCetakPo();
         abort_if($alasan !== null, 403, (string) $alasan);
 
-        return Pdf::loadView('pdf.po-lokal', ['po' => $purchaseOrder])
+        $view = $purchaseOrder->supplier->kategori === 'impor' ? 'pdf.po-impor' : 'pdf.po-lokal';
+
+        return Pdf::loadView($view, ['po' => $purchaseOrder])
             ->setPaper('a4')
             ->stream(str_replace(['/', '\\'], '-', $purchaseOrder->no_po).'.pdf');
     }

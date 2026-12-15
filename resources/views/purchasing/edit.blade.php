@@ -20,6 +20,7 @@
                     'faktor_konversi' => $faktorKonversi,
                     'qty' => $baseQty,
                     'harga' => $item['harga_total'] ?? '',
+                    'usd' => $item['harga_satuan_usd'] ?? '',
                     'satuan' => $p?->satuan ?? 'UNIT',
                     'harga_hpp_lama' => $hppLama,
                     'selectedItem' => $p ? [
@@ -41,6 +42,7 @@
                     'faktor_konversi' => (float) ($item->faktor_konversi ?? 1),
                     'qty' => (float) $item->qty,
                     'harga' => (float) $item->harga_total,
+                    'usd' => $item->harga_satuan_usd !== null ? (float) $item->harga_satuan_usd : '',
                     'satuan' => $item->produk?->satuan ?? 'UNIT',
                     'harga_hpp_lama' => $hppLama,
                     'selectedItem' => $item->produk ? [
@@ -60,6 +62,7 @@
                 $termins[] = [
                     'tanggal_tempo' => $tm['tanggal_tempo'] ?? '',
                     'nominal_tagihan' => (float) ($tm['nominal_tagihan'] ?? 0),
+                    'usd' => $tm['nominal_usd'] ?? '',
                     'keterangan' => $tm['keterangan'] ?? '',
                 ];
             }
@@ -67,6 +70,7 @@
             $termins = $purchaseOrder->termins->sortBy('termin_ke')->map(fn($tm) => [
                 'tanggal_tempo' => $tm->tanggal_tempo ? $tm->tanggal_tempo->format('Y-m-d') : '',
                 'nominal_tagihan' => (float) $tm->nominal_tagihan,
+                'usd' => $tm->nominal_usd !== null ? (float) $tm->nominal_usd : '',
                 'keterangan' => $tm->keterangan ?? ('Termin ' . $tm->termin_ke),
             ])->values()->all();
         }
@@ -74,6 +78,11 @@
         $initialData = [
             'supplierId' => (string) old('supplier_id', $purchaseOrder->supplier_id),
             'suppliers' => $suppliers,
+            'kursUsd' => old('kurs_usd', $purchaseOrder->kurs_usd !== null ? (float) $purchaseOrder->kurs_usd : ''),
+            'diskonUsd' => old('diskon_usd', $purchaseOrder->diskon_usd !== null ? (float) $purchaseOrder->diskon_usd : ''),
+            'ppnUsd' => old('ppn_usd', $purchaseOrder->ppn_usd !== null ? (float) $purchaseOrder->ppn_usd : ''),
+            'ongkirUsd' => old('ongkir_usd', $purchaseOrder->ongkir_usd !== null ? (float) $purchaseOrder->ongkir_usd : ''),
+            'adjUsd' => old('adjustment_usd', $purchaseOrder->adjustment_usd !== null ? (float) $purchaseOrder->adjustment_usd : ''),
             'skemaBayar' => old('skema_bayar', $purchaseOrder->skema_bayar ?? 'cash'),
             'tanggalTempo' => old('tanggal_tempo', $purchaseOrder->tanggal_tempo ? $purchaseOrder->tanggal_tempo->format('Y-m-d') : ''),
             'headerDiskon' => (float) old('diskon_total', $purchaseOrder->diskon_total ?? 0),
@@ -162,6 +171,8 @@
                             </x-form-field>
                         </div>
                     </x-form-section>
+
+                    @include('purchasing.partials.impor-header')
                 </x-card>
 
                 {{-- Card 2: Rincian Bahan yang Dipesan --}}
@@ -346,12 +357,14 @@
                                                     inputmode="numeric"
                                                     :value="formatThousand(row.harga)"
                                                     @input="updateRowField(row, 'harga', $event)"
+                                                    :readonly="isImpor()"
                                                     @keydown="handleKeyDown($event)"
                                                     placeholder="0"
                                                     required
                                                     class="w-full border border-input bg-background text-xs py-2 px-2.5 tabular-nums text-right text-foreground focus:border-ring focus:ring-1 focus:ring-ring shadow-xs font-medium rounded-[6px]"
                                                 />
                                             </div>
+                                            @include('purchasing.partials.impor-row')
                                         </td>
 
                                         {{-- Kolom 4: Live HPP / Satuan Dasar (Hasil Alokasi Biaya Global) --}}
@@ -407,7 +420,7 @@
                 {{-- Card 3: Rekapitulasi Biaya & Grand Total --}}
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-5 relative z-0">
                     <x-card title="Biaya Tambahan Global (Opsional)" subtitle="Biaya tingkat PO yang otomatis dialokasikan ke HPP bahan baku">
-                        <div class="space-y-4">
+                        <div class="space-y-4" x-show="!isImpor()">
                             {{-- Baris 1: Diskon Global PO --}}
                             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
                                 <div class="flex items-center gap-1.5 min-w-0">
@@ -612,6 +625,8 @@
                                 </div>
                             </div>
                         </div>
+
+                        @include('purchasing.partials.impor-biaya')
                     </x-card>
 
                     <x-card title="Ringkasan Nilai Pengadaan">
@@ -667,7 +682,7 @@
                                         <tr>
                                             <th class="px-4 py-3 text-center w-16">Termin</th>
                                             <th class="px-4 py-3 text-left w-44">Jatuh Tempo <span class="text-destructive">*</span></th>
-                                            <th class="px-4 py-3 text-right w-52">Nominal Tagihan (Rp) <span class="text-destructive">*</span></th>
+                                            <th class="px-4 py-3 text-right w-52">Nominal Tagihan (<span x-text="isImpor() ? 'USD' : 'Rp'"></span>) <span class="text-destructive">*</span></th>
                                             <th class="px-4 py-3 text-left">Keterangan</th>
                                             <th class="px-4 py-3 text-center w-12">Aksi</th>
                                         </tr>
@@ -680,8 +695,9 @@
                                                     <input type="date" :name="`termins[${idx}][tanggal_tempo]`" x-model="tm.tanggal_tempo" :required="skemaBayar === 'termin'" :disabled="skemaBayar !== 'termin'" class="w-full text-xs py-2 px-2.5 border border-input bg-background text-foreground focus:border-ring focus:ring-1 focus:ring-ring rounded-[6px]">
                                                 </td>
                                                 <td class="px-4 py-2.5">
-                                                    <input type="hidden" :name="`termins[${idx}][nominal_tagihan]`" :value="tm.nominal_tagihan" :disabled="skemaBayar !== 'termin'">
-                                                    <input type="text" inputmode="numeric" :value="formatThousand(tm.nominal_tagihan)" @input="updateTerminNominal(tm, $event)" @keydown="handleKeyDown($event)" :required="skemaBayar === 'termin'" :disabled="skemaBayar !== 'termin'" placeholder="0" class="w-full text-right tabular-nums text-xs py-2 px-2.5 border border-input bg-background focus:border-ring focus:ring-1 focus:ring-ring font-medium text-foreground rounded-[6px]">
+                                                    <input type="hidden" :name="`termins[${idx}][nominal_tagihan]`" :value="tm.nominal_tagihan" :disabled="skemaBayar !== 'termin' || isImpor()">
+                                                    <input type="text" inputmode="numeric" :value="formatThousand(tm.nominal_tagihan)" @input="updateTerminNominal(tm, $event)" @keydown="handleKeyDown($event)" x-show="!isImpor()" :required="skemaBayar === 'termin' && !isImpor()" :disabled="skemaBayar !== 'termin' || isImpor()" placeholder="0" class="w-full text-right tabular-nums text-xs py-2 px-2.5 border border-input bg-background focus:border-ring focus:ring-1 focus:ring-ring font-medium text-foreground rounded-[6px]">
+                                                    @include('purchasing.partials.impor-termin')
                                                 </td>
                                                 <td class="px-4 py-2.5">
                                                     <input type="text" :name="`termins[${idx}][keterangan]`" x-model="tm.keterangan" :disabled="skemaBayar !== 'termin'" placeholder="Contoh: DP 30% / Pelunasan" class="w-full text-xs py-2 px-2.5 border border-input bg-background text-foreground focus:border-ring focus:ring-1 focus:ring-ring rounded-[6px]">
@@ -699,14 +715,14 @@
 
                             <div class="p-4 bg-muted/30 border-t border-border flex items-center justify-between text-xs">
                                 <div class="font-medium text-foreground">
-                                    Akumulasi Termin: <span class="tabular-nums font-medium text-foreground" x-text="'Rp ' + formatThousand(totalTermins())"></span>
+                                    Akumulasi Termin: <span class="tabular-nums font-medium text-foreground" x-text="uangTermin(totalTermins())"></span>
                                 </div>
                                 <div>
-                                    <template x-if="totalTermins() === grandTotal()">
+                                    <template x-if="selisihTermin() === 0">
                                         <span class="text-foreground dark:text-foreground font-medium bg-card px-2.5 py-1 rounded-full border border-border">✓ Sesuai dengan Grand Total</span>
                                     </template>
-                                    <template x-if="totalTermins() !== grandTotal()">
-                                        <span class="text-foreground dark:text-foreground font-medium bg-card px-2.5 py-1 rounded-full border border-border" x-text="'Selisih: Rp ' + formatThousand(Math.abs(grandTotal() - totalTermins())) + (grandTotal() > totalTermins() ? ' (Kurang)' : ' (Lebih)')"></span>
+                                    <template x-if="selisihTermin() !== 0">
+                                        <span class="text-foreground dark:text-foreground font-medium bg-card px-2.5 py-1 rounded-full border border-border" x-text="'Selisih: ' + uangTermin(Math.abs(selisihTermin())) + (selisihTermin() > 0 ? ' (Kurang)' : ' (Lebih)')"></span>
                                     </template>
                                 </div>
                             </div>
@@ -753,6 +769,7 @@
                     faktor_konversi: 1,
                     qty: '',
                     harga: '',
+                    usd: '',
                     satuan: '',
                     selectedItem: null
                 }
@@ -770,6 +787,11 @@
             const form = {
                 uomList: @js($uomList ?? []),
                 suppliersList: initial.suppliers || [],
+                kursUsd: initial.kursUsd || '',
+                diskonUsd: initial.diskonUsd ?? '',
+                ppnUsd: initial.ppnUsd ?? '',
+                ongkirUsd: initial.ongkirUsd ?? '',
+                adjUsd: initial.adjUsd ?? '',
                 supplierId: initial.supplierId || '{{ $purchaseOrder->supplier_id }}',
                 tanggalTempo: initial.tanggalTempo || '',
                 skemaBayar: initial.skemaBayar || 'cash',
@@ -843,10 +865,10 @@
 
                 blockTerminMismatch(event) {
                     if (this.skemaBayar !== 'termin' || !Array.isArray(this.termins) || this.termins.length === 0) return false;
-                    const diff = this.totalTermins() - this.grandTotal();
-                    if (Math.abs(diff) <= 1) return false;
+                    const diff = -this.selisihTermin();
+                    if (Math.abs(diff) <= (this.isImpor() ? 0 : 1)) return false;
                     event.preventDefault();
-                    const msg = `Akumulasi jadwal termin (Rp ${this.formatThousand(this.totalTermins())}) ${diff > 0 ? 'melebihi' : 'kurang dari'} Grand Total PO (Rp ${this.formatThousand(this.grandTotal())}). Selisih Rp ${this.formatThousand(Math.abs(diff))}. Sesuaikan nominal termin sebelum menyimpan PO.`;
+                    const msg = `Akumulasi jadwal termin (${this.uangTermin(this.totalTermins())}) ${diff > 0 ? 'melebihi' : 'kurang dari'} Grand Total PO (${this.uangTermin(this.targetTermin())}). Selisih ${this.uangTermin(Math.abs(diff))}. Sesuaikan nominal termin sebelum menyimpan PO.`;
                     if (window.Swal) {
                         window.Swal.fire({ icon: 'error', title: 'Jadwal Termin Tidak Sesuai', text: msg, confirmButtonColor: '#ef4444', confirmButtonText: 'Periksa Kembali' });
                     } else {
@@ -1113,6 +1135,7 @@
                         faktor_konversi: 1,
                         qty: '',
                         harga: '',
+                        usd: '',
                         satuan: '',
                         selectedItem: null,
                         _lockedSatuanBeli: '',
@@ -1123,7 +1146,10 @@
                     });
                 },
 
+                @include('purchasing.partials.impor-js')
+
                 recalcAll() {
+                    if (this.isImpor()) return;
                     if (this.headerDiskonMode === 'persen') this.recalcHeaderDiskon();
                     if (this.headerPpnMode === 'persen') this.recalcHeaderPpn();
                 },
@@ -1145,6 +1171,7 @@
                 },
 
                 recalcHeaderDiskon() {
+                    if (this.isImpor()) return;
                     if (this.headerDiskonMode === 'persen') {
                         const sub = this.subtotalProduk();
                         const pct = parseFloat(this.headerDiskonVal) || 0;
@@ -1174,6 +1201,7 @@
                 },
 
                 recalcHeaderPpn() {
+                    if (this.isImpor()) return;
                     if (this.headerPpnMode === 'persen') {
                         const dpp = Math.max(0, this.subtotalProduk() - this.totalDiskon());
                         const pct = parseFloat(this.headerPpnVal) || 0;
@@ -1420,11 +1448,19 @@
                 },
 
                 totalTermins() {
+
+                    if (this.isImpor()) {
+
+                        return Math.round(this.termins.reduce((acc, tm) => acc + (parseFloat(tm.usd) || 0), 0) * 100) / 100;
+
+                    }
                     return this.termins.reduce((acc, tm) => acc + (parseFloat(tm.nominal_tagihan) || 0), 0);
                 },
 
                 generateEqualTermins(n) {
-                    const total = this.grandTotal();
+                    // PO impor dibagi dalam sen USD agar jumlahnya tepat.
+                    const impor = this.isImpor();
+                    const total = impor ? Math.round(this.targetTermin() * 100) : this.grandTotal();
                     if (total <= 0) return;
                     const perTerm = Math.floor(total / n);
                     const remainder = total - (perTerm * n);
@@ -1434,7 +1470,8 @@
                         const nom = (i === n - 1) ? (perTerm + remainder) : perTerm;
                         this.termins.push({
                             tanggal_tempo: '',
-                            nominal_tagihan: nom,
+                            nominal_tagihan: impor ? 0 : nom,
+                            usd: impor ? nom / 100 : '',
                             keterangan: `Termin ${i + 1} (${Math.round((nom / total) * 100)}%)`
                         });
                     }

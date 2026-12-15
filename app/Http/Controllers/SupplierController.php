@@ -185,6 +185,8 @@ class SupplierController extends Controller
             'kategori' => ['required', Rule::in(['lokal', 'impor'])],
             'kontak' => ['nullable', 'string', 'max:100'],
             'alamat' => ['nullable', 'string'],
+            'email' => ['nullable', 'email', 'max:150'],
+            'port_of_loading' => ['nullable', 'string', 'max:150'],
             'termin_default' => ['nullable', Rule::in(['tempo', 'termin', 'pelunasan'])],
             'is_active' => ['boolean'],
             'produk_ids' => ['nullable'],

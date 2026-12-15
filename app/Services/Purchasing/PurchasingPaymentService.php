@@ -28,12 +28,6 @@ class PurchasingPaymentService
         $nominal = round((float) ($data['nominal'] ?? 0), 2);
         $skema = $data['skema'] ?? 'termin';
 
-        if ($nominal <= 0) {
-            throw ValidationException::withMessages([
-                'nominal' => 'Nominal pembayaran harus lebih besar dari Rp 0.',
-            ]);
-        }
-
         return DB::transaction(function () use ($po, $data, $nominal, $skema) {
             $lockedPo = PurchaseOrder::lockForUpdate()->findOrFail($po->id);
 
@@ -86,13 +80,28 @@ class PurchasingPaymentService
                 ]);
             }
 
+            // PO impor dibayar dalam USD; Rupiahnya memakai kurs PO.
+            $usd = null;
+            if ($lockedPo->pakaiUsd()) {
+                $usd = round((float) ($data['nominal_usd'] ?? 0), 2);
+                $nominal = $this->rupiahDariUsd($lockedPo, $usd, $sisaTagihan);
+            }
+
+            if ($nominal <= 0) {
+                throw ValidationException::withMessages([
+                    'nominal' => $usd === null
+                        ? 'Nominal pembayaran harus lebih besar dari Rp 0.'
+                        : 'Nominal pembayaran (USD) wajib diisi untuk PO impor.',
+                ]);
+            }
+
             // Validasi 1: Cegah pembayaran melebihi sisa tagihan (Overpayment)
             if ($nominal > $sisaTagihan) {
                 throw ValidationException::withMessages([
                     'nominal' => sprintf(
-                        'Nominal pembayaran (Rp %s) melebihi sisa tagihan PO (Rp %s). Kelebihan bayar tidak diperbolehkan.',
-                        number_format($nominal, 0, ',', '.'),
-                        number_format($sisaTagihan, 0, ',', '.')
+                        'Nominal pembayaran (%s) melebihi sisa tagihan PO (%s). Kelebihan bayar tidak diperbolehkan.',
+                        $lockedPo->uang($nominal),
+                        $lockedPo->uang($sisaTagihan)
                     ),
                 ]);
             }
@@ -101,9 +110,9 @@ class PurchasingPaymentService
             if (in_array($skema, ['pelunasan', 'cash'], true) && $nominal < $sisaTagihan) {
                 throw ValidationException::withMessages([
                     'nominal' => sprintf(
-                        "Skema '%s' harus melunasi sisa tagihan tepat sebesar Rp %s. Jika ingin mencicil sebagian, pilih skema 'Tempo' atau 'Termin'.",
+                        "Skema '%s' harus melunasi sisa tagihan tepat sebesar %s. Jika ingin mencicil sebagian, pilih skema 'Tempo' atau 'Termin'.",
                         $skema === 'cash' ? 'Tunai (Cash / Transfer Penuh)' : 'Pelunasan Penuh',
-                        number_format($sisaTagihan, 0, ',', '.')
+                        $lockedPo->uang($sisaTagihan)
                     ),
                 ]);
             }
@@ -112,6 +121,7 @@ class PurchasingPaymentService
                 'skema' => $skema,
                 'tanggal_bayar' => $data['tanggal_bayar'],
                 'nominal' => $nominal,
+                'nominal_usd' => $usd,
                 'bukti_file' => $data['bukti_file'] ?? null,
             ]);
 
@@ -129,6 +139,40 @@ class PurchasingPaymentService
 
             return $payment;
         });
+    }
+
+    /**
+     * Rupiah untuk pembayaran USD. USD yang sama dengan sisa PO atau sisa termin (kumulatif, sesuai
+     * urutan alokasi) memakai angka Rupiah sisa itu, agar pembulatan kurs tidak menyisakan receh.
+     */
+    private function rupiahDariUsd(PurchaseOrder $po, float $usd, float $sisaTagihan): float
+    {
+        if ($usd > $po->keUsd($sisaTagihan) + 0.001) {
+            throw ValidationException::withMessages([
+                'nominal' => sprintf(
+                    'Nominal pembayaran ($%s) melebihi sisa tagihan PO (%s). Kelebihan bayar tidak diperbolehkan.',
+                    number_format($usd, 2),
+                    $po->uang($sisaTagihan)
+                ),
+            ]);
+        }
+
+        $batas = [$sisaTagihan];
+        $kumulatif = 0.0;
+        foreach ($po->termins()->orderBy('termin_ke')->get() as $termin) {
+            if ($termin->sisaNominal() > 0) {
+                $kumulatif = round($kumulatif + $termin->sisaNominal(), 2);
+                $batas[] = $kumulatif;
+            }
+        }
+
+        foreach ($batas as $rupiah) {
+            if (abs($po->keUsd($rupiah) - $usd) < 0.001) {
+                return $rupiah;
+            }
+        }
+
+        return min(PurchasingImporService::keRupiah($usd, (float) $po->kurs_usd), $sisaTagihan);
     }
 
     /**
@@ -241,6 +285,7 @@ class PurchasingPaymentService
                 'termin_ke' => $terminKe,
                 'tanggal_tempo' => $tempo,
                 'nominal_tagihan' => $tagihan,
+                'nominal_usd' => $row['nominal_usd'] ?? null,
                 'nominal_dibayar' => 0,
                 'status' => 'belum_lunas',
                 'keterangan' => $row['keterangan'] ?? "Termin {$terminKe}",

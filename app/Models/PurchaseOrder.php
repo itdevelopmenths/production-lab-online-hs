@@ -39,6 +39,11 @@ class PurchaseOrder extends Model
         'grand_total',
         'status_pembayaran',
         'catatan',
+        'kurs_usd',
+        'diskon_usd',
+        'ppn_usd',
+        'ongkir_usd',
+        'adjustment_usd',
     ];
 
     protected $casts = [
@@ -54,6 +59,11 @@ class PurchaseOrder extends Model
         'ongkos_kirim' => 'decimal:2',
         'adjustment' => 'decimal:2',
         'grand_total' => 'decimal:2',
+        'kurs_usd' => 'decimal:2',
+        'diskon_usd' => 'decimal:2',
+        'ppn_usd' => 'decimal:2',
+        'ongkir_usd' => 'decimal:2',
+        'adjustment_usd' => 'decimal:2',
     ];
 
     public const STATUS = ['draft', 'berjalan', 'diajukan', 'disetujui', 'dikirim_ke_gudang', 'selesai', 'dibatalkan'];
@@ -356,6 +366,25 @@ class PurchaseOrder extends Model
      * No. Invoice & ETA boleh diubah lewat modal sejak PO keluar dari draft sampai final.
      * PO yang masih draft memakai halaman Edit PO penuh.
      */
+    /** PO impor yang punya kurs: semua uang diinput dan ditampilkan dalam USD. */
+    public function pakaiUsd(): bool
+    {
+        return (float) $this->kurs_usd > 0;
+    }
+
+    public function keUsd(float $rupiah): float
+    {
+        return round($rupiah / (float) $this->kurs_usd, 2);
+    }
+
+    /** Nilai Rupiah tersimpan dalam mata uang PO: "$1,000.00" atau "Rp 16.000.000". */
+    public function uang(float $rupiah): string
+    {
+        return $this->pakaiUsd()
+            ? '$'.number_format($this->keUsd($rupiah), 2)
+            : 'Rp '.number_format($rupiah, 0, ',', '.');
+    }
+
     public function canEditInvoiceEta(): bool
     {
         return $this->status !== 'draft' && ! $this->isFinal();
@@ -387,12 +416,36 @@ class PurchaseOrder extends Model
 
     public function alasanTidakBisaCetakPoLokal(): ?string
     {
+        return $this->supplier?->kategori !== 'lokal'
+            ? 'Cetak PO hanya tersedia untuk supplier lokal.'
+            : $this->alasanUmumTidakBisaCetak();
+    }
+
+    /** Aturan cetak sesuai kategori supplier: impor butuh harga USD di semua item. */
+    public function alasanTidakBisaCetakPo(): ?string
+    {
+        if ($this->supplier?->kategori !== 'impor') {
+            return $this->alasanTidakBisaCetakPoLokal();
+        }
+
+        return $this->alasanUmumTidakBisaCetak()
+            ?? ($this->items->contains(fn ($item) => $item->harga_satuan_usd === null)
+                ? 'Harga USD belum diisi untuk semua item PO ini.'
+                : null);
+    }
+
+    private function alasanUmumTidakBisaCetak(): ?string
+    {
         return match (true) {
-            $this->supplier?->kategori !== 'lokal' => 'Cetak PO hanya tersedia untuk supplier lokal.',
             $this->isCancelled() => 'PO yang dibatalkan tidak dapat dicetak.',
             $this->approvalSelesai() === null => 'Belum ada catatan persetujuan Manager untuk PO ini.',
             default => null,
         };
+    }
+
+    public function bisaDicetakPo(): bool
+    {
+        return $this->alasanTidakBisaCetakPo() === null;
     }
 
     public function bisaDicetakPoLokal(): bool
@@ -408,6 +461,19 @@ class PurchaseOrder extends Model
                 : 'Tempo',
             'termin' => 'Termin '.$this->termins->count().' kali',
             'pelunasan' => 'Pelunasan',
+            default => 'Cash',
+        };
+    }
+
+    /** Skema pembayaran dalam bahasa Inggris, untuk PO impor. */
+    public function labelPaymentTerms(): string
+    {
+        return match ($this->skema_bayar) {
+            'tempo' => $this->tanggal && $this->tanggal_tempo
+                ? 'TOP '.(int) abs($this->tanggal->diffInDays($this->tanggal_tempo)).' Days'
+                : 'Credit',
+            'termin' => $this->termins->count().' Installments',
+            'pelunasan' => 'Full Payment',
             default => 'Cash',
         };
     }

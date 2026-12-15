@@ -1527,11 +1527,14 @@ class AnalisaController extends Controller
             'items.*.ppn' => ['nullable', 'numeric', 'min:0'],
             'items.*.ongkir' => ['nullable', 'numeric', 'min:0'],
             'items.*.adjustment' => ['nullable', 'numeric'],
+            ...\App\Services\Purchasing\PurchasingImporService::RULES,
             'termins' => ['nullable', 'array'],
             'termins.*.tanggal_tempo' => ['required_with:termins', 'date'],
-            'termins.*.nominal_tagihan' => ['required_with:termins', 'numeric', 'gt:0'],
+            'termins.*.nominal_tagihan' => ['required_without:termins.*.nominal_usd', 'nullable', 'numeric', 'gt:0'],
             'termins.*.keterangan' => ['nullable', 'string', 'max:255'],
         ]);
+
+        $data = app(\App\Services\Purchasing\PurchasingImporService::class)->terapkanKurs($data);
 
         $supplierId = (int) $data['supplier_id'];
         $itemProdukIds = collect($data['items'])->pluck('produk_id')->all();
@@ -1568,6 +1571,7 @@ class AnalisaController extends Controller
         );
 
         if (! empty($data['termins']) && ($data['skema_bayar'] ?? '') === 'termin') {
+            $data = app(\App\Services\Purchasing\PurchasingImporService::class)->sesuaikanTermin($data, (float) $totals['grand_total']);
             $this->paymentService->assertTerminsMatchGrandTotal($data['termins'], (float) $totals['grand_total']);
         }
 
@@ -1592,6 +1596,11 @@ class AnalisaController extends Controller
                 'status' => 'draft',
                 'status_pembayaran' => 'belum_lunas',
                 'dari_analisa' => true,
+                'kurs_usd' => $data['kurs_usd'],
+                'diskon_usd' => $data['diskon_usd'],
+                'ppn_usd' => $data['ppn_usd'],
+                'ongkir_usd' => $data['ongkir_usd'],
+                'adjustment_usd' => $data['adjustment_usd'],
                 'created_by' => auth()->id(),
             ]);
 

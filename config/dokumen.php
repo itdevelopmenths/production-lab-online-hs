@@ -17,4 +17,10 @@ return [
         '2. Wajib melampirkan Surat Jalan & salinan PO saat pengiriman barang.',
         '3. Invoice ditagihkan setelah Berita Acara Serah Terima (BAST) ditandatangani.',
     ],
+
+    'po_impor_syarat' => [
+        '1. Goods must comply with the PO specifications; defective or non-compliant goods will be returned.',
+        '2. A Waybill and a copy of the PO must be attached when shipping the goods.',
+        '3. An invoice will be issued after the Handover Report (BAST) is signed.',
+    ],
 ];

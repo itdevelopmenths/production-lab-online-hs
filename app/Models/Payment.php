@@ -15,6 +15,7 @@ class Payment extends Model
         'skema',
         'tanggal_bayar',
         'nominal',
+        'nominal_usd',
         'bukti_file',
     ];
 

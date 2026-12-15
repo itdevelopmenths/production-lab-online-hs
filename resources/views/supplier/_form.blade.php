@@ -163,6 +163,14 @@ function supplierProdukChecklist(allProducts, initialSelectedIds) {
                 <x-input name="kontak" variant="seamless" value="{{ old('kontak', $s?->kontak) }}" placeholder="misal: 0812-3456-7890 (Bpk. Anton)" />
             </x-form-field>
 
+            <x-form-field name="email" label="Email" help="Dicetak pada PO impor">
+                <x-input type="email" name="email" variant="seamless" value="{{ old('email', $s?->email) }}" placeholder="misal: export@supplier.com" />
+            </x-form-field>
+
+            <x-form-field name="port_of_loading" label="Port of Loading" help="Pelabuhan muat, khusus supplier impor">
+                <x-input name="port_of_loading" variant="seamless" value="{{ old('port_of_loading', $s?->port_of_loading) }}" placeholder="misal: Qingdao Port, China" />
+            </x-form-field>
+
             <div class="md:col-span-2">
                 <x-form-field name="alamat" label="Alamat Kantor / Gudang" help="Alamat operasional atau pengiriman barang">
                     <x-textarea name="alamat" rows="2" variant="seamless" placeholder="Alamat lengkap supplier..." :value="old('alamat', $s?->alamat)" />

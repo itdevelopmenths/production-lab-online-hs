@@ -16,6 +16,8 @@ class Supplier extends Model
         'kategori',
         'kontak',
         'alamat',
+        'email',
+        'port_of_loading',
         'termin_default',
         'is_active',
     ];

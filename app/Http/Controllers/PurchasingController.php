@@ -20,6 +20,7 @@ use App\Rules\QtyBulat;
 use App\Services\Authorization\LocationScopeService;
 use App\Services\Lokasi\LokasiKonteks;
 use App\Services\Purchasing\PurchasingCostCalculator;
+use App\Services\Purchasing\PurchasingImporService;
 use App\Services\Purchasing\PurchasingInputGuard;
 use App\Services\Purchasing\PurchasingPaymentService;
 use App\Services\Purchasing\PurchasingStageService;
@@ -346,19 +347,22 @@ class PurchasingController extends Controller
             'items.*.satuan_beli' => ['nullable', 'string', 'max:20'],
             'items.*.faktor_konversi' => ['nullable', 'numeric', 'gt:0'],
             'items.*.harga_total' => ['required', 'numeric', 'min:0'],
+            ...PurchasingImporService::RULES,
             'items.*.diskon' => ['nullable', 'numeric', 'min:0'],
             'items.*.ppn' => ['nullable', 'numeric', 'min:0'],
             'items.*.ongkir' => ['nullable', 'numeric', 'min:0'],
             'items.*.adjustment' => ['nullable', 'numeric'],
             'termins' => ['nullable', 'array'],
             'termins.*.tanggal_tempo' => ['required_with:termins', 'date'],
-            'termins.*.nominal_tagihan' => ['required_with:termins', 'numeric', 'gt:0'],
+            'termins.*.nominal_tagihan' => ['required_without:termins.*.nominal_usd', 'nullable', 'numeric', 'gt:0'],
             'termins.*.keterangan' => ['nullable', 'string', 'max:255'],
         ], [
             'items.*.produk_id.distinct' => 'Bahan baku tidak boleh dipilih lebih dari satu kali dalam satu Purchase Order.',
             'items.*.produk_id.required' => 'Bahan baku wajib dipilih untuk setiap baris.',
             'items.*.produk_id.exists' => 'Bahan baku yang dipilih tidak valid atau tidak terdaftar.',
         ]);
+
+        $data = app(PurchasingImporService::class)->terapkanKurs($data);
 
         $supplierId = (int) $data['supplier_id'];
         $itemProdukIds = collect($data['items'])->pluck('produk_id')->unique()->all();
@@ -401,6 +405,7 @@ class PurchasingController extends Controller
         }
 
         if (! empty($data['termins']) && ($data['skema_bayar'] ?? '') === 'termin') {
+            $data = app(PurchasingImporService::class)->sesuaikanTermin($data, (float) $totals['grand_total']);
             $this->paymentService->assertTerminsMatchGrandTotal($data['termins'], (float) $totals['grand_total']);
         }
 
@@ -426,6 +431,11 @@ class PurchasingController extends Controller
                 'status_pembayaran' => 'belum_lunas',
                 'dari_analisa' => false,
                 'created_by' => auth()->id(),
+                'kurs_usd' => $data['kurs_usd'],
+                'diskon_usd' => $data['diskon_usd'],
+                'ppn_usd' => $data['ppn_usd'],
+                'ongkir_usd' => $data['ongkir_usd'],
+                'adjustment_usd' => $data['adjustment_usd'],
             ]);
 
             foreach ($totals['items'] as $itemData) {
@@ -517,19 +527,22 @@ class PurchasingController extends Controller
             'items.*.satuan_beli' => ['nullable', 'string', 'max:20'],
             'items.*.faktor_konversi' => ['nullable', 'numeric', 'gt:0'],
             'items.*.harga_total' => ['required', 'numeric', 'min:0'],
+            ...PurchasingImporService::RULES,
             'items.*.diskon' => ['nullable', 'numeric', 'min:0'],
             'items.*.ppn' => ['nullable', 'numeric', 'min:0'],
             'items.*.ongkir' => ['nullable', 'numeric', 'min:0'],
             'items.*.adjustment' => ['nullable', 'numeric'],
             'termins' => ['nullable', 'array'],
             'termins.*.tanggal_tempo' => ['required_with:termins', 'date'],
-            'termins.*.nominal_tagihan' => ['required_with:termins', 'numeric', 'gt:0'],
+            'termins.*.nominal_tagihan' => ['required_without:termins.*.nominal_usd', 'nullable', 'numeric', 'gt:0'],
             'termins.*.keterangan' => ['nullable', 'string', 'max:255'],
         ], [
             'items.*.produk_id.distinct' => 'Bahan baku tidak boleh dipilih lebih dari satu kali dalam satu Purchase Order.',
             'items.*.produk_id.required' => 'Bahan baku wajib dipilih untuk setiap baris.',
             'items.*.produk_id.exists' => 'Bahan baku yang dipilih tidak valid atau tidak terdaftar.',
         ]);
+
+        $data = app(PurchasingImporService::class)->terapkanKurs($data);
 
         $supplierId = (int) $data['supplier_id'];
         $itemProdukIds = collect($data['items'])->pluck('produk_id')->unique()->all();
@@ -581,6 +594,7 @@ class PurchasingController extends Controller
         if (($data['skema_bayar'] ?? '') === 'termin') {
             // Termin baru dikirim → validasi terhadap grand total baru. Jika tidak
             // dikirim, jadwal lama dipertahankan sehingga tetap wajib cocok.
+            $data = app(PurchasingImporService::class)->sesuaikanTermin($data, (float) $totals['grand_total']);
             $terminsToCheck = ! empty($data['termins'])
                 ? $data['termins']
                 : $purchaseOrder->termins()->get(['nominal_tagihan'])->toArray();
@@ -607,6 +621,11 @@ class PurchasingController extends Controller
                 'ongkos_kirim' => $totals['ongkos_kirim'],
                 'adjustment' => $totals['adjustment'],
                 'grand_total' => $totals['grand_total'],
+                'kurs_usd' => $data['kurs_usd'],
+                'diskon_usd' => $data['diskon_usd'],
+                'ppn_usd' => $data['ppn_usd'],
+                'ongkir_usd' => $data['ongkir_usd'],
+                'adjustment_usd' => $data['adjustment_usd'],
             ]);
 
             // Replace items dengan data terbaru & alokasi HPP prorata
@@ -753,6 +772,7 @@ class PurchasingController extends Controller
             'no_invoice' => ['nullable', 'string', 'max:50'],
             'eta' => ['nullable', 'date', 'after_or_equal:'.$purchaseOrder->tanggal->toDateString()],
             'ongkos_kirim' => ['nullable', 'numeric', 'min:0'],
+            'ongkir_usd' => ['nullable', 'numeric', 'min:0'],
         ], [
             'no_invoice.string' => 'No. Invoice harus berupa teks.',
             'no_invoice.max' => 'No. Invoice maksimal 50 karakter.',
@@ -761,6 +781,15 @@ class PurchasingController extends Controller
             'ongkos_kirim.numeric' => 'Ongkos kirim harus berupa angka.',
             'ongkos_kirim.min' => 'Ongkos kirim tidak boleh negatif.',
         ]);
+
+        // PO impor: ongkir diisi USD dan dikonversi dengan kurs PO.
+        $ongkirUsd = $data['ongkir_usd'] ?? null;
+        unset($data['ongkir_usd']);
+        if ($purchaseOrder->pakaiUsd()) {
+            $data['ongkos_kirim'] = $ongkirUsd === null
+                ? null
+                : PurchasingImporService::keRupiah((float) $ongkirUsd, (float) $purchaseOrder->kurs_usd);
+        }
 
         $purchaseOrder->load('items');
         $currentOngkir = (float) ($purchaseOrder->ongkos_kirim ?: $purchaseOrder->items->sum('ongkir'));
@@ -824,6 +853,10 @@ class PurchasingController extends Controller
         ])->all();
 
         $totals = $this->calculator->calculatePoTotals($calcItems, 0, 0, $newOngkir, 0);
+
+        if ($purchaseOrder->pakaiUsd()) {
+            $data['ongkir_usd'] = $ongkirUsd;
+        }
 
         DB::transaction(function () use ($purchaseOrder, $data, $orderedItems, $totals, $newOngkir, $newGrandTotal) {
             foreach ($orderedItems as $index => $item) {
@@ -997,7 +1030,8 @@ class PurchasingController extends Controller
         $data = $request->validate([
             'skema' => ['required', Rule::in(['cash', 'tempo', 'termin', 'pelunasan'])],
             'tanggal_bayar' => ['required', 'date'],
-            'nominal' => ['required', 'numeric', 'gt:0'],
+            'nominal' => ['required_without:nominal_usd', 'nullable', 'numeric', 'gt:0'],
+            'nominal_usd' => ['nullable', 'numeric', 'gt:0'],
             'termin_id' => [
                 'nullable',
                 Rule::exists('purchase_order_termins', 'id')->where(fn ($q) => $q->where('po_id', $purchaseOrder->id)),
@@ -1006,7 +1040,7 @@ class PurchasingController extends Controller
         ]);
 
         $oldStatusBayar = $purchaseOrder->status_pembayaran;
-        $this->paymentService->recordPayment($purchaseOrder, $data);
+        $payment = $this->paymentService->recordPayment($purchaseOrder, $data);
         $freshPo = $purchaseOrder->fresh();
 
         $customChanges = ['status_pembayaran' => [$oldStatusBayar, $freshPo?->status_pembayaran ?? $oldStatusBayar]];
@@ -1020,11 +1054,11 @@ class PurchasingController extends Controller
 
         $purchaseOrder->recordAudit(
             event: 'paid',
-            actionTitle: 'Pencatatan pembayaran '.ucfirst($data['skema']).' senilai Rp '.number_format($data['nominal'], 0, ',', '.')." untuk PO {$purchaseOrder->no_po}",
+            actionTitle: 'Pencatatan pembayaran '.ucfirst($data['skema']).' senilai '.($payment->nominal_usd === null ? '' : '$'.number_format((float) $payment->nominal_usd, 2).' / ').'Rp '.number_format((float) $payment->nominal, 0, ',', '.')." untuk PO {$purchaseOrder->no_po}",
             customChanges: $customChanges,
             metadata: [
                 'skema' => $data['skema'],
-                'nominal' => (float) $data['nominal'],
+                'nominal' => (float) $payment->nominal,
                 'tanggal_bayar' => $data['tanggal_bayar'],
                 'tanggal_tempo_baru' => $data['tanggal_tempo_baru'] ?? null,
             ]

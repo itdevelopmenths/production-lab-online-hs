@@ -101,7 +101,7 @@ class PurchasingCetakPoLokalTest extends TestCase
     public function test_forbidden_cases_return_403_with_reason(): void
     {
         foreach ([
-            [$this->createPo('impor'), 'Cetak PO hanya tersedia untuk supplier lokal.'],
+            [$this->createPo('impor'), 'Harga USD belum diisi untuk semua item PO ini.'],
             [$this->createPo(status: 'dibatalkan'), 'PO yang dibatalkan tidak dapat dicetak.'],
             [$this->createPo(approved: false), 'Belum ada catatan persetujuan Manager untuk PO ini.'],
         ] as [$po, $pesan]) {

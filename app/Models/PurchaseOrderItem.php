@@ -19,6 +19,7 @@ class PurchaseOrderItem extends Model
         'satuan_beli',
         'faktor_konversi',
         'harga_total',
+        'harga_satuan_usd',
         'qty_konfirmasi',
         'harga_konfirmasi',
         'diskon',
@@ -33,6 +34,7 @@ class PurchaseOrderItem extends Model
         'qty_satuan_beli' => 'decimal:2',
         'faktor_konversi' => 'decimal:4',
         'harga_total' => 'decimal:2',
+        'harga_satuan_usd' => 'decimal:4',
         'qty_konfirmasi' => 'decimal:2',
         'harga_konfirmasi' => 'decimal:2',
         'diskon' => 'decimal:2',
@@ -79,6 +81,12 @@ class PurchaseOrderItem extends Model
         $qty = $this->qtyBeli();
 
         return $qty > 0 ? round((float) $this->harga_total / $qty, 2) : 0.0;
+    }
+
+    /** Total baris PO impor dalam USD: qty satuan beli x harga USD yang diisi user. */
+    public function totalUsd(): float
+    {
+        return round($this->qtyBeli() * (float) $this->harga_satuan_usd, 2);
     }
 
     public function purchaseOrder(): BelongsTo
