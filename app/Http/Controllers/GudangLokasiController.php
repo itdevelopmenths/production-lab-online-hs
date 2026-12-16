@@ -21,10 +21,13 @@ class GudangLokasiController extends Controller
     {
         $this->pastikanAkses($gudang);
 
+        $selisih = $this->saldoAwal->selisih($gudang->id);
+
         return view('gudang.lokasi', [
             'gudang' => $gudang,
             'jumlahLot' => StokLokasi::where('gudang_id', $gudang->id)->where('qty_sisa', '>', 0)->count(),
-            'selisih' => $this->saldoAwal->selisih($gudang->id),
+            'selisih' => $selisih,
+            'rencana' => $this->saldoAwal->rencanaAktivasi($gudang->id, $selisih),
             'aktivasiDibuka' => (bool) config('lokasi.aktivasi_dibuka'),
             'bolehLengkap' => $this->bolehLengkap(),
             'kategoriRak' => Kategori::where('dicatat_di_rak', true)->orderBy('nama')->get(['id', 'nama']),
@@ -77,22 +80,25 @@ class GudangLokasiController extends Controller
         $hasil = $this->saldoAwal->isiSelisihKeRcv($gudang->id, $data['tanggal_fifo']);
 
         // Gudang aktif bisa berisi barang bersatuan lain (ml, gram), jadi totalnya tanpa "pcs".
-        $aktif = (bool) $gudang->pakai_lokasi_rak;
         $total = number_format($hasil['total'], floor($hasil['total']) == $hasil['total'] ? 0 : 2, ',', '.');
-        $pesan = "{$hasil['lot']} lot dimasukkan ke RCV, total {$total}".($aktif ? '.' : ' pcs.');
-        if ($hasil['desimal'] !== []) {
-            $pesan .= ' Dilewati karena desimal: '.implode(', ', $hasil['desimal']).'.';
-        }
+        $pesan = "{$hasil['lot']} lot dimasukkan ke RCV, total {$total}.";
 
         return redirect()->route('gudang.lokasi.show', $gudang)->with('success', $pesan)->with('ringkasan_saldo', $pesan);
     }
 
-    public function aktifkan(Gudang $gudang): RedirectResponse
+    public function aktifkan(Request $request, Gudang $gudang): RedirectResponse
     {
         $this->pastikanAkses($gudang);
-        $this->saldoAwal->aktifkan($gudang->id);
+        $data = $request->validate(
+            ['tanggal_fifo' => ['required', 'date_format:Y-m-d', 'before_or_equal:today']],
+            [],
+            ['tanggal_fifo' => 'Tanggal FIFO'],
+        );
 
-        return redirect()->route('gudang.lokasi.show', $gudang)->with('success', 'Lokasi rak diaktifkan.');
+        $hasil = $this->saldoAwal->aktifkan($gudang->id, $data['tanggal_fifo']);
+        $pesan = "Lokasi rak diaktifkan. {$hasil['masuk']} barang masuk RCV, {$hasil['dikurangi']} barang lotnya dikurangi.";
+
+        return redirect()->route('gudang.lokasi.show', $gudang)->with('success', $pesan)->with('ringkasan_saldo', $pesan);
     }
 
     public function nonaktifkan(Gudang $gudang): RedirectResponse

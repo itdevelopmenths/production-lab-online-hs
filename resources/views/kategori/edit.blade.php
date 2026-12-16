@@ -6,7 +6,7 @@
             :backUrl="route('kategori.index')"
         />
 
-        <form method="POST" action="{{ route('kategori.update', $kategori) }}">
+        <form method="POST" action="{{ route('kategori.update', $kategori) }}" @if ($konfirmasiRak) onsubmit="if (this.querySelector('input[type=checkbox][name=dicatat_di_rak]').checked && ! confirm('Barang berstok di gudang rak akan masuk RCV. Setelah itu tanda Dicatat di rak tidak bisa dibatalkan. Lanjutkan?')) event.preventDefault()" @endif>
             @csrf
             @method('PUT')
             <x-card title="Perbarui Data Kategori" subtitle="Mengubah nama kategori: {{ $kategori->nama }}" :noPadding="true">

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -28,6 +29,12 @@ class LokasiRak extends Model
     public function lot(): HasMany
     {
         return $this->hasMany(StokLokasi::class, 'lokasi_id');
+    }
+
+    /** Menambah atribut `terisi`: masih ada sisa lot di lokasi ini. */
+    public function scopeDenganTerisi(Builder $query): void
+    {
+        $query->withExists(['lot as terisi' => fn ($q) => $q->where('qty_sisa', '>', 0)]);
     }
 
     public function areaPenerimaan(): bool

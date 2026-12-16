@@ -76,7 +76,8 @@
                 return this.lokasi.find(l => l.tipe === 'penerimaan')?.id;
             },
             rakTujuan() {
-                return this.lokasi.filter(l => l.tipe !== 'penerimaan');
+                // Rak kosong dulu; sort stabil, jadi urutan kode tetap di tiap kelompok.
+                return this.lokasi.filter(l => l.tipe !== 'penerimaan').sort((a, b) => a.terisi - b.terisi);
             },
             // Lot yang masih bebas (tidak dicadangkan Picking List) di sisi asal arah tersebut.
             lotDi(arah) {
@@ -231,7 +232,7 @@
                                 <select :name="`tujuan[${i}][lokasi_id]`" x-model="baris.lokasi_id" required class="{{ $isian }} min-w-0 flex-1" aria-label="Rak tujuan">
                                     <option value="">Pilih rak</option>
                                     <template x-for="l in rakTujuan()" :key="l.id">
-                                        <option :value="l.id" :selected="l.id == baris.lokasi_id" :disabled="dipakaiBarisLain(l.id, i)" x-text="l.kode"></option>
+                                        <option :value="l.id" :selected="l.id == baris.lokasi_id" :disabled="dipakaiBarisLain(l.id, i)" x-text="`${l.kode} · ${l.terisi ? 'Terisi' : 'Kosong'}`"></option>
                                     </template>
                                 </select>
                             </template>

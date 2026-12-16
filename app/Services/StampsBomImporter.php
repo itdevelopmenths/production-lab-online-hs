@@ -6,6 +6,8 @@ use App\Models\Bom;
 use App\Models\Kategori;
 use App\Models\Produk;
 use App\Models\Varian;
+use App\Services\Lokasi\SaldoAwalLokasiService;
+use App\Support\KunciKlasifikasiRak;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -52,8 +54,13 @@ class StampsBomImporter
         $errors = [];
 
         DB::transaction(function () use ($handle, &$productsCreated, &$materialsCreated, &$bomsImported, &$duplicatesSkipped, &$errors) {
+            // Import bisa memberi kategori ke barang lama; diambil di awal, sebelum baris produk dikunci.
+            KunciKlasifikasiRak::ubah();
+
             $currentItem = '';
             $currentVariant = '';
+            // Barang lama yang baru mendapat kategori: bila kategorinya dicatat di rak, stoknya perlu lot.
+            $diberiKategori = [];
             $line = 1;
 
             // Cache produk & bahan untuk performa tinggi
@@ -159,6 +166,7 @@ class StampsBomImporter
                             'varian_id' => $varianId,
                             'nama_produk' => $currentItem,
                         ]);
+                        $diberiKategori[$product->id] = $product->id;
                     }
                 }
 
@@ -199,6 +207,7 @@ class StampsBomImporter
                             'kategori_id' => $kategori->id,
                             'nama_produk' => $rawIngredient,
                         ]);
+                        $diberiKategori[$material->id] = $material->id;
                     }
                 }
 
@@ -214,6 +223,10 @@ class StampsBomImporter
                 );
 
                 $bomsImported++;
+            }
+
+            if ($diberiKategori !== []) {
+                app(SaldoAwalLokasiService::class)->masukkanOtomatisKeRcv(array_values($diberiKategori));
             }
         });
 

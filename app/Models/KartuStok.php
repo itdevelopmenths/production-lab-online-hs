@@ -19,6 +19,7 @@ class KartuStok extends Model
         'tipe',
         'is_free',
         'qty',
+        'hpp_satuan',
         'saldo_setelah',
         'referensi_tipe',
         'referensi_id',
@@ -30,6 +31,7 @@ class KartuStok extends Model
         'tanggal' => 'date',
         'is_free' => 'boolean',
         'qty' => 'decimal:2',
+        'hpp_satuan' => 'decimal:4',
         'saldo_setelah' => 'decimal:2',
     ];
 

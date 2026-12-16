@@ -8,7 +8,7 @@
             ditolak: @js((bool) $lotLama),
             lot: @js($lotLama),
             tujuan: @js($lotLama ? array_values((array) old('tujuan', [])) : []),
-            lokasi: @js($lokasi->where('is_active', true)->values()),
+            lokasi: @js($lokasiTujuan),
             bolehKeRcv: @js(auth()->user()->can('lokasi.koreksi')),
             pilihan() {
                 if (! this.lot) return [];
@@ -136,7 +136,7 @@
                         <option value="">— Lokasi tujuan —</option>
                         <template x-for="l in pilihan()" :key="l.id">
                             {{-- Opsi dirender setelah x-model; :selected menjaga pilihan saat modal dibuka ulang. --}}
-                            <option :value="l.id" :selected="l.id == baris.lokasi_id" x-text="l.kode"></option>
+                            <option :value="l.id" :selected="l.id == baris.lokasi_id" x-text="l.tipe === 'penerimaan' ? l.kode : `${l.kode} · ${l.terisi ? 'Terisi' : 'Kosong'}`"></option>
                         </template>
                     </select>
                     <input type="number" min="1" step="1" :name="`tujuan[${i}][qty]`" x-model="baris.qty" required class="{{ $pilih }} w-32" aria-label="Qty">
