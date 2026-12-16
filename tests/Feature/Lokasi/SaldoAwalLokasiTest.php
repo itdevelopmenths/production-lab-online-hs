@@ -303,18 +303,73 @@ class SaldoAwalLokasiTest extends TestCase
         $this->assertSame($this->binB->id, StokLokasi::firstOrFail()->lokasi_id);
     }
 
-    public function test_barang_berstok_yang_tidak_ada_di_file_muncul_di_selisih(): void
+    public function test_aktivasi_memasukkan_stok_tanpa_lokasi_ke_rcv(): void
     {
         $lain = $this->produkRak('B-RAK-2');
         $this->stok(10);
-        $this->stok(4, $lain);
+        $this->stok(4.5, $lain);
         $this->muat("B-RAK-1,01/11/2026,x,RB01-L01-B01,10\n");
+        $kartu = KartuStok::count();
 
-        $selisih = $this->saldoAwal->selisih($this->pusat->id);
+        $this->assertSame(['masuk' => 1, 'dikurangi' => 0], $this->saldoAwal->aktifkan($this->pusat->id, '2026-11-05'));
 
-        $this->assertSame(['B-RAK-2'], $selisih->pluck('sku')->all());
-        $this->assertStringContainsString('B-RAK-2', $this->ditolak(fn () => $this->saldoAwal->aktifkan($this->pusat->id)));
+        $lot = StokLokasi::where('produk_id', $lain->id)->firstOrFail();
+        $this->assertSame([$this->rcv->id, 4.5, '2026-11-05'], [$lot->lokasi_id, (float) $lot->qty_sisa, $lot->tanggal_fifo->toDateString()]);
+        $this->assertSame($kartu, KartuStok::count());
+        $this->assertTrue($this->saldoAwal->selisih($this->pusat->id)->isEmpty());
+        $this->assertSame(2, MutasiLokasi::where(['referensi_tipe' => 'saldo_awal', 'jenis' => 'masuk'])->count());
+    }
+
+    public function test_aktivasi_mengurangi_lot_tertua_lebih_dulu(): void
+    {
+        $this->stok(15);
+        $this->muat("B-RAK-1,02/11/2026,x,RB01-L01-B01,10\nB-RAK-1,01/11/2026,x,RB01-L01-B02,5\n");
+        $this->stok(8);
+
+        $this->assertSame(['masuk' => 0, 'dikurangi' => 1], $this->saldoAwal->aktifkan($this->pusat->id));
+
+        $this->assertSame([['2026-11-02', 8.0]], StokLokasi::get()->map(fn ($l) => [$l->tanggal_fifo->toDateString(), (float) $l->qty_sisa])->all());
+    }
+
+    public function test_aktivasi_menghapus_lot_barang_tanpa_stok_dan_bukan_rak(): void
+    {
+        $lepas = $this->produkRak('B-LEPAS');
+        $this->muat("B-RAK-1,01/11/2026,x,RB01-L01-B01,10\nB-LEPAS,01/11/2026,x,RB01-L01-B02,3\n");
+        $this->stok(3, $lepas);
+        $lepas->update(['kategori_id' => Kategori::create(['nama' => 'Tanpa Rak'])->id]);
+
+        $this->assertSame(['masuk' => 0, 'dikurangi' => 2], $this->saldoAwal->aktifkan($this->pusat->id));
+
+        $this->assertSame(0, StokLokasi::count());
+    }
+
+    public function test_aktivasi_ditolak_bila_stok_sistem_minus(): void
+    {
+        $this->stok(5);
+        DB::table('stok')->where('gudang_id', $this->pusat->id)->where('produk_id', $this->botol->id)->update(['qty_saat_ini' => -2]);
+
+        $this->assertStringContainsString('Stok sistem minus: B-RAK-1', $this->ditolak(fn () => $this->saldoAwal->aktifkan($this->pusat->id)));
         $this->assertFalse((bool) $this->pusat->fresh()->pakai_lokasi_rak);
+        $this->assertSame(0, StokLokasi::count());
+    }
+
+    public function test_aktivasi_kedua_ditolak_tanpa_menggandakan_lot(): void
+    {
+        $this->stok(10);
+        $this->saldoAwal->aktifkan($this->pusat->id);
+
+        $this->assertStringContainsString('sudah aktif', $this->ditolak(fn () => $this->saldoAwal->aktifkan($this->pusat->id)));
+        $this->assertSame(10.0, $this->saldoRak());
+    }
+
+    public function test_aktif_lagi_setelah_nonaktif_tanpa_muat_saldo_awal(): void
+    {
+        $this->stok(10);
+        $this->saldoAwal->aktifkan($this->pusat->id);
+        $this->saldoAwal->nonaktifkan($this->pusat->id);
+        $this->saldoAwal->aktifkan($this->pusat->id);
+
+        $this->assertSame(10.0, $this->saldoRak());
     }
 
     public function test_aktivasi_ditolak_saat_stok_negatif_diizinkan_atau_masih_dikunci(): void
@@ -327,15 +382,6 @@ class SaldoAwalLokasiTest extends TestCase
         $this->assertStringContainsString('dikunci', $this->ditolak(fn () => $this->saldoAwal->aktifkan($this->pusat->id)));
 
         $this->assertFalse((bool) $this->pusat->fresh()->pakai_lokasi_rak);
-    }
-
-    public function test_aktivasi_ditolak_bila_barang_saldo_awal_bukan_lagi_kategori_rak(): void
-    {
-        $this->stok(10);
-        $this->muat("B-RAK-1,01/11/2026,x,RB01-L01-B01,10\n");
-        $this->botol->update(['kategori_id' => Kategori::create(['nama' => 'Tanpa Rak'])->id]);
-
-        $this->assertStringContainsString('B-RAK-1', $this->ditolak(fn () => $this->saldoAwal->aktifkan($this->pusat->id)));
     }
 
     public function test_muat_ditolak_saat_aktif_dan_bisa_lagi_setelah_dinonaktifkan(): void
