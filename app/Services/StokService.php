@@ -160,7 +160,7 @@ class StokService
      *   HPP Average = Σ (hpp_per_satuan × qty_dibayar) ÷ Σ qty_dibayar
      *
      * Sumbernya PO yang barangnya benar-benar diterima, ditambah Stok Awal dan Mutasi Masuk yang diisi harga
-     * (kartu_stok.hpp_satuan; mutasi tanpa harga dan barang free tidak dibobot).
+     * (kartu_stok.hpp_satuan, hanya bahan dan kemas; mutasi tanpa harga dan barang free tidak dibobot).
      *
      * - Bobot = qty_diterima dari dokumen barang datang berstatus `diposting` (bukan qty pesanan),
      *   sehingga barang yang kurang kirim tidak menurunkan HPP.
@@ -182,16 +182,19 @@ class StokService
             $qty[$id] = (float) $row->qty_berharga;
         }
 
-        $mutasi = DB::table('kartu_stok')
-            ->where('tipe', 'in')
-            ->whereIn('referensi_tipe', ['mutasi_manual', 'stok_awal'])
-            ->where('hpp_satuan', '>', 0)
-            ->where('is_free', false)
-            ->when(! empty($produkIds), fn ($q) => $q->whereIn('produk_id', $produkIds))
-            ->groupBy('produk_id')
-            ->select('produk_id')
-            ->selectRaw('SUM(hpp_satuan * qty) as total_nilai')
-            ->selectRaw('SUM(qty) as total_qty')
+        // Harga manual produk jadi hanya untuk lapisan FIFO; HPP layar stok dan master tidak ikut berubah.
+        $mutasi = DB::table('kartu_stok as k')
+            ->join('produk as p', 'p.id', '=', 'k.produk_id')
+            ->whereIn('p.tipe', ['bahan', 'kemas'])
+            ->where('k.tipe', 'in')
+            ->whereIn('k.referensi_tipe', ['mutasi_manual', 'stok_awal'])
+            ->where('k.hpp_satuan', '>', 0)
+            ->where('k.is_free', false)
+            ->when(! empty($produkIds), fn ($q) => $q->whereIn('k.produk_id', $produkIds))
+            ->groupBy('k.produk_id')
+            ->select('k.produk_id')
+            ->selectRaw('SUM(k.hpp_satuan * k.qty) as total_nilai')
+            ->selectRaw('SUM(k.qty) as total_qty')
             ->get();
 
         foreach ($mutasi as $row) {

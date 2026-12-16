@@ -578,7 +578,7 @@ Pada layar **Stok & Mutasi**, setiap baris barang pada suatu gudang dihitung seb
    - **Bahan impor:** **ORDER** jika $\text{Batas Minimum} > 0$ dan $(\text{Stok Aktual} + \text{Stok Berjalan}) - \text{Batas Minimum} \le 0$.
 4. **Urutan Penentuan Harga Pokok (HPP) & Nilai Stok:**
    - **Untuk Bahan Baku & Kemasan:** Sistem menentukan HPP menggunakan urutan prioritas otomatis:
-     1. **Prioritas 1:** **Average HPP global** dari seluruh PO yang sudah diterima gudang, ditambah **Stok Awal** dan **Mutasi Masuk yang diisi HPP**. Satu nilai berlaku untuk semua gudang:
+     1. **Prioritas 1:** **Average HPP global** dari seluruh PO yang sudah diterima gudang, ditambah **Stok Awal** dan **Mutasi Masuk yang diisi HPP** (hanya bahan dan kemasan; HPP manual produk jadi hanya masuk lapisan FIFO, lihat 5.9). Satu nilai berlaku untuk semua gudang:
         $$\text{HPP Average} = \frac{\sum (\text{HPP per Satuan Dasar}_i \times \text{Qty Dibayar}_i)}{\sum \text{Qty Dibayar}_i}$$
         Contoh: PO 100 @ Rp500 + Stok Awal 100 @ Rp700 = Rp600.
         Qty Dibayar = qty diterima tanpa barang free. Baris PO berharga Rp0 (harga total dikurangi diskon = 0) adalah free dan tidak ikut dihitung. Baris lama yang berharga tetapi HPP per satuannya masih 0 bukan free, hanya tidak ikut rata-rata.

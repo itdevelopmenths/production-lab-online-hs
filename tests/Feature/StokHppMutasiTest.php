@@ -175,4 +175,16 @@ class StokHppMutasiTest extends TestCase
             ->assertSee('value="stok_awal"', false)
             ->assertSee('name="hpp_satuan"', false);
     }
+
+    public function test_hpp_manual_produk_jadi_tidak_mengubah_hpp_layar_stok(): void
+    {
+        $produk = Produk::create(['sku' => 'PJ-TANPA-BOM', 'nama' => 'Parfum Tanpa BOM', 'tipe' => 'produk_jadi', 'satuan' => 'pcs', 'harga_hpp' => 1000]);
+        $ops = Gudang::where('kode', 'GD-OPS')->firstOrFail();
+
+        $this->mutasi('in', 5, ['produk_id' => $produk->id, 'gudang_id' => $ops->id, 'hpp_satuan' => 5000])->assertSessionHas('success');
+
+        $this->assertEquals(1000, $produk->fresh()->harga_hpp);
+        $this->assertEquals(1000.0, $this->stok->resolveHppMap([$produk->id])[$produk->id]);
+        $this->assertEquals(5000, StokLapisan::where('produk_id', $produk->id)->sole()->hpp_satuan);
+    }
 }
