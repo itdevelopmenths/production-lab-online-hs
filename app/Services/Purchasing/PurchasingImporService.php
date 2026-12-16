@@ -14,26 +14,26 @@ class PurchasingImporService
 {
     /** Kolom USD header => kolom Rupiah yang diisinya. */
     private const BIAYA_HEADER = [
-        'diskon_usd' => 'diskon_total',
-        'ppn_usd' => 'ppn_nominal',
-        'ongkir_usd' => 'ongkos_kirim',
-        'adjustment_usd' => 'adjustment',
+        'diskon_valas' => 'diskon_total',
+        'ppn_valas' => 'ppn_nominal',
+        'ongkir_valas' => 'ongkos_kirim',
+        'adjustment_valas' => 'adjustment',
     ];
 
     public const RULES = [
-        'kurs_usd' => ['nullable', 'numeric', 'gt:0'],
-        'items.*.harga_satuan_usd' => ['nullable', 'numeric', 'min:0'],
-        'diskon_usd' => ['nullable', 'numeric', 'min:0'],
-        'ppn_usd' => ['nullable', 'numeric', 'min:0'],
-        'ongkir_usd' => ['nullable', 'numeric', 'min:0'],
-        'adjustment_usd' => ['nullable', 'numeric'],
-        'termins.*.nominal_usd' => ['nullable', 'numeric', 'gt:0'],
+        'kurs_valas' => ['nullable', 'numeric', 'gt:0'],
+        'items.*.harga_satuan_valas' => ['nullable', 'numeric', 'min:0'],
+        'diskon_valas' => ['nullable', 'numeric', 'min:0'],
+        'ppn_valas' => ['nullable', 'numeric', 'min:0'],
+        'ongkir_valas' => ['nullable', 'numeric', 'min:0'],
+        'adjustment_valas' => ['nullable', 'numeric'],
+        'termins.*.nominal_valas' => ['nullable', 'numeric', 'gt:0'],
     ];
 
     /** Dibulatkan ke sen dulu agar sisa float tidak menggeser setengah rupiah; sama dengan keRupiah() di form. */
-    public static function keRupiah(float $usd, float $kurs): float
+    public static function keRupiah(float $valas, float $kurs): float
     {
-        return round(round($usd * $kurs, 2));
+        return round(round($valas * $kurs, 2));
     }
 
     /**
@@ -46,52 +46,52 @@ class PurchasingImporService
     public function terapkanKurs(array $data): array
     {
         $impor = Supplier::whereKey($data['supplier_id'])->value('kategori') === 'impor';
-        $kurs = $impor ? (float) ($data['kurs_usd'] ?? 0) : 0.0;
+        $kurs = $impor ? (float) ($data['kurs_valas'] ?? 0) : 0.0;
 
         if ($impor && $kurs <= 0) {
-            throw ValidationException::withMessages(['kurs_usd' => 'Kurs USD wajib diisi untuk PO impor.']);
+            throw ValidationException::withMessages(['kurs_valas' => 'Kurs USD wajib diisi untuk PO impor.']);
         }
 
-        $data['kurs_usd'] = $impor ? $kurs : null;
-        $keRupiah = fn (float $usd): float => self::keRupiah($usd, $kurs);
-        $totalUsd = 0.0;
+        $data['kurs_valas'] = $impor ? $kurs : null;
+        $keRupiah = fn (float $valas): float => self::keRupiah($valas, $kurs);
+        $totalValas = 0.0;
 
         foreach ($data['items'] as $i => $item) {
-            $usd = $impor ? ($item['harga_satuan_usd'] ?? null) : null;
-            $data['items'][$i]['harga_satuan_usd'] = $usd;
+            $valas = $impor ? ($item['harga_satuan_valas'] ?? null) : null;
+            $data['items'][$i]['harga_satuan_valas'] = $valas;
 
             if (! $impor) {
                 continue;
             }
 
-            if ($usd === null) {
-                throw ValidationException::withMessages(["items.{$i}.harga_satuan_usd" => 'Harga USD wajib diisi untuk setiap item PO impor.']);
+            if ($valas === null) {
+                throw ValidationException::withMessages(["items.{$i}.harga_satuan_valas" => 'Harga USD wajib diisi untuk setiap item PO impor.']);
             }
 
             $qtyBeli = (float) (($item['qty_satuan_beli'] ?? null) ?: $item['qty']);
-            $data['items'][$i]['harga_total'] = $keRupiah($qtyBeli * (float) $usd);
-            $totalUsd += round($qtyBeli * (float) $usd, 2);
+            $data['items'][$i]['harga_total'] = $keRupiah($qtyBeli * (float) $valas);
+            $totalValas += round($qtyBeli * (float) $valas, 2);
 
             // Biaya per item tidak punya isian di form; bila dikirim, dianggap USD juga.
             foreach (['diskon', 'ppn', 'ongkir', 'adjustment'] as $kolom) {
                 if (isset($item[$kolom])) {
                     $data['items'][$i][$kolom] = $keRupiah((float) $item[$kolom]);
-                    $totalUsd += ($kolom === 'diskon' ? -1 : 1) * (float) $item[$kolom];
+                    $totalValas += ($kolom === 'diskon' ? -1 : 1) * (float) $item[$kolom];
                 }
             }
         }
 
-        foreach (self::BIAYA_HEADER as $kolomUsd => $kolomRupiah) {
-            $data[$kolomUsd] = $impor ? (float) ($data[$kolomUsd] ?? 0) : null;
+        foreach (self::BIAYA_HEADER as $kolomValas => $kolomRupiah) {
+            $data[$kolomValas] = $impor ? (float) ($data[$kolomValas] ?? 0) : null;
 
             if ($impor) {
-                $data[$kolomRupiah] = $keRupiah($data[$kolomUsd]);
+                $data[$kolomRupiah] = $keRupiah($data[$kolomValas]);
             }
         }
 
         if ($impor) {
-            $data['grand_total_usd'] = round(
-                $totalUsd - $data['diskon_usd'] + $data['ppn_usd'] + $data['ongkir_usd'] + $data['adjustment_usd'],
+            $data['grand_total_valas'] = round(
+                $totalValas - $data['diskon_valas'] + $data['ppn_valas'] + $data['ongkir_valas'] + $data['adjustment_valas'],
                 2
             );
         }
@@ -99,18 +99,18 @@ class PurchasingImporService
         $termin = ($data['skema_bayar'] ?? '') === 'termin';
 
         foreach ($data['termins'] ?? [] as $i => $baris) {
-            $usd = $impor ? ($baris['nominal_usd'] ?? null) : null;
-            $data['termins'][$i]['nominal_usd'] = $usd;
+            $valas = $impor ? ($baris['nominal_valas'] ?? null) : null;
+            $data['termins'][$i]['nominal_valas'] = $valas;
 
             if (! $impor || ! $termin) {
                 continue;
             }
 
-            if ($usd === null) {
-                throw ValidationException::withMessages(["termins.{$i}.nominal_usd" => 'Nominal termin (USD) wajib diisi untuk PO impor.']);
+            if ($valas === null) {
+                throw ValidationException::withMessages(["termins.{$i}.nominal_valas" => 'Nominal termin (USD) wajib diisi untuk PO impor.']);
             }
 
-            $data['termins'][$i]['nominal_tagihan'] = $keRupiah((float) $usd);
+            $data['termins'][$i]['nominal_tagihan'] = $keRupiah((float) $valas);
         }
 
         return $data;
@@ -125,12 +125,12 @@ class PurchasingImporService
      */
     public function sesuaikanTermin(array $data, float $grandTotal): array
     {
-        if (empty($data['kurs_usd']) || ($data['skema_bayar'] ?? '') !== 'termin' || empty($data['termins'])) {
+        if (empty($data['kurs_valas']) || ($data['skema_bayar'] ?? '') !== 'termin' || empty($data['termins'])) {
             return $data;
         }
 
-        $totalTermin = round(array_sum(array_column($data['termins'], 'nominal_usd')), 2);
-        $totalPo = $data['grand_total_usd'];
+        $totalTermin = round(array_sum(array_column($data['termins'], 'nominal_valas')), 2);
+        $totalPo = $data['grand_total_valas'];
 
         if (abs($totalTermin - $totalPo) > 0.001) {
             throw ValidationException::withMessages(['termins' => sprintf(

@@ -7,37 +7,37 @@ qtyBeliRow(row) {
     return parseFloat(row.qty_satuan_beli) || parseFloat(row.qty) || 0;
 },
 
-usdAktif(row) {
-    return this.isImpor() && (parseFloat(row.usd) || 0) > 0;
+valasAktif(row) {
+    return this.isImpor() && (parseFloat(row.valas) || 0) > 0;
 },
 
-totalUsd(row) {
-    return Math.round(this.qtyBeliRow(row) * (parseFloat(row.usd) || 0) * 100) / 100;
+totalValas(row) {
+    return Math.round(this.qtyBeliRow(row) * (parseFloat(row.valas) || 0) * 100) / 100;
 },
 
-keRupiah(usd) {
-    const nilai = (parseFloat(usd) || 0) * (parseFloat(this.kursUsd) || 0);
+keRupiah(valas) {
+    const nilai = (parseFloat(valas) || 0) * (parseFloat(this.kursValas) || 0);
     // Sama dengan PurchasingImporService: bulatkan ke sen dulu, lalu setengah menjauhi nol.
     return Math.sign(nilai) * Math.round(Math.round(Math.abs(nilai) * 100) / 100);
 },
 
-terapkanUsd(row) {
+terapkanValas(row) {
     if (!this.isImpor()) return;
 
-    const rupiah = this.keRupiah(this.qtyBeliRow(row) * (parseFloat(row.usd) || 0));
+    const rupiah = this.keRupiah(this.qtyBeliRow(row) * (parseFloat(row.valas) || 0));
     if (row.harga === rupiah) return;
 
     row.harga = rupiah;
     this.$nextTick(() => this.sinkronBiayaImpor());
 },
 
-subtotalUsd() {
-    return Math.round(this.rows.reduce((total, row) => total + this.totalUsd(row), 0) * 100) / 100;
+subtotalValas() {
+    return Math.round(this.rows.reduce((total, row) => total + this.totalValas(row), 0) * 100) / 100;
 },
 
-grandTotalUsd() {
-    return this.subtotalUsd() - (parseFloat(this.diskonUsd) || 0) + (parseFloat(this.ppnUsd) || 0)
-        + (parseFloat(this.ongkirUsd) || 0) + (parseFloat(this.adjUsd) || 0);
+grandTotalValas() {
+    return this.subtotalValas() - (parseFloat(this.diskonValas) || 0) + (parseFloat(this.ppnValas) || 0)
+        + (parseFloat(this.ongkirValas) || 0) + (parseFloat(this.adjValas) || 0);
 },
 
 // Biaya global PO impor: diisi USD (nominal atau persen), disimpan ke state Rupiah yang dipakai HPP.
@@ -46,20 +46,20 @@ sinkronBiayaImpor() {
 
     const persen = (dasar, nilai) => Math.round(dasar * (parseFloat(nilai) || 0)) / 100;
     const set = (kunci, nilai) => { if (this[kunci] !== nilai) this[kunci] = nilai; };
-    const subtotal = this.subtotalUsd();
+    const subtotal = this.subtotalValas();
 
-    if (this.headerDiskonMode === 'persen') set('diskonUsd', persen(subtotal, this.headerDiskonVal));
-    if (this.headerPpnMode === 'persen') set('ppnUsd', persen(Math.max(0, subtotal - (parseFloat(this.diskonUsd) || 0)), this.headerPpnVal));
+    if (this.headerDiskonMode === 'persen') set('diskonValas', persen(subtotal, this.headerDiskonVal));
+    if (this.headerPpnMode === 'persen') set('ppnValas', persen(Math.max(0, subtotal - (parseFloat(this.diskonValas) || 0)), this.headerPpnVal));
 
-    set('headerDiskon', this.keRupiah(this.diskonUsd));
-    set('headerPpn', this.keRupiah(this.ppnUsd));
-    set('headerOngkir', this.keRupiah(this.ongkirUsd));
-    set('headerAdj', this.keRupiah(this.adjUsd));
+    set('headerDiskon', this.keRupiah(this.diskonValas));
+    set('headerPpn', this.keRupiah(this.ppnValas));
+    set('headerOngkir', this.keRupiah(this.ongkirValas));
+    set('headerAdj', this.keRupiah(this.adjValas));
 },
 
 // Jadwal termin mengikuti mata uang PO: USD untuk impor, Rupiah untuk lokal.
 targetTermin() {
-    return this.isImpor() ? Math.round(this.grandTotalUsd() * 100) / 100 : this.grandTotal();
+    return this.isImpor() ? Math.round(this.grandTotalValas() * 100) / 100 : this.grandTotal();
 },
 
 selisihTermin() {

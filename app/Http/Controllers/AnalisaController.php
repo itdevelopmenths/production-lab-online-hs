@@ -1530,7 +1530,7 @@ class AnalisaController extends Controller
             ...\App\Services\Purchasing\PurchasingImporService::RULES,
             'termins' => ['nullable', 'array'],
             'termins.*.tanggal_tempo' => ['required_with:termins', 'date'],
-            'termins.*.nominal_tagihan' => ['required_without:termins.*.nominal_usd', 'nullable', 'numeric', 'gt:0'],
+            'termins.*.nominal_tagihan' => ['required_without:termins.*.nominal_valas', 'nullable', 'numeric', 'gt:0'],
             'termins.*.keterangan' => ['nullable', 'string', 'max:255'],
         ]);
 
@@ -1596,12 +1596,12 @@ class AnalisaController extends Controller
                 'status' => 'draft',
                 'status_pembayaran' => 'belum_lunas',
                 'dari_analisa' => true,
-                'kurs_usd' => $data['kurs_usd'],
-                'diskon_usd' => $data['diskon_usd'],
-                'ppn_usd' => $data['ppn_usd'],
-                'ongkir_usd' => $data['ongkir_usd'],
-                'grand_total_usd' => $data['grand_total_usd'] ?? null,
-                'adjustment_usd' => $data['adjustment_usd'],
+                'kurs_valas' => $data['kurs_valas'],
+                'diskon_valas' => $data['diskon_valas'],
+                'ppn_valas' => $data['ppn_valas'],
+                'ongkir_valas' => $data['ongkir_valas'],
+                'grand_total_valas' => $data['grand_total_valas'] ?? null,
+                'adjustment_valas' => $data['adjustment_valas'],
                 'created_by' => auth()->id(),
             ]);
 

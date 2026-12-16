@@ -148,7 +148,7 @@ class PurchasingCostCalculator
                 'satuan_beli' => $item['satuan_beli'] ?? null,
                 'faktor_konversi' => $faktor,
                 'harga_total' => round($hargaTotal, 2),
-                'harga_satuan_usd' => $item['harga_satuan_usd'] ?? null,
+                'harga_satuan_valas' => $item['harga_satuan_valas'] ?? null,
                 'diskon' => round($d, 2),
                 'ppn' => round($p, 2),
                 'ongkir' => round($o, 2),

@@ -20,7 +20,7 @@
                     'faktor_konversi' => $faktorKonversi,
                     'qty' => $baseQty,
                     'harga' => $item['harga_total'] ?? '',
-                    'usd' => $item['harga_satuan_usd'] ?? '',
+                    'valas' => $item['harga_satuan_valas'] ?? '',
                     'satuan' => $p?->satuan ?? 'UNIT',
                     'harga_hpp_lama' => $hppLama,
                     'selectedItem' => $p ? [
@@ -42,7 +42,7 @@
                     'faktor_konversi' => (float) ($item->faktor_konversi ?? 1),
                     'qty' => (float) $item->qty,
                     'harga' => (float) $item->harga_total,
-                    'usd' => $item->harga_satuan_usd !== null ? (float) $item->harga_satuan_usd : '',
+                    'valas' => $item->harga_satuan_valas !== null ? (float) $item->harga_satuan_valas : '',
                     'satuan' => $item->produk?->satuan ?? 'UNIT',
                     'harga_hpp_lama' => $hppLama,
                     'selectedItem' => $item->produk ? [
@@ -62,7 +62,7 @@
                 $termins[] = [
                     'tanggal_tempo' => $tm['tanggal_tempo'] ?? '',
                     'nominal_tagihan' => (float) ($tm['nominal_tagihan'] ?? 0),
-                    'usd' => $tm['nominal_usd'] ?? '',
+                    'valas' => $tm['nominal_valas'] ?? '',
                     'keterangan' => $tm['keterangan'] ?? '',
                 ];
             }
@@ -70,7 +70,7 @@
             $termins = $purchaseOrder->termins->sortBy('termin_ke')->map(fn($tm) => [
                 'tanggal_tempo' => $tm->tanggal_tempo ? $tm->tanggal_tempo->format('Y-m-d') : '',
                 'nominal_tagihan' => (float) $tm->nominal_tagihan,
-                'usd' => $tm->nominal_usd !== null ? (float) $tm->nominal_usd : '',
+                'valas' => $tm->nominal_valas !== null ? (float) $tm->nominal_valas : '',
                 'keterangan' => $tm->keterangan ?? ('Termin ' . $tm->termin_ke),
             ])->values()->all();
         }
@@ -78,11 +78,11 @@
         $initialData = [
             'supplierId' => (string) old('supplier_id', $purchaseOrder->supplier_id),
             'suppliers' => $suppliers,
-            'kursUsd' => old('kurs_usd', $purchaseOrder->kurs_usd !== null ? (float) $purchaseOrder->kurs_usd : ''),
-            'diskonUsd' => old('diskon_usd', $purchaseOrder->diskon_usd !== null ? (float) $purchaseOrder->diskon_usd : ''),
-            'ppnUsd' => old('ppn_usd', $purchaseOrder->ppn_usd !== null ? (float) $purchaseOrder->ppn_usd : ''),
-            'ongkirUsd' => old('ongkir_usd', $purchaseOrder->ongkir_usd !== null ? (float) $purchaseOrder->ongkir_usd : ''),
-            'adjUsd' => old('adjustment_usd', $purchaseOrder->adjustment_usd !== null ? (float) $purchaseOrder->adjustment_usd : ''),
+            'kursValas' => old('kurs_valas', $purchaseOrder->kurs_valas !== null ? (float) $purchaseOrder->kurs_valas : ''),
+            'diskonValas' => old('diskon_valas', $purchaseOrder->diskon_valas !== null ? (float) $purchaseOrder->diskon_valas : ''),
+            'ppnValas' => old('ppn_valas', $purchaseOrder->ppn_valas !== null ? (float) $purchaseOrder->ppn_valas : ''),
+            'ongkirValas' => old('ongkir_valas', $purchaseOrder->ongkir_valas !== null ? (float) $purchaseOrder->ongkir_valas : ''),
+            'adjValas' => old('adjustment_valas', $purchaseOrder->adjustment_valas !== null ? (float) $purchaseOrder->adjustment_valas : ''),
             'skemaBayar' => old('skema_bayar', $purchaseOrder->skema_bayar ?? 'cash'),
             'tanggalTempo' => old('tanggal_tempo', $purchaseOrder->tanggal_tempo ? $purchaseOrder->tanggal_tempo->format('Y-m-d') : ''),
             'headerDiskon' => (float) old('diskon_total', $purchaseOrder->diskon_total ?? 0),
@@ -769,7 +769,7 @@
                     faktor_konversi: 1,
                     qty: '',
                     harga: '',
-                    usd: '',
+                    valas: '',
                     satuan: '',
                     selectedItem: null
                 }
@@ -787,11 +787,11 @@
             const form = {
                 uomList: @js($uomList ?? []),
                 suppliersList: initial.suppliers || [],
-                kursUsd: initial.kursUsd || '',
-                diskonUsd: initial.diskonUsd ?? '',
-                ppnUsd: initial.ppnUsd ?? '',
-                ongkirUsd: initial.ongkirUsd ?? '',
-                adjUsd: initial.adjUsd ?? '',
+                kursValas: initial.kursValas || '',
+                diskonValas: initial.diskonValas ?? '',
+                ppnValas: initial.ppnValas ?? '',
+                ongkirValas: initial.ongkirValas ?? '',
+                adjValas: initial.adjValas ?? '',
                 supplierId: initial.supplierId || '{{ $purchaseOrder->supplier_id }}',
                 tanggalTempo: initial.tanggalTempo || '',
                 skemaBayar: initial.skemaBayar || 'cash',
@@ -1135,7 +1135,7 @@
                         faktor_konversi: 1,
                         qty: '',
                         harga: '',
-                        usd: '',
+                        valas: '',
                         satuan: '',
                         selectedItem: null,
                         _lockedSatuanBeli: '',
@@ -1451,7 +1451,7 @@
 
                     if (this.isImpor()) {
 
-                        return Math.round(this.termins.reduce((acc, tm) => acc + (parseFloat(tm.usd) || 0), 0) * 100) / 100;
+                        return Math.round(this.termins.reduce((acc, tm) => acc + (parseFloat(tm.valas) || 0), 0) * 100) / 100;
 
                     }
                     return this.termins.reduce((acc, tm) => acc + (parseFloat(tm.nominal_tagihan) || 0), 0);
@@ -1471,7 +1471,7 @@
                         this.termins.push({
                             tanggal_tempo: '',
                             nominal_tagihan: impor ? 0 : nom,
-                            usd: impor ? nom / 100 : '',
+                            valas: impor ? nom / 100 : '',
                             keterangan: `Termin ${i + 1} (${Math.round((nom / total) * 100)}%)`
                         });
                     }

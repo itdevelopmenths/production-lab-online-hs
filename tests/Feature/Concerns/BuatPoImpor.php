@@ -53,7 +53,7 @@ trait BuatPoImpor
             'gudang_id' => $this->gudang->id,
             'tanggal' => '2026-12-07',
             'skema_bayar' => 'cash',
-            'kurs_usd' => 16000,
+            'kurs_valas' => 16000,
             'items' => [array_merge([
                 'produk_id' => $produk->id,
                 'qty' => 700,
@@ -61,7 +61,7 @@ trait BuatPoImpor
                 'satuan_beli' => 'pcs',
                 'faktor_konversi' => 1,
                 'harga_total' => 1,
-                'harga_satuan_usd' => 5.15,
+                'harga_satuan_valas' => 5.15,
             ], $item)],
         ], $override);
     }
@@ -89,31 +89,31 @@ trait BuatPoImpor
         return $po;
     }
 
-    protected function biayaUsd(): array
+    protected function biayaValas(): array
     {
         // Nilai Rupiah sengaja ngawur: untuk impor hanya input USD yang dipakai.
         return [
             'diskon_total' => 999, 'ppn_nominal' => 999, 'ongkos_kirim' => 999, 'adjustment' => 999,
-            'diskon_usd' => 5, 'ppn_usd' => 10, 'ongkir_usd' => 100, 'adjustment_usd' => 0.5,
+            'diskon_valas' => 5, 'ppn_valas' => 10, 'ongkir_valas' => 100, 'adjustment_valas' => 0.5,
         ];
     }
 
-    protected function termin(float ...$usd): array
+    protected function termin(float ...$valas): array
     {
         // Nilai Rupiah dari browser sengaja ngawur: untuk impor hanya USD yang dipakai.
         return ['skema_bayar' => 'termin', 'termins' => array_map(
-            fn (float $nilai, int $i) => ['tanggal_tempo' => '2027-01-'.(10 + $i), 'nominal_usd' => $nilai, 'nominal_tagihan' => 1],
-            $usd,
-            array_keys($usd),
+            fn (float $nilai, int $i) => ['tanggal_tempo' => '2027-01-'.(10 + $i), 'nominal_valas' => $nilai, 'nominal_tagihan' => 1],
+            $valas,
+            array_keys($valas),
         )];
     }
 
     /** PO 700 x 5,1537 x 16.250 = Rp 58.623.338 (USD 3.607,59) dengan tiga termin USD. */
     protected function poTerminGanjil(): PurchaseOrder
     {
-        $override = ['kurs_usd' => 16250] + $this->termin(1202.53, 1202.53, 1202.53);
+        $override = ['kurs_valas' => 16250] + $this->termin(1202.53, 1202.53, 1202.53);
 
-        return $this->approve($this->storePo($this->payload($override, ['harga_satuan_usd' => 5.1537])));
+        return $this->approve($this->storePo($this->payload($override, ['harga_satuan_valas' => 5.1537])));
     }
 
     protected function bayar(PurchaseOrder $po, array $data): TestResponse
@@ -132,9 +132,9 @@ trait BuatPoImpor
         return $this->storePo($this->payload([
             'skema_bayar' => 'tempo',
             'tanggal_tempo' => '2027-01-31',
-            'ongkir_usd' => 75,
+            'ongkir_valas' => 75,
             'ongkos_kirim' => 1,
-        ], ['qty' => 1000, 'qty_satuan_beli' => 1000, 'harga_satuan_usd' => 0.45]));
+        ], ['qty' => 1000, 'qty_satuan_beli' => 1000, 'harga_satuan_valas' => 0.45]));
     }
 
     /** Memajukan PO ke Unloading, lalu menyelesaikan Unloading dan Input Sistem (stok masuk). */

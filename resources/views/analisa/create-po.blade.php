@@ -17,7 +17,7 @@
                     'faktor_konversi' => $faktorKonversi,
                     'qty' => $baseQty,
                     'harga' => $item['harga_total'] ?? '',
-                    'usd' => $item['harga_satuan_usd'] ?? '',
+                    'valas' => $item['harga_satuan_valas'] ?? '',
                     'satuan' => $p?->satuan ?? '',
                     'selectedItem' => $p ? [
                         'id' => $p->id,
@@ -70,7 +70,7 @@
                 $termins[] = [
                     'tanggal_tempo' => $tm['tanggal_tempo'] ?? '',
                     'nominal_tagihan' => (float) ($tm['nominal_tagihan'] ?? 0),
-                    'usd' => $tm['nominal_usd'] ?? '',
+                    'valas' => $tm['nominal_valas'] ?? '',
                     'keterangan' => $tm['keterangan'] ?? '',
                 ];
             }
@@ -83,11 +83,11 @@
             'headerPpn' => (float) old('ppn_nominal', 0),
             'headerOngkir' => (float) old('ongkos_kirim', 0),
             'headerAdj' => (float) old('adjustment', 0),
-            'kursUsd' => old('kurs_usd', ''),
-            'diskonUsd' => old('diskon_usd', ''),
-            'ppnUsd' => old('ppn_usd', ''),
-            'ongkirUsd' => old('ongkir_usd', ''),
-            'adjUsd' => old('adjustment_usd', ''),
+            'kursValas' => old('kurs_valas', ''),
+            'diskonValas' => old('diskon_valas', ''),
+            'ppnValas' => old('ppn_valas', ''),
+            'ongkirValas' => old('ongkir_valas', ''),
+            'adjValas' => old('adjustment_valas', ''),
             'rows' => $rows,
             'termins' => $termins,
         ];
@@ -669,7 +669,7 @@
                     faktor_konversi: 1,
                     qty: '',
                     harga: '',
-                    usd: '',
+                    valas: '',
                     satuan: '',
                     selectedItem: null
                 }
@@ -687,11 +687,11 @@
             return {
                 supplierId: initial.supplierId || '',
                 suppliersList: @js($suppliers),
-                kursUsd: initial.kursUsd || '',
-                diskonUsd: initial.diskonUsd ?? '',
-                ppnUsd: initial.ppnUsd ?? '',
-                ongkirUsd: initial.ongkirUsd ?? '',
-                adjUsd: initial.adjUsd ?? '',
+                kursValas: initial.kursValas || '',
+                diskonValas: initial.diskonValas ?? '',
+                ppnValas: initial.ppnValas ?? '',
+                ongkirValas: initial.ongkirValas ?? '',
+                adjValas: initial.adjValas ?? '',
                 uomList: @js($uomList ?? []),
                 skemaBayar: initial.skemaBayar || 'cash',
                 submitting: false,
@@ -888,7 +888,7 @@
                         faktor_konversi: 1,
                         qty: '',
                         harga: '',
-                        usd: '',
+                        valas: '',
                         satuan: '',
                         selectedItem: null,
                         _isInitialized: true
@@ -1089,7 +1089,7 @@
 
                     if (this.isImpor()) {
 
-                        return Math.round(this.termins.reduce((acc, tm) => acc + (parseFloat(tm.usd) || 0), 0) * 100) / 100;
+                        return Math.round(this.termins.reduce((acc, tm) => acc + (parseFloat(tm.valas) || 0), 0) * 100) / 100;
 
                     }
                     return this.termins.reduce((acc, tm) => acc + (parseFloat(tm.nominal_tagihan) || 0), 0);
@@ -1109,7 +1109,7 @@
                         this.termins.push({
                             tanggal_tempo: '',
                             nominal_tagihan: impor ? 0 : nom,
-                            usd: impor ? nom / 100 : '',
+                            valas: impor ? nom / 100 : '',
                             keterangan: `Termin ${i + 1} (${Math.round((nom / total) * 100)}%)`
                         });
                     }

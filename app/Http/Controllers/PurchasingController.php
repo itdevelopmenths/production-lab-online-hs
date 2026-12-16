@@ -106,7 +106,7 @@ class PurchasingController extends Controller
             ])
             ->withSum('items as total_nilai', 'harga_total')
             ->withSum('payments as total_dibayar', 'nominal')
-            ->withSum('payments as total_dibayar_usd', 'nominal_usd');
+            ->withSum('payments as total_dibayar_valas', 'nominal_valas');
 
         if ($canSeePrice && $request->filled('status_bayar')) {
             $this->applyStatusBayarFilter($query, (string) $request->status_bayar);
@@ -252,7 +252,7 @@ class PurchasingController extends Controller
             ->with(['supplier:id,nama', 'termins'])
             ->withSum('items as total_nilai', 'harga_total')
             ->withSum('payments as total_dibayar', 'nominal')
-            ->withSum('payments as total_dibayar_usd', 'nominal_usd')
+            ->withSum('payments as total_dibayar_valas', 'nominal_valas')
             ->withExists('stages as has_stages')
             ->withExists(['revisis as has_pending_revisi' => fn ($q) => $q->where('status', PoRevisi::STATUS_MENUNGGU)]);
 
@@ -361,7 +361,7 @@ class PurchasingController extends Controller
             'items.*.adjustment' => ['nullable', 'numeric'],
             'termins' => ['nullable', 'array'],
             'termins.*.tanggal_tempo' => ['required_with:termins', 'date'],
-            'termins.*.nominal_tagihan' => ['required_without:termins.*.nominal_usd', 'nullable', 'numeric', 'gt:0'],
+            'termins.*.nominal_tagihan' => ['required_without:termins.*.nominal_valas', 'nullable', 'numeric', 'gt:0'],
             'termins.*.keterangan' => ['nullable', 'string', 'max:255'],
         ], [
             'items.*.produk_id.distinct' => 'Bahan baku tidak boleh dipilih lebih dari satu kali dalam satu Purchase Order.',
@@ -438,12 +438,12 @@ class PurchasingController extends Controller
                 'status_pembayaran' => 'belum_lunas',
                 'dari_analisa' => false,
                 'created_by' => auth()->id(),
-                'kurs_usd' => $data['kurs_usd'],
-                'diskon_usd' => $data['diskon_usd'],
-                'ppn_usd' => $data['ppn_usd'],
-                'ongkir_usd' => $data['ongkir_usd'],
-                'grand_total_usd' => $data['grand_total_usd'] ?? null,
-                'adjustment_usd' => $data['adjustment_usd'],
+                'kurs_valas' => $data['kurs_valas'],
+                'diskon_valas' => $data['diskon_valas'],
+                'ppn_valas' => $data['ppn_valas'],
+                'ongkir_valas' => $data['ongkir_valas'],
+                'grand_total_valas' => $data['grand_total_valas'] ?? null,
+                'adjustment_valas' => $data['adjustment_valas'],
             ]);
 
             foreach ($totals['items'] as $itemData) {
@@ -542,7 +542,7 @@ class PurchasingController extends Controller
             'items.*.adjustment' => ['nullable', 'numeric'],
             'termins' => ['nullable', 'array'],
             'termins.*.tanggal_tempo' => ['required_with:termins', 'date'],
-            'termins.*.nominal_tagihan' => ['required_without:termins.*.nominal_usd', 'nullable', 'numeric', 'gt:0'],
+            'termins.*.nominal_tagihan' => ['required_without:termins.*.nominal_valas', 'nullable', 'numeric', 'gt:0'],
             'termins.*.keterangan' => ['nullable', 'string', 'max:255'],
         ], [
             'items.*.produk_id.distinct' => 'Bahan baku tidak boleh dipilih lebih dari satu kali dalam satu Purchase Order.',
@@ -629,12 +629,12 @@ class PurchasingController extends Controller
                 'ongkos_kirim' => $totals['ongkos_kirim'],
                 'adjustment' => $totals['adjustment'],
                 'grand_total' => $totals['grand_total'],
-                'kurs_usd' => $data['kurs_usd'],
-                'diskon_usd' => $data['diskon_usd'],
-                'ppn_usd' => $data['ppn_usd'],
-                'ongkir_usd' => $data['ongkir_usd'],
-                'grand_total_usd' => $data['grand_total_usd'] ?? null,
-                'adjustment_usd' => $data['adjustment_usd'],
+                'kurs_valas' => $data['kurs_valas'],
+                'diskon_valas' => $data['diskon_valas'],
+                'ppn_valas' => $data['ppn_valas'],
+                'ongkir_valas' => $data['ongkir_valas'],
+                'grand_total_valas' => $data['grand_total_valas'] ?? null,
+                'adjustment_valas' => $data['adjustment_valas'],
             ]);
 
             // Replace items dengan data terbaru & alokasi HPP prorata
@@ -781,7 +781,7 @@ class PurchasingController extends Controller
             'no_invoice' => ['nullable', 'string', 'max:50'],
             'eta' => ['nullable', 'date', 'after_or_equal:'.$purchaseOrder->tanggal->toDateString()],
             'ongkos_kirim' => ['nullable', 'numeric', 'min:0'],
-            'ongkir_usd' => ['nullable', 'numeric', 'min:0'],
+            'ongkir_valas' => ['nullable', 'numeric', 'min:0'],
         ], [
             'no_invoice.string' => 'No. Invoice harus berupa teks.',
             'no_invoice.max' => 'No. Invoice maksimal 50 karakter.',
@@ -792,12 +792,12 @@ class PurchasingController extends Controller
         ]);
 
         // PO impor: ongkir diisi USD dan dikonversi dengan kurs PO.
-        $ongkirUsd = $data['ongkir_usd'] ?? null;
-        unset($data['ongkir_usd']);
-        if ($purchaseOrder->pakaiUsd()) {
-            $data['ongkos_kirim'] = $ongkirUsd === null
+        $ongkirValas = $data['ongkir_valas'] ?? null;
+        unset($data['ongkir_valas']);
+        if ($purchaseOrder->pakaiValas()) {
+            $data['ongkos_kirim'] = $ongkirValas === null
                 ? null
-                : PurchasingImporService::keRupiah((float) $ongkirUsd, (float) $purchaseOrder->kurs_usd);
+                : PurchasingImporService::keRupiah((float) $ongkirValas, (float) $purchaseOrder->kurs_valas);
         }
 
         $purchaseOrder->load('items');
@@ -863,12 +863,12 @@ class PurchasingController extends Controller
 
         $totals = $this->calculator->calculatePoTotals($calcItems, 0, 0, $newOngkir, 0);
 
-        if ($purchaseOrder->pakaiUsd()) {
-            $data['ongkir_usd'] = $ongkirUsd;
+        if ($purchaseOrder->pakaiValas()) {
+            $data['ongkir_valas'] = $ongkirValas;
 
-            if ($purchaseOrder->grand_total_usd !== null) {
-                $data['grand_total_usd'] = round(
-                    (float) $purchaseOrder->grand_total_usd - (float) $purchaseOrder->ongkir_usd + (float) $ongkirUsd,
+            if ($purchaseOrder->grand_total_valas !== null) {
+                $data['grand_total_valas'] = round(
+                    (float) $purchaseOrder->grand_total_valas - (float) $purchaseOrder->ongkir_valas + (float) $ongkirValas,
                     2
                 );
             }
@@ -1046,9 +1046,9 @@ class PurchasingController extends Controller
         $data = $request->validate([
             'skema' => ['required', Rule::in(['cash', 'tempo', 'termin', 'pelunasan'])],
             'tanggal_bayar' => ['required', 'date'],
-            'nominal' => ['required_without:nominal_usd', 'nullable', 'numeric', 'gt:0'],
-            'nominal_usd' => ['nullable', 'numeric', 'gt:0'],
-            'kurs_usd' => ['nullable', 'numeric', 'gt:0'],
+            'nominal' => ['required_without:nominal_valas', 'nullable', 'numeric', 'gt:0'],
+            'nominal_valas' => ['nullable', 'numeric', 'gt:0'],
+            'kurs_valas' => ['nullable', 'numeric', 'gt:0'],
             'termin_id' => [
                 'nullable',
                 Rule::exists('purchase_order_termins', 'id')->where(fn ($q) => $q->where('po_id', $purchaseOrder->id)),
@@ -1071,13 +1071,13 @@ class PurchasingController extends Controller
 
         $purchaseOrder->recordAudit(
             event: 'paid',
-            actionTitle: 'Pencatatan pembayaran '.ucfirst($data['skema']).' senilai '.($payment->nominal_usd === null ? '' : '$'.number_format((float) $payment->nominal_usd, 2).' (kurs Rp '.number_format((float) $payment->kurs_usd, 0, ',', '.').') = ').'Rp '.number_format((float) $payment->nominal, 0, ',', '.')." untuk PO {$purchaseOrder->no_po}",
+            actionTitle: 'Pencatatan pembayaran '.ucfirst($data['skema']).' senilai '.($payment->nominal_valas === null ? '' : '$'.number_format((float) $payment->nominal_valas, 2).' (kurs Rp '.number_format((float) $payment->kurs_valas, 0, ',', '.').') = ').'Rp '.number_format((float) $payment->nominal, 0, ',', '.')." untuk PO {$purchaseOrder->no_po}",
             customChanges: $customChanges,
             metadata: [
                 'skema' => $data['skema'],
                 'nominal' => (float) $payment->nominal,
-                'nominal_usd' => $payment->nominal_usd === null ? null : (float) $payment->nominal_usd,
-                'kurs_usd' => $payment->kurs_usd === null ? null : (float) $payment->kurs_usd,
+                'nominal_valas' => $payment->nominal_valas === null ? null : (float) $payment->nominal_valas,
+                'kurs_valas' => $payment->kurs_valas === null ? null : (float) $payment->kurs_valas,
                 'tanggal_bayar' => $data['tanggal_bayar'],
                 'tanggal_tempo_baru' => $data['tanggal_tempo_baru'] ?? null,
             ]

@@ -20,7 +20,7 @@
                     'faktor_konversi' => $faktorKonversi,
                     'qty' => $baseQty,
                     'harga' => $item['harga_total'] ?? '',
-                    'usd' => $item['harga_satuan_usd'] ?? '',
+                    'valas' => $item['harga_satuan_valas'] ?? '',
                     'satuan' => $p?->satuan ?? '',
                     'selectedItem' => $p ? [
                         'id' => $p->id,
@@ -39,7 +39,7 @@
                 $termins[] = [
                     'tanggal_tempo' => $tm['tanggal_tempo'] ?? '',
                     'nominal_tagihan' => (float) ($tm['nominal_tagihan'] ?? 0),
-                    'usd' => $tm['nominal_usd'] ?? '',
+                    'valas' => $tm['nominal_valas'] ?? '',
                     'keterangan' => $tm['keterangan'] ?? '',
                 ];
             }
@@ -62,11 +62,11 @@
             'rows' => $rows,
             'termins' => $termins,
             'suppliers' => $suppliers,
-            'kursUsd' => old('kurs_usd', ''),
-            'diskonUsd' => old('diskon_usd', ''),
-            'ppnUsd' => old('ppn_usd', ''),
-            'ongkirUsd' => old('ongkir_usd', ''),
-            'adjUsd' => old('adjustment_usd', ''),
+            'kursValas' => old('kurs_valas', ''),
+            'diskonValas' => old('diskon_valas', ''),
+            'ppnValas' => old('ppn_valas', ''),
+            'ongkirValas' => old('ongkir_valas', ''),
+            'adjValas' => old('adjustment_valas', ''),
             'hasOldInput' => !empty(old()),
         ];
     @endphp
@@ -803,7 +803,7 @@
                         faktor_konversi: 1,
                         qty: '',
                         harga: '',
-                        usd: '',
+                        valas: '',
                         satuan: '',
                         selectedItem: null
                     }
@@ -834,11 +834,11 @@
             const form = {
                 uomList: @js($uomList ?? []),
                 suppliersList: initial.suppliers || [],
-                kursUsd: isRestored ? (draft.kursUsd || '') : (initial.kursUsd || ''),
-                diskonUsd: isRestored ? (draft.diskonUsd ?? '') : (initial.diskonUsd ?? ''),
-                ppnUsd: isRestored ? (draft.ppnUsd ?? '') : (initial.ppnUsd ?? ''),
-                ongkirUsd: isRestored ? (draft.ongkirUsd ?? '') : (initial.ongkirUsd ?? ''),
-                adjUsd: isRestored ? (draft.adjUsd ?? '') : (initial.adjUsd ?? ''),
+                kursValas: isRestored ? (draft.kursValas || '') : (initial.kursValas || ''),
+                diskonValas: isRestored ? (draft.diskonValas ?? '') : (initial.diskonValas ?? ''),
+                ppnValas: isRestored ? (draft.ppnValas ?? '') : (initial.ppnValas ?? ''),
+                ongkirValas: isRestored ? (draft.ongkirValas ?? '') : (initial.ongkirValas ?? ''),
+                adjValas: isRestored ? (draft.adjValas ?? '') : (initial.adjValas ?? ''),
                 draftRestored: isRestored,
                 _saveTimer: null,
                 _isSubmitting: false,
@@ -898,11 +898,11 @@
                             skemaBayar: this.skemaBayar || 'cash',
                             tanggalTempo: this.tanggalTempo || '',
                             catatan: this.catatan || '',
-                            kursUsd: this.kursUsd || '',
-                            diskonUsd: this.diskonUsd,
-                            ppnUsd: this.ppnUsd,
-                            ongkirUsd: this.ongkirUsd,
-                            adjUsd: this.adjUsd,
+                            kursValas: this.kursValas || '',
+                            diskonValas: this.diskonValas,
+                            ppnValas: this.ppnValas,
+                            ongkirValas: this.ongkirValas,
+                            adjValas: this.adjValas,
 
                             headerDiskonMode: this.headerDiskonMode || 'nominal',
                             headerDiskonVal: this.headerDiskonVal || 0,
@@ -920,7 +920,7 @@
                                 faktor_konversi: r.faktor_konversi || 1,
                                 qty: r.qty,
                                 harga: r.harga,
-                                usd: r.usd || '',
+                                valas: r.valas || '',
                                 satuan: r.satuan || '',
                                 selectedItem: r.selectedItem ? {
                                     id: r.selectedItem.id,
@@ -934,7 +934,7 @@
                             termins: (this.termins || []).map(t => ({
                                 tanggal_tempo: t.tanggal_tempo || '',
                                 nominal_tagihan: t.nominal_tagihan || 0,
-                                usd: t.usd || '',
+                                valas: t.valas || '',
                                 keterangan: t.keterangan || ''
                             }))
                         };
@@ -1085,11 +1085,11 @@
                     this.$watch('skemaBayar', () => this.debounceSaveDraft());
                     this.$watch('tanggalTempo', () => this.debounceSaveDraft());
                     this.$watch('catatan', () => this.debounceSaveDraft());
-                    this.$watch('kursUsd', () => this.debounceSaveDraft());
-                    this.$watch('diskonUsd', () => this.debounceSaveDraft());
-                    this.$watch('ppnUsd', () => this.debounceSaveDraft());
-                    this.$watch('ongkirUsd', () => this.debounceSaveDraft());
-                    this.$watch('adjUsd', () => this.debounceSaveDraft());
+                    this.$watch('kursValas', () => this.debounceSaveDraft());
+                    this.$watch('diskonValas', () => this.debounceSaveDraft());
+                    this.$watch('ppnValas', () => this.debounceSaveDraft());
+                    this.$watch('ongkirValas', () => this.debounceSaveDraft());
+                    this.$watch('adjValas', () => this.debounceSaveDraft());
                     this.$watch('headerDiskonMode', () => this.debounceSaveDraft());
                     this.$watch('headerDiskonVal', () => this.debounceSaveDraft());
                     this.$watch('headerDiskon', () => this.debounceSaveDraft());
@@ -1335,7 +1335,7 @@
                         faktor_konversi: 1,
                         qty: '',
                         harga: '',
-                        usd: '',
+                        valas: '',
                         satuan: '',
                         selectedItem: null,
                         _lockedSatuanBeli: '',
@@ -1664,7 +1664,7 @@
 
                     if (this.isImpor()) {
 
-                        return Math.round(this.termins.reduce((acc, tm) => acc + (parseFloat(tm.usd) || 0), 0) * 100) / 100;
+                        return Math.round(this.termins.reduce((acc, tm) => acc + (parseFloat(tm.valas) || 0), 0) * 100) / 100;
 
                     }
                     return this.termins.reduce((acc, tm) => acc + (parseFloat(tm.nominal_tagihan) || 0), 0);
@@ -1684,7 +1684,7 @@
                         this.termins.push({
                             tanggal_tempo: '',
                             nominal_tagihan: impor ? 0 : nom,
-                            usd: impor ? nom / 100 : '',
+                            valas: impor ? nom / 100 : '',
                             keterangan: `Termin ${i + 1} (${Math.round((nom / total) * 100)}%)`
                         });
                     }

@@ -2,10 +2,10 @@
 <div x-effect="sinkronBiayaImpor()">
     <div x-show="isImpor()" x-cloak class="space-y-4">
         @foreach([
-            ['label' => 'Diskon Global PO', 'name' => 'diskon_usd', 'model' => 'diskonUsd', 'rupiah' => 'headerDiskon', 'mode' => 'headerDiskonMode', 'persen' => 'headerDiskonVal'],
-            ['label' => 'PPN Global PO', 'name' => 'ppn_usd', 'model' => 'ppnUsd', 'rupiah' => 'headerPpn', 'mode' => 'headerPpnMode', 'persen' => 'headerPpnVal'],
-            ['label' => 'Ongkos Kirim Global', 'name' => 'ongkir_usd', 'model' => 'ongkirUsd', 'rupiah' => 'headerOngkir'],
-            ['label' => 'Adjustment / Pembulatan', 'name' => 'adjustment_usd', 'model' => 'adjUsd', 'rupiah' => 'headerAdj', 'negatif' => true],
+            ['label' => 'Diskon Global PO', 'name' => 'diskon_valas', 'model' => 'diskonValas', 'rupiah' => 'headerDiskon', 'mode' => 'headerDiskonMode', 'persen' => 'headerDiskonVal'],
+            ['label' => 'PPN Global PO', 'name' => 'ppn_valas', 'model' => 'ppnValas', 'rupiah' => 'headerPpn', 'mode' => 'headerPpnMode', 'persen' => 'headerPpnVal'],
+            ['label' => 'Ongkos Kirim Global', 'name' => 'ongkir_valas', 'model' => 'ongkirValas', 'rupiah' => 'headerOngkir'],
+            ['label' => 'Adjustment / Pembulatan', 'name' => 'adjustment_valas', 'model' => 'adjValas', 'rupiah' => 'headerAdj', 'negatif' => true],
         ] as $biaya)
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
                 <div class="min-w-0">
@@ -39,7 +39,7 @@
         @endforeach
         <div class="flex justify-between text-xs border-t border-border pt-3">
             <span class="text-muted-foreground">Total PO (USD)</span>
-            <span class="tabular-nums font-medium text-foreground" x-text="'$' + grandTotalUsd().toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })"></span>
+            <span class="tabular-nums font-medium text-foreground" x-text="'$' + grandTotalValas().toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })"></span>
         </div>
     </div>
 </div>

@@ -13,13 +13,13 @@
         // Harga satuan supplier bisa sampai 4 desimal; minimal selalu 2.
         $harga = fn ($nilai) => '$'.preg_replace('/(\.\d\d\d*?)0+$/', '$1', number_format((float) $nilai, 4, '.', ','));
         $uang = fn ($nilai) => '$'.number_format((float) $nilai, 2, '.', ',');
-        $subtotal = $po->items->sum(fn ($item) => $item->totalUsd());
+        $subtotal = $po->items->sum(fn ($item) => $item->totalValas());
         // Baris biaya hanya dicetak bila nilainya tidak nol; tanpa biaya, tabel persis seperti template.
         $biaya = array_filter([
-            'Discount' => -abs((float) $po->diskon_usd),
-            'VAT' => (float) $po->ppn_usd,
-            'Freight' => (float) $po->ongkir_usd,
-            'Adjustment' => (float) $po->adjustment_usd,
+            'Discount' => -abs((float) $po->diskon_valas),
+            'VAT' => (float) $po->ppn_valas,
+            'Freight' => (float) $po->ongkir_valas,
+            'Adjustment' => (float) $po->adjustment_valas,
         ], fn (float $nilai) => abs($nilai) >= 0.005);
         $total = $subtotal + array_sum($biaya);
     @endphp
@@ -91,8 +91,8 @@
                     <td class="nama">{{ $item->produk?->nama ?? '-' }}</td>
                     <td class="angka">{{ $qty($item->qtyBeli()) }}</td>
                     <td class="tengah">{{ $item->satuanBeliLabel() }}</td>
-                    <td class="angka">{{ $harga($item->harga_satuan_usd) }}</td>
-                    <td class="angka">{{ $uang($item->totalUsd()) }}</td>
+                    <td class="angka">{{ $harga($item->harga_satuan_valas) }}</td>
+                    <td class="angka">{{ $uang($item->totalValas()) }}</td>
                 </tr>
             @endforeach
             {{-- Template menyediakan minimal empat baris. --}}

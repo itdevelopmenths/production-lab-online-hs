@@ -15,19 +15,19 @@ class PurchasingHppImporService
     /** Kurs efektif Rp/USD, 4 desimal. */
     public function kursEfektif(PurchaseOrder $po): float
     {
-        $payments = $po->payments()->whereNotNull('nominal_usd')->orderBy('tanggal_bayar')->orderBy('created_at')->get();
-        $kursTerakhir = (float) ($payments->last()?->kurs_usd ?? $po->kurs_usd);
+        $payments = $po->payments()->whereNotNull('nominal_valas')->orderBy('tanggal_bayar')->orderBy('created_at')->get();
+        $kursTerakhir = (float) ($payments->last()?->kurs_valas ?? $po->kurs_valas);
 
         $rupiahTerbayar = (float) $payments->sum('nominal');
-        $nilaiSisa = $po->sisaUsd() * $kursTerakhir;
+        $nilaiSisa = $po->sisaValas() * $kursTerakhir;
 
-        return round(($rupiahTerbayar + $nilaiSisa) / (float) $po->grand_total_usd, 4);
+        return round(($rupiahTerbayar + $nilaiSisa) / (float) $po->grand_total_valas, 4);
     }
 
     /** Idempoten: PO yang kurs HPP-nya sudah terkunci, atau bukan PO impor ber-USD, tidak diubah. */
     public function kunci(PurchaseOrder $po): void
     {
-        if (! $po->hitungDalamUsd() || $po->kurs_hpp !== null || (float) $po->grand_total_usd <= 0) {
+        if (! $po->hitungDalamValas() || $po->kurs_hpp !== null || (float) $po->grand_total_valas <= 0) {
             return;
         }
 
@@ -40,7 +40,7 @@ class PurchasingHppImporService
             'qty_satuan_beli' => $item->qty_satuan_beli,
             'satuan_beli' => $item->satuan_beli,
             'faktor_konversi' => (float) $item->faktor_konversi,
-            'harga_total' => PurchasingImporService::keRupiah($item->totalUsd(), $kurs),
+            'harga_total' => PurchasingImporService::keRupiah($item->totalValas(), $kurs),
             'diskon' => (float) $item->diskon,
             'ppn' => (float) $item->ppn,
             'ongkir' => 0,
@@ -49,10 +49,10 @@ class PurchasingHppImporService
 
         $totals = $this->calculator->calculatePoTotals(
             $calcItems,
-            PurchasingImporService::keRupiah((float) $po->diskon_usd, $kurs),
-            PurchasingImporService::keRupiah((float) $po->ppn_usd, $kurs),
-            PurchasingImporService::keRupiah((float) $po->ongkir_usd, $kurs),
-            PurchasingImporService::keRupiah((float) $po->adjustment_usd, $kurs),
+            PurchasingImporService::keRupiah((float) $po->diskon_valas, $kurs),
+            PurchasingImporService::keRupiah((float) $po->ppn_valas, $kurs),
+            PurchasingImporService::keRupiah((float) $po->ongkir_valas, $kurs),
+            PurchasingImporService::keRupiah((float) $po->adjustment_valas, $kurs),
         );
 
         foreach ($items as $index => $item) {
@@ -65,7 +65,7 @@ class PurchasingHppImporService
             event: 'hpp_dikunci',
             actionTitle: 'HPP final PO '.$po->no_po.' dikunci dengan kurs Rp '.number_format($kurs, 4, ',', '.').' / USD',
             customChanges: ['kurs_hpp' => [null, $kurs]],
-            metadata: ['kurs_po' => (float) $po->kurs_usd, 'kurs_hpp' => $kurs],
+            metadata: ['kurs_po' => (float) $po->kurs_valas, 'kurs_hpp' => $kurs],
         );
     }
 }

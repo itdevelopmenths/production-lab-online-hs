@@ -70,12 +70,12 @@ class PurchasingPaymentService
                 }
             }
 
-            $usd = null;
+            $valas = null;
             $kurs = null;
 
-            if ($lockedPo->hitungDalamUsd()) {
+            if ($lockedPo->hitungDalamValas()) {
                 // PO impor: dibayar dalam USD dengan kurs bayar sendiri; lunas ditentukan dalam USD.
-                [$nominal, $usd, $kurs] = $this->nominalDalamUsd($lockedPo, $data, $skema);
+                [$nominal, $valas, $kurs] = $this->nominalDalamValas($lockedPo, $data, $skema);
             } else {
                 $totalNilai = round($lockedPo->totalNilai(), 2);
                 $totalDibayar = round((float) $lockedPo->payments()->sum('nominal'), 2);
@@ -120,13 +120,13 @@ class PurchasingPaymentService
                 'skema' => $skema,
                 'tanggal_bayar' => $data['tanggal_bayar'],
                 'nominal' => $nominal,
-                'nominal_usd' => $usd,
-                'kurs_usd' => $kurs,
+                'nominal_valas' => $valas,
+                'kurs_valas' => $kurs,
                 'bukti_file' => $data['bukti_file'] ?? null,
             ]);
 
             // Alokasikan ke termin jika ada
-            $this->allocatePaymentToTermins($lockedPo, $nominal, $data['termin_id'] ?? null, $usd, $kurs);
+            $this->allocatePaymentToTermins($lockedPo, $nominal, $data['termin_id'] ?? null, $valas, $kurs);
 
             // Refresh status pembayaran PO secara otoritatif
             $lockedPo->refreshStatusPembayaran();
@@ -146,40 +146,40 @@ class PurchasingPaymentService
      *
      * @return array{0: float, 1: float, 2: float} [nominal Rupiah, nominal USD, kurs bayar]
      */
-    private function nominalDalamUsd(PurchaseOrder $po, array $data, string $skema): array
+    private function nominalDalamValas(PurchaseOrder $po, array $data, string $skema): array
     {
-        $kurs = round((float) ($data['kurs_usd'] ?? 0), 2);
+        $kurs = round((float) ($data['kurs_valas'] ?? 0), 2);
         if ($kurs <= 0) {
             throw ValidationException::withMessages([
-                'kurs_usd' => 'Kurs bayar wajib diisi dan lebih dari 0 untuk PO impor.',
+                'kurs_valas' => 'Kurs bayar wajib diisi dan lebih dari 0 untuk PO impor.',
             ]);
         }
 
-        $sisa = $po->sisaUsd();
+        $sisa = $po->sisaValas();
         if ($sisa <= 0.001) {
             throw ValidationException::withMessages([
                 'nominal' => 'Purchase Order ini sudah lunas atau tidak memiliki sisa tagihan.',
             ]);
         }
 
-        $usd = round((float) ($data['nominal_usd'] ?? 0), 2);
-        if ($usd <= 0) {
+        $valas = round((float) ($data['nominal_valas'] ?? 0), 2);
+        if ($valas <= 0) {
             throw ValidationException::withMessages([
                 'nominal' => 'Nominal pembayaran (USD) wajib diisi untuk PO impor.',
             ]);
         }
 
-        if ($usd > $sisa + 0.001) {
+        if ($valas > $sisa + 0.001) {
             throw ValidationException::withMessages([
                 'nominal' => sprintf(
                     'Nominal pembayaran ($%s) melebihi sisa tagihan PO ($%s). Kelebihan bayar tidak diperbolehkan.',
-                    number_format($usd, 2),
+                    number_format($valas, 2),
                     number_format($sisa, 2)
                 ),
             ]);
         }
 
-        if (in_array($skema, ['pelunasan', 'cash'], true) && $usd < $sisa - 0.001) {
+        if (in_array($skema, ['pelunasan', 'cash'], true) && $valas < $sisa - 0.001) {
             throw ValidationException::withMessages([
                 'nominal' => sprintf(
                     "Skema '%s' harus melunasi sisa tagihan tepat sebesar $%s. Jika ingin mencicil sebagian, pilih skema 'Tempo' atau 'Termin'.",
@@ -189,23 +189,23 @@ class PurchasingPaymentService
             ]);
         }
 
-        return [PurchasingImporService::keRupiah($usd, $kurs), $usd, $kurs];
+        return [PurchasingImporService::keRupiah($valas, $kurs), $valas, $kurs];
     }
 
     private function terminMasihBerutang(PurchaseOrderTermin $termin): bool
     {
-        return $termin->nominal_usd !== null
-            ? $termin->sisaUsd() > 0.001
+        return $termin->nominal_valas !== null
+            ? $termin->sisaValas() > 0.001
             : $termin->sisaNominal() > 0.0001;
     }
 
     /**
      * Alokasikan nominal pembayaran ke termin-termin tagihan.
      */
-    public function allocatePaymentToTermins(PurchaseOrder $po, float $nominal, ?string $targetTerminId = null, ?float $usd = null, ?float $kurs = null): void
+    public function allocatePaymentToTermins(PurchaseOrder $po, float $nominal, ?string $targetTerminId = null, ?float $valas = null, ?float $kurs = null): void
     {
-        if ($usd !== null && $kurs !== null) {
-            $this->allocateUsdToTermins($po, $usd, $kurs, $targetTerminId);
+        if ($valas !== null && $kurs !== null) {
+            $this->allocateValasToTermins($po, $valas, $kurs, $targetTerminId);
 
             return;
         }
@@ -251,9 +251,9 @@ class PurchasingPaymentService
     }
 
     /** Alokasi USD ke termin: termin target dulu, sisanya berurutan. Rupiah termin bertambah sesuai kurs bayar. */
-    private function allocateUsdToTermins(PurchaseOrder $po, float $usd, float $kurs, ?string $targetTerminId): void
+    private function allocateValasToTermins(PurchaseOrder $po, float $valas, float $kurs, ?string $targetTerminId): void
     {
-        $sisa = $usd;
+        $sisa = $valas;
         $termins = $po->termins()->where('status', '!=', 'lunas')->orderBy('termin_ke')->get();
 
         if ($targetTerminId) {
@@ -265,12 +265,12 @@ class PurchasingPaymentService
                 break;
             }
 
-            $alokasi = min($sisa, $termin->sisaUsd());
+            $alokasi = min($sisa, $termin->sisaValas());
             if ($alokasi <= 0) {
                 continue;
             }
 
-            $termin->nominal_dibayar_usd = round((float) $termin->nominal_dibayar_usd + $alokasi, 2);
+            $termin->nominal_dibayar_valas = round((float) $termin->nominal_dibayar_valas + $alokasi, 2);
             $termin->nominal_dibayar = round((float) $termin->nominal_dibayar + PurchasingImporService::keRupiah($alokasi, $kurs), 2);
             $termin->updateStatusAutomatically();
             $termin->save();
@@ -343,7 +343,7 @@ class PurchasingPaymentService
                 'termin_ke' => $terminKe,
                 'tanggal_tempo' => $tempo,
                 'nominal_tagihan' => $tagihan,
-                'nominal_usd' => $row['nominal_usd'] ?? null,
+                'nominal_valas' => $row['nominal_valas'] ?? null,
                 'nominal_dibayar' => 0,
                 'status' => 'belum_lunas',
                 'keterangan' => $row['keterangan'] ?? "Termin {$terminKe}",

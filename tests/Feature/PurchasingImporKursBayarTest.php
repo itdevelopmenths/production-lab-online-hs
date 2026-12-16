@@ -6,6 +6,7 @@ use App\Models\KartuStok;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\AssertionFailedError;
 use Tests\Feature\Concerns\BuatPoImpor;
 use Tests\TestCase;
@@ -23,55 +24,63 @@ class PurchasingImporKursBayarTest extends TestCase
 
     public function test_grand_total_usd_is_stored_on_store_and_update_and_freight_change(): void
     {
-        $po = $this->storePo($this->payload(['kurs_usd' => 16000] + $this->biayaUsd()));
-        $this->assertSame(3710.5, (float) $po->grand_total_usd); // 3605 - 5 + 10 + 100 + 0,5
+        $po = $this->storePo($this->payload(['kurs_valas' => 16000] + $this->biayaValas()));
+        $this->assertSame(3710.5, (float) $po->grand_total_valas); // 3605 - 5 + 10 + 100 + 0,5
 
-        $this->actingAs($this->purchasing)->put(route('purchasing.update', $po), $this->payload(['kurs_usd' => 16000]))
+        $this->actingAs($this->purchasing)->put(route('purchasing.update', $po), $this->payload(['kurs_valas' => 16000]))
             ->assertSessionHasNoErrors();
-        $this->assertSame(3605.0, (float) $po->fresh()->grand_total_usd);
+        $this->assertSame(3605.0, (float) $po->fresh()->grand_total_valas);
 
         $po->update(['status' => 'disetujui']);
-        $this->actingAs($this->purchasing)->put(route('purchasing.invoice-eta', $po), ['ongkir_usd' => 100])
+        $this->actingAs($this->purchasing)->put(route('purchasing.invoice-eta', $po), ['ongkir_valas' => 100])
             ->assertSessionHasNoErrors();
-        $this->assertSame(3705.0, (float) $po->fresh()->grand_total_usd);
+        $this->assertSame(3705.0, (float) $po->fresh()->grand_total_valas);
     }
 
     public function test_local_po_has_no_usd_columns(): void
     {
         $lokal = Supplier::where('kategori', 'lokal')->firstOrFail();
-        $po = $this->storePo($this->payload(['kurs_usd' => null], ['harga_total' => 100000, 'harga_satuan_usd' => null], $lokal));
-        $this->assertNull($po->grand_total_usd);
+        $po = $this->storePo($this->payload(['kurs_valas' => null], ['harga_total' => 100000, 'harga_satuan_valas' => null], $lokal));
+        $this->assertNull($po->grand_total_valas);
     }
 
-    public function test_backfill_fills_legacy_import_po_so_it_still_balances(): void
+    public function test_migrasi_valas_mengisi_data_lama_tanpa_mengubah_nilai(): void
     {
         $po = $this->approve($this->storePo($this->payload($this->termin(1000, 2605))));
+        $lokal = $this->storePo($this->payload(['kurs_valas' => null], ['harga_total' => 100000, 'harga_satuan_valas' => null], Supplier::where('kategori', 'lokal')->firstOrFail()));
         $termin = $po->termins()->orderBy('termin_ke')->firstOrFail();
-        $po->payments()->create(['skema' => 'termin', 'tanggal_bayar' => '2026-12-15', 'nominal' => 16000000, 'nominal_usd' => 1000]);
-        $termin->update(['nominal_dibayar' => 16000000, 'nominal_usd' => null]);
-        $po->update(['grand_total_usd' => null]);
+        $po->payments()->create(['skema' => 'termin', 'tanggal_bayar' => '2026-12-15', 'nominal' => 16000000, 'nominal_valas' => 1000]);
+        $termin->update(['nominal_dibayar' => 16000000, 'nominal_valas' => null]);
+        $po->update(['grand_total_valas' => null]);
 
-        $migrasi = require database_path('migrations/2026_12_16_000001_add_kurs_bayar_impor.php');
-        $isi = new \ReflectionMethod($migrasi, 'isiDataLama');
-        $isi->invoke($migrasi);
+        $baru = require database_path('migrations/2026_12_16_000004_ganti_kolom_usd_ke_valas.php');
+        $baru->down();
+        $lama = require database_path('migrations/2026_12_16_000001_add_kurs_bayar_impor.php');
+        (new \ReflectionMethod($lama, 'isiDataLama'))->invoke($lama);
+        $baru->up();
 
-        $this->assertSame(3605.0, (float) $po->fresh()->grand_total_usd);
-        $this->assertSame(16000.0, (float) $po->payments()->firstOrFail()->kurs_usd);
-        $this->assertSame([1000.0, 1000.0], [(float) $termin->fresh()->nominal_usd, (float) $termin->fresh()->nominal_dibayar_usd]);
+        $this->assertSame(3605.0, (float) $po->fresh()->grand_total_valas);
+        $this->assertSame(16000.0, (float) $po->payments()->firstOrFail()->kurs_valas);
+        $this->assertSame([1000.0, 1000.0], [(float) $termin->fresh()->nominal_valas, (float) $termin->fresh()->nominal_dibayar_valas]);
+        $this->assertSame('USD', DB::table('purchase_orders')->where('id', $po->id)->value('mata_uang'));
+        $this->assertNull(DB::table('purchase_orders')->where('id', $lokal->id)->value('mata_uang'));
+        $item = $po->items()->firstOrFail();
+        $this->assertSame([3605.0, 5.15], [(float) $item->harga_total_valas, (float) $item->harga_satuan_valas]);
+        $this->assertNull($lokal->items()->firstOrFail()->harga_total_valas);
     }
 
-    public function test_each_payment_keeps_its_own_kurs_and_po_is_settled_in_usd(): void
+    public function test_each_payment_keeps_its_own_kurs_and_po_is_settled_in_valas(): void
     {
         $po = $this->approve($this->storePo($this->payload($this->termin(1000, 2605))));
         $t = $po->termins()->orderBy('termin_ke')->get();
 
-        $this->bayar($po, ['nominal_usd' => 1000, 'kurs_usd' => 16500, 'termin_id' => $t[0]->id])->assertSessionHasNoErrors();
-        $this->bayar($po, ['nominal_usd' => 2605, 'kurs_usd' => 15800, 'termin_id' => $t[1]->id])->assertSessionHasNoErrors();
+        $this->bayar($po, ['nominal_valas' => 1000, 'kurs_valas' => 16500, 'termin_id' => $t[0]->id])->assertSessionHasNoErrors();
+        $this->bayar($po, ['nominal_valas' => 2605, 'kurs_valas' => 15800, 'termin_id' => $t[1]->id])->assertSessionHasNoErrors();
 
         $this->assertSame([16500000.0, 41159000.0], $po->payments()->orderBy('nominal')->get()->map(fn ($p) => (float) $p->nominal)->all());
         $po->refresh();
         $this->assertSame('lunas', $po->status_pembayaran);
-        $this->assertSame(0.0, $po->sisaUsd());
+        $this->assertSame(0.0, $po->sisaValas());
         $this->assertSame(-21000.0, $po->selisihKurs()); // +500.000 dan -521.000 terhadap kurs PO 16.000
         $this->assertSame(['lunas', 'lunas'], $po->termins()->orderBy('termin_ke')->pluck('status')->all());
     }
@@ -80,7 +89,7 @@ class PurchasingImporKursBayarTest extends TestCase
     {
         $po = $this->poTerminGanjil();
         foreach ($po->termins()->orderBy('termin_ke')->get() as $termin) {
-            $this->bayar($po, ['nominal_usd' => 1202.53, 'kurs_usd' => 16300, 'termin_id' => $termin->id])->assertSessionHasNoErrors();
+            $this->bayar($po, ['nominal_valas' => 1202.53, 'kurs_valas' => 16300, 'termin_id' => $termin->id])->assertSessionHasNoErrors();
         }
 
         $this->assertSame(58803717.0, (float) $po->payments()->sum('nominal'));
@@ -91,9 +100,9 @@ class PurchasingImporKursBayarTest extends TestCase
     {
         $po = $this->approve($this->storePo($this->payload(['skema_bayar' => 'tempo', 'tanggal_tempo' => '2027-01-07'])));
         foreach ([null, 0, -1] as $kurs) {
-            $this->bayar($po, ['skema' => 'tempo', 'nominal_usd' => 100, 'kurs_usd' => $kurs])->assertSessionHasErrors('kurs_usd');
+            $this->bayar($po, ['skema' => 'tempo', 'nominal_valas' => 100, 'kurs_valas' => $kurs])->assertSessionHasErrors('kurs_valas');
         }
-        $this->bayar($po, ['skema' => 'tempo', 'nominal_usd' => 3605.01, 'kurs_usd' => 16000])
+        $this->bayar($po, ['skema' => 'tempo', 'nominal_valas' => 3605.01, 'kurs_valas' => 16000])
             ->assertSessionHasErrors(['nominal' => 'Nominal pembayaran ($3,605.01) melebihi sisa tagihan PO ($3,605.00). Kelebihan bayar tidak diperbolehkan.']);
         $this->assertSame(0, $po->payments()->count());
     }
@@ -102,15 +111,15 @@ class PurchasingImporKursBayarTest extends TestCase
     {
         $po = $this->storePo($this->payload());
         $po->update(['status' => 'dibatalkan']);
-        $this->assertSame(0.0, $po->fresh()->sisaUsd());
+        $this->assertSame(0.0, $po->fresh()->sisaValas());
     }
 
     /** Bayar $100 kurs 16.400 (10 Des), lalu $100 kurs 16.000 (12 Des); sisa $325. */
     private function poHppDenganDuaPembayaran(): PurchaseOrder
     {
         $po = $this->poHpp();
-        $this->bayar($po, ['skema' => 'tempo', 'nominal_usd' => 100, 'kurs_usd' => 16400, 'tanggal_bayar' => '2026-12-10'])->assertSessionHasNoErrors();
-        $this->bayar($po, ['skema' => 'tempo', 'nominal_usd' => 100, 'kurs_usd' => 16000, 'tanggal_bayar' => '2026-12-12'])->assertSessionHasNoErrors();
+        $this->bayar($po, ['skema' => 'tempo', 'nominal_valas' => 100, 'kurs_valas' => 16400, 'tanggal_bayar' => '2026-12-10'])->assertSessionHasNoErrors();
+        $this->bayar($po, ['skema' => 'tempo', 'nominal_valas' => 100, 'kurs_valas' => 16000, 'tanggal_bayar' => '2026-12-12'])->assertSessionHasNoErrors();
 
         return $po;
     }
@@ -130,7 +139,7 @@ class PurchasingImporKursBayarTest extends TestCase
     {
         $po = $this->poHppDenganDuaPembayaran();
         $this->selesaikanSampaiStage8($po);
-        $this->bayar($po, ['skema' => 'tempo', 'nominal_usd' => 325, 'kurs_usd' => 17000])->assertSessionHasNoErrors();
+        $this->bayar($po, ['skema' => 'tempo', 'nominal_valas' => 325, 'kurs_valas' => 17000])->assertSessionHasNoErrors();
 
         $this->assertSame(8440.0, (float) $po->items()->firstOrFail()->hpp_per_satuan);
         $this->assertSame(16076.1905, (float) $po->fresh()->kurs_hpp);
@@ -157,9 +166,9 @@ class PurchasingImporKursBayarTest extends TestCase
     public function test_lists_show_usd_for_import_and_rupiah_for_local(): void
     {
         $impor = $this->approve($this->storePo($this->payload(['skema_bayar' => 'tempo', 'tanggal_tempo' => '2027-01-07'])));
-        $this->bayar($impor, ['skema' => 'tempo', 'nominal_usd' => 1000, 'kurs_usd' => 16000])->assertSessionHasNoErrors();
+        $this->bayar($impor, ['skema' => 'tempo', 'nominal_valas' => 1000, 'kurs_valas' => 16000])->assertSessionHasNoErrors();
 
-        $lokal = $this->storePo($this->payload(['kurs_usd' => null], ['harga_total' => 100000, 'harga_satuan_usd' => null], Supplier::where('kategori', 'lokal')->firstOrFail()));
+        $lokal = $this->storePo($this->payload(['kurs_valas' => null], ['harga_total' => 100000, 'harga_satuan_valas' => null], Supplier::where('kategori', 'lokal')->firstOrFail()));
 
         $ap = collect($this->actingAs($this->manager)->getJson(route('purchasing.data-ap').'?draw=1&start=0&length=50')->assertOk()->json('data'));
         $baris = $ap->firstWhere('no_po', $impor->no_po);
@@ -182,7 +191,7 @@ class PurchasingImporKursBayarTest extends TestCase
 
     public function test_detail_shows_usd_everywhere_except_hpp(): void
     {
-        $po = $this->approve($this->storePo($this->payload($this->biayaUsd())));
+        $po = $this->approve($this->storePo($this->payload($this->biayaValas())));
         $html = $this->actingAs($this->manager)->get(route('purchasing.show', $po))->assertOk()->getContent();
         $teks = html_entity_decode(strip_tags($html));
 
@@ -197,10 +206,10 @@ class PurchasingImporKursBayarTest extends TestCase
     {
         $po = $this->approve($this->storePo($this->payload(['skema_bayar' => 'tempo', 'tanggal_tempo' => '2027-01-07'])));
         $po->update(['status' => 'disetujui']);
-        $this->bayar($po, ['skema' => 'tempo', 'nominal_usd' => 500, 'kurs_usd' => 16400]);
+        $this->bayar($po, ['skema' => 'tempo', 'nominal_valas' => 500, 'kurs_valas' => 16400]);
 
         $this->actingAs($this->manager)->get(route('purchasing.show', $po))->assertOk()
-            ->assertSee('name="kurs_usd"', false)
+            ->assertSee('name="kurs_valas"', false)
             ->assertSee('value="16400"', false)
             ->assertSee('kurs Rp 16.400', false)
             ->assertSee('$500.00');
@@ -212,7 +221,7 @@ class PurchasingImporKursBayarTest extends TestCase
         $po->update(['status' => 'disetujui']);
 
         $this->actingAs($this->manager)->get(route('purchasing.show', $po))->assertOk()
-            ->assertSee('name="kurs_usd"', false)
+            ->assertSee('name="kurs_valas"', false)
             ->assertSee('value="16000"', false);
     }
 }

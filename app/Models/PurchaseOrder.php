@@ -40,13 +40,14 @@ class PurchaseOrder extends Model
         'grand_total',
         'status_pembayaran',
         'catatan',
-        'kurs_usd',
-        'grand_total_usd',
+        'mata_uang',
+        'kurs_valas',
+        'grand_total_valas',
         'kurs_hpp',
-        'diskon_usd',
-        'ppn_usd',
-        'ongkir_usd',
-        'adjustment_usd',
+        'diskon_valas',
+        'ppn_valas',
+        'ongkir_valas',
+        'adjustment_valas',
     ];
 
     protected $casts = [
@@ -62,13 +63,13 @@ class PurchaseOrder extends Model
         'ongkos_kirim' => 'decimal:2',
         'adjustment' => 'decimal:2',
         'grand_total' => 'decimal:2',
-        'kurs_usd' => 'decimal:2',
-        'grand_total_usd' => 'decimal:2',
+        'kurs_valas' => 'decimal:2',
+        'grand_total_valas' => 'decimal:2',
         'kurs_hpp' => 'decimal:4',
-        'diskon_usd' => 'decimal:2',
-        'ppn_usd' => 'decimal:2',
-        'ongkir_usd' => 'decimal:2',
-        'adjustment_usd' => 'decimal:2',
+        'diskon_valas' => 'decimal:2',
+        'ppn_valas' => 'decimal:2',
+        'ongkir_valas' => 'decimal:2',
+        'adjustment_valas' => 'decimal:2',
     ];
 
     public const STATUS = ['draft', 'berjalan', 'diajukan', 'disetujui', 'dikirim_ke_gudang', 'selesai', 'dibatalkan'];
@@ -272,69 +273,69 @@ class PurchaseOrder extends Model
     }
 
     /** Saldo dihitung dalam USD (bukan Rupiah) untuk PO impor yang punya kurs dan total USD. */
-    public function hitungDalamUsd(): bool
+    public function hitungDalamValas(): bool
     {
-        return $this->pakaiUsd() && $this->grand_total_usd !== null;
+        return $this->pakaiValas() && $this->grand_total_valas !== null;
     }
 
-    public function dibayarUsd(): float
+    public function dibayarValas(): float
     {
-        if (array_key_exists('total_dibayar_usd', $this->attributes)) {
-            return (float) ($this->attributes['total_dibayar_usd'] ?? 0);
+        if (array_key_exists('total_dibayar_valas', $this->attributes)) {
+            return (float) ($this->attributes['total_dibayar_valas'] ?? 0);
         }
 
         if ($this->relationLoaded('payments')) {
-            return (float) $this->payments->sum('nominal_usd');
+            return (float) $this->payments->sum('nominal_valas');
         }
 
-        return (float) $this->payments()->sum('nominal_usd');
+        return (float) $this->payments()->sum('nominal_valas');
     }
 
-    public function sisaUsd(): float
+    public function sisaValas(): float
     {
         if ($this->status === 'dibatalkan') {
             return 0.0;
         }
 
-        return max(0, round((float) $this->grand_total_usd - $this->dibayarUsd(), 2));
+        return max(0, round((float) $this->grand_total_valas - $this->dibayarValas(), 2));
     }
 
     /** Selisih Rupiah aktual terhadap kurs PO; positif = Rupiah yang keluar lebih besar dari estimasi. */
     public function selisihKurs(): float
     {
         $payments = $this->relationLoaded('payments') ? $this->payments : $this->payments()->get();
-        $kursPo = (float) $this->kurs_usd;
+        $kursPo = (float) $this->kurs_valas;
 
-        return round($payments->whereNotNull('nominal_usd')->sum(
-            fn ($p) => (float) $p->nominal - PurchasingImporService::keRupiah((float) $p->nominal_usd, $kursPo)
+        return round($payments->whereNotNull('nominal_valas')->sum(
+            fn ($p) => (float) $p->nominal - PurchasingImporService::keRupiah((float) $p->nominal_valas, $kursPo)
         ), 2);
     }
 
     /** Label uang untuk daftar dan detail: USD untuk PO impor ber-kurs, Rupiah untuk lainnya. */
     public function totalLabel(): string
     {
-        return $this->hitungDalamUsd()
-            ? $this->formatUsd((float) $this->grand_total_usd)
+        return $this->hitungDalamValas()
+            ? $this->formatValas((float) $this->grand_total_valas)
             : $this->formatRupiah($this->totalNilai());
     }
 
     public function dibayarLabel(): string
     {
-        return $this->hitungDalamUsd()
-            ? $this->formatUsd($this->dibayarUsd())
+        return $this->hitungDalamValas()
+            ? $this->formatValas($this->dibayarValas())
             : $this->formatRupiah($this->totalDibayar());
     }
 
     public function sisaLabel(): string
     {
-        return $this->hitungDalamUsd()
-            ? $this->formatUsd($this->sisaUsd())
+        return $this->hitungDalamValas()
+            ? $this->formatValas($this->sisaValas())
             : $this->formatRupiah($this->sisaTagihan());
     }
 
-    private function formatUsd(float $usd): string
+    private function formatValas(float $valas): string
     {
-        return '$'.number_format($usd, 2);
+        return '$'.number_format($valas, 2);
     }
 
     private function formatRupiah(float $rupiah): string
@@ -344,11 +345,11 @@ class PurchaseOrder extends Model
 
     public function isLunas(): bool
     {
-        if ($this->hitungDalamUsd()) {
+        if ($this->hitungDalamValas()) {
             return $this->status !== 'dibatalkan'
                 && $this->status_pembayaran !== 'batal'
-                && $this->sisaUsd() <= 0.001
-                && (float) $this->grand_total_usd > 0;
+                && $this->sisaValas() <= 0.001
+                && (float) $this->grand_total_valas > 0;
         }
 
         return $this->status !== 'dibatalkan'
@@ -450,21 +451,21 @@ class PurchaseOrder extends Model
      * PO yang masih draft memakai halaman Edit PO penuh.
      */
     /** PO impor yang punya kurs: semua uang diinput dan ditampilkan dalam USD. */
-    public function pakaiUsd(): bool
+    public function pakaiValas(): bool
     {
-        return (float) $this->kurs_usd > 0;
+        return (float) $this->kurs_valas > 0;
     }
 
-    public function keUsd(float $rupiah): float
+    public function keValas(float $rupiah): float
     {
-        return round($rupiah / (float) $this->kurs_usd, 2);
+        return round($rupiah / (float) $this->kurs_valas, 2);
     }
 
     /** Nilai Rupiah tersimpan dalam mata uang PO: "$1,000.00" atau "Rp 16.000.000". */
     public function uang(float $rupiah): string
     {
-        return $this->pakaiUsd()
-            ? '$'.number_format($this->keUsd($rupiah), 2)
+        return $this->pakaiValas()
+            ? '$'.number_format($this->keValas($rupiah), 2)
             : 'Rp '.number_format($rupiah, 0, ',', '.');
     }
 
@@ -512,7 +513,7 @@ class PurchaseOrder extends Model
         }
 
         return $this->alasanUmumTidakBisaCetak()
-            ?? ($this->items->contains(fn ($item) => $item->harga_satuan_usd === null)
+            ?? ($this->items->contains(fn ($item) => $item->harga_satuan_valas === null)
                 ? 'Harga USD belum diisi untuk semua item PO ini.'
                 : null);
     }
@@ -572,8 +573,8 @@ class PurchaseOrder extends Model
         $total = $this->totalNilai();
         $dibayar = $this->totalDibayar();
 
-        $lunas = $this->hitungDalamUsd()
-            ? $this->sisaUsd() <= 0.001 && (float) $this->grand_total_usd > 0
+        $lunas = $this->hitungDalamValas()
+            ? $this->sisaValas() <= 0.001 && (float) $this->grand_total_valas > 0
             : $dibayar >= $total && $total > 0;
 
         if ($lunas) {

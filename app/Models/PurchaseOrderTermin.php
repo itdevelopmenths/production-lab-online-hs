@@ -15,9 +15,9 @@ class PurchaseOrderTermin extends Model
         'termin_ke',
         'tanggal_tempo',
         'nominal_tagihan',
-        'nominal_usd',
+        'nominal_valas',
         'nominal_dibayar',
-        'nominal_dibayar_usd',
+        'nominal_dibayar_valas',
         'status',
         'keterangan',
     ];
@@ -27,8 +27,8 @@ class PurchaseOrderTermin extends Model
         'tanggal_tempo' => 'date',
         'nominal_tagihan' => 'decimal:2',
         'nominal_dibayar' => 'decimal:2',
-        'nominal_usd' => 'decimal:2',
-        'nominal_dibayar_usd' => 'decimal:2',
+        'nominal_valas' => 'decimal:2',
+        'nominal_dibayar_valas' => 'decimal:2',
     ];
 
     public const STATUS = ['belum_lunas', 'parsial', 'lunas', 'overdue'];
@@ -48,9 +48,9 @@ class PurchaseOrderTermin extends Model
         return $this->status !== 'lunas' && $this->tanggal_tempo->isPast() && ! $this->tanggal_tempo->isToday();
     }
 
-    public function sisaUsd(): float
+    public function sisaValas(): float
     {
-        return max(0, round((float) $this->nominal_usd - (float) $this->nominal_dibayar_usd, 2));
+        return max(0, round((float) $this->nominal_valas - (float) $this->nominal_dibayar_valas, 2));
     }
 
     public function updateStatusAutomatically(): void
@@ -58,8 +58,8 @@ class PurchaseOrderTermin extends Model
         $tagihan = (float) $this->nominal_tagihan;
         $dibayar = (float) $this->nominal_dibayar;
 
-        $lunas = $this->nominal_usd !== null
-            ? $this->sisaUsd() <= 0.001 && (float) $this->nominal_usd > 0
+        $lunas = $this->nominal_valas !== null
+            ? $this->sisaValas() <= 0.001 && (float) $this->nominal_valas > 0
             : $dibayar >= $tagihan && $tagihan > 0;
 
         if ($lunas) {
