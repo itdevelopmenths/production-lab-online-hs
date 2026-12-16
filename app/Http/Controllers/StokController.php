@@ -645,7 +645,8 @@ class StokController extends Controller
         $user = auth()->user();
         $gudangs = $this->locationScope->getAccessibleGudangs($user);
         $selectedGudangId = $request->query('gudang_id');
-        $selectedGudang = $selectedGudangId ? Gudang::find($selectedGudangId) : null;
+        // Diambil dari daftar yang sudah di-scope, agar nama gudang di luar akses tidak tampil.
+        $selectedGudang = $gudangs->firstWhere('id', (int) $selectedGudangId);
         [$dari, $sampai] = $this->rentangTanggal($request);
 
         return view('stok.ledger', compact('produk', 'gudangs', 'selectedGudangId', 'selectedGudang', 'dari', 'sampai'));
@@ -655,10 +656,12 @@ class StokController extends Controller
     {
         $this->authorize('stok.ledger.view');
         [$dari, $sampai] = $this->rentangTanggal($request);
+        $allowedGudangIds = $this->locationScope->getAccessibleWarehouseIds(auth()->user());
 
         $query = KartuStok::query()->where('produk_id', $produk->id)
             ->select('kartu_stok.*')
             ->with('gudang:id,nama')
+            ->when($allowedGudangIds !== null, fn ($q) => $q->whereIn('kartu_stok.gudang_id', $allowedGudangIds))
             ->when($request->filled('gudang_id'), function ($q) use ($request) {
                 $q->where('kartu_stok.gudang_id', $request->gudang_id);
             })
