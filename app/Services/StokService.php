@@ -29,9 +29,9 @@ class StokService
     /**
      * Catat mutasi masuk (in). Menambah saldo gudang + append kartu stok.
      */
-    public function masuk(int $produkId, int $gudangId, float $qty, string $referensiTipe, string|int|null $referensiId = null, ?string $catatan = null, ?Carbon $tanggal = null, ?LapisanKonteks $lapisan = null, ?LokasiKonteks $lokasi = null, bool $isFree = false): KartuStok
+    public function masuk(int $produkId, int $gudangId, float $qty, string $referensiTipe, string|int|null $referensiId = null, ?string $catatan = null, ?Carbon $tanggal = null, ?LapisanKonteks $lapisan = null, ?LokasiKonteks $lokasi = null, bool $isFree = false, ?float $hppSatuan = null): KartuStok
     {
-        return $this->post('in', $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal, lapisan: $lapisan, lokasi: $lokasi, isFree: $isFree);
+        return $this->post('in', $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal, lapisan: $lapisan, lokasi: $lokasi, isFree: $isFree, hppSatuan: $hppSatuan);
     }
 
     /**
@@ -81,16 +81,20 @@ class StokService
         return $stok ? (float) $stok->qty_saat_ini : 0.0;
     }
 
-    private function post(string $tipe, int $produkId, int $gudangId, float $qty, string $referensiTipe, string|int|null $referensiId = null, ?string $catatan = null, ?Carbon $tanggal = null, ?LapisanKonteks $lapisan = null, ?LokasiKonteks $lokasi = null, bool $isFree = false): KartuStok
+    private function post(string $tipe, int $produkId, int $gudangId, float $qty, string $referensiTipe, string|int|null $referensiId = null, ?string $catatan = null, ?Carbon $tanggal = null, ?LapisanKonteks $lapisan = null, ?LokasiKonteks $lokasi = null, bool $isFree = false, ?float $hppSatuan = null): KartuStok
     {
         if ($qty <= 0) {
             throw new RuntimeException('Qty mutasi stok harus lebih dari 0.');
         }
 
-        return DB::transaction(function () use ($tipe, $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal, $lapisan, $lokasi, $isFree) {
+        return DB::transaction(function () use ($tipe, $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal, $lapisan, $lokasi, $isFree, $hppSatuan) {
             $row = DB::table('stok')->lockForUpdate()
                 ->where('produk_id', $produkId)->where('gudang_id', $gudangId)->first();
             $saldo = $row ? (float) $row->qty_saat_ini : 0.0;
+
+            if ($referensiTipe === 'stok_awal' && KartuStok::where('produk_id', $produkId)->where('gudang_id', $gudangId)->where('referensi_tipe', 'stok_awal')->exists()) {
+                throw new RuntimeException('Stok Awal untuk barang ini di gudang ini sudah pernah dicatat.');
+            }
 
             // Produk jadi: bulatkan 2 desimal seperti kolom stok/kartu_stok (PostgreSQL membulatkan saat tulis,
             // SQLite tidak), agar lapisan FIFO bergerak persis sebesar yang tersimpan di ledger.
@@ -124,6 +128,7 @@ class StokService
                 'tipe' => $tipe,
                 'is_free' => $isFree,
                 'qty' => $qty,
+                'hpp_satuan' => $hppSatuan,
                 'saldo_setelah' => $saldoBaru,
                 'referensi_tipe' => $referensiTipe,
                 'referensi_id' => $referensiId,
@@ -150,9 +155,12 @@ class StokService
     }
 
     /**
-     * Average HPP global per produk dari PO yang barangnya benar-benar diterima, satu nilai untuk semua gudang:
+     * Average HPP global per produk, satu nilai untuk semua gudang:
      *
      *   HPP Average = Σ (hpp_per_satuan × qty_dibayar) ÷ Σ qty_dibayar
+     *
+     * Sumbernya PO yang barangnya benar-benar diterima, ditambah Stok Awal dan Mutasi Masuk yang diisi harga
+     * (kartu_stok.hpp_satuan; mutasi tanpa harga dan barang free tidak dibobot).
      *
      * - Bobot = qty_diterima dari dokumen barang datang berstatus `diposting` (bukan qty pesanan),
      *   sehingga barang yang kurang kirim tidak menurunkan HPP.
@@ -161,18 +169,43 @@ class StokService
      * - Barang free tidak ikut dibobot, sehingga tidak menurunkan HPP (lihat penerimaanPoPerProduk).
      * - Baris berharga yang HPP-nya belum terhitung (data lama) juga tidak dibobot.
      *
-     * @param  array<int>  $produkIds  Jika kosong, hitung untuk seluruh produk yang punya PO
+     * @param  array<int>  $produkIds  Jika kosong, hitung untuk seluruh produk yang punya harga
      * @return array<int, float> [produk_id => hpp_average]
      */
     public function averagePoHppMap(array $produkIds = []): array
     {
-        $result = [];
+        $nilai = [];
+        $qty = [];
         foreach ($this->penerimaanPoPerProduk($produkIds) as $row) {
-            $qty = (float) $row->qty_berharga;
-            if ($qty > 0) {
-                $avg = round((float) $row->total_nilai / $qty, 4);
+            $id = (int) $row->produk_id;
+            $nilai[$id] = (float) $row->total_nilai;
+            $qty[$id] = (float) $row->qty_berharga;
+        }
+
+        $mutasi = DB::table('kartu_stok')
+            ->where('tipe', 'in')
+            ->whereIn('referensi_tipe', ['mutasi_manual', 'stok_awal'])
+            ->where('hpp_satuan', '>', 0)
+            ->where('is_free', false)
+            ->when(! empty($produkIds), fn ($q) => $q->whereIn('produk_id', $produkIds))
+            ->groupBy('produk_id')
+            ->select('produk_id')
+            ->selectRaw('SUM(hpp_satuan * qty) as total_nilai')
+            ->selectRaw('SUM(qty) as total_qty')
+            ->get();
+
+        foreach ($mutasi as $row) {
+            $id = (int) $row->produk_id;
+            $nilai[$id] = ($nilai[$id] ?? 0) + (float) $row->total_nilai;
+            $qty[$id] = ($qty[$id] ?? 0) + (float) $row->total_qty;
+        }
+
+        $result = [];
+        foreach ($qty as $id => $jumlah) {
+            if ($jumlah > 0) {
+                $avg = round($nilai[$id] / $jumlah, 4);
                 if ($avg > 0) {
-                    $result[(int) $row->produk_id] = $avg;
+                    $result[$id] = $avg;
                 }
             }
         }
@@ -185,7 +218,7 @@ class StokService
      *
      *   porsi_bayar = masuk_bayar ÷ (masuk_bayar + masuk_free)
      *
-     * Dari seluruh riwayat: penerimaan PO, Mutasi Manual / opname masuk, dan hasil batch produk jadi.
+     * Dari seluruh riwayat: penerimaan PO, Stok Awal, Mutasi Manual / opname masuk, dan hasil batch produk jadi.
      * Transfer, retur, dan sisa produksi bahan tidak dihitung karena hanya memindahkan barang yang sudah dimiliki.
      *
      * @param  array<int>  $produkIds  Jika kosong, hitung untuk seluruh produk
@@ -205,7 +238,7 @@ class StokService
             ->join('produk as p', 'p.id', '=', 'k.produk_id')
             ->where('k.tipe', 'in')
             ->where(function ($q) {
-                $q->where('k.referensi_tipe', 'mutasi_manual')
+                $q->whereIn('k.referensi_tipe', ['mutasi_manual', 'stok_awal'])
                     ->orWhere(fn ($batch) => $batch->where('k.referensi_tipe', 'batch_produksi')->where('p.tipe', 'produk_jadi'));
             })
             ->when(! empty($produkIds), fn ($q) => $q->whereIn('k.produk_id', $produkIds))

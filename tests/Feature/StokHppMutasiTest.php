@@ -1,0 +1,100 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Gudang;
+use App\Models\KartuStok;
+use App\Models\Produk;
+use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderItem;
+use App\Models\Supplier;
+use App\Models\User;
+use App\Services\StokService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use RuntimeException;
+use Tests\TestCase;
+
+class StokHppMutasiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Produk $alkohol;
+
+    private Gudang $pusat;
+
+    private StokService $stok;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed();
+        $this->actingAs(User::where('email', 'manager@heavenscent.id')->firstOrFail());
+
+        $this->alkohol = Produk::where('sku', 'ALK-01')->firstOrFail();
+        $this->pusat = Gudang::where('kode', 'GD-PUSAT')->firstOrFail();
+        $this->stok = app(StokService::class);
+        KartuStok::where('produk_id', $this->alkohol->id)->delete();
+    }
+
+    private function poSelesai(float $qty, float $hpp): void
+    {
+        $po = PurchaseOrder::create([
+            'no_po' => 'PO-HPP-1', 'supplier_id' => Supplier::where('kategori', 'lokal')->value('id'),
+            'gudang_id' => $this->pusat->id, 'tanggal' => now()->toDateString(), 'status' => 'selesai',
+            'stage_aktif' => 'perencanaan', 'status_pembayaran' => 'belum_lunas', 'skema_bayar' => 'cash',
+            'subtotal_produk' => $qty * $hpp, 'grand_total' => $qty * $hpp, 'created_by' => auth()->id(),
+        ]);
+        PurchaseOrderItem::create([
+            'po_id' => $po->id, 'produk_id' => $this->alkohol->id,
+            'qty' => $qty, 'harga_total' => $qty * $hpp, 'hpp_per_satuan' => $hpp,
+        ]);
+    }
+
+    private function catat(string $referensi, float $qty, ?float $hpp = null, bool $free = false): void
+    {
+        $this->stok->masuk($this->alkohol->id, $this->pusat->id, $qty, $referensi, isFree: $free, hppSatuan: $hpp);
+    }
+
+    private function rataRata(): float
+    {
+        return $this->stok->averagePoHppMap([$this->alkohol->id])[$this->alkohol->id] ?? 0.0;
+    }
+
+    public function test_rata_rata_menghitung_stok_awal_dan_masuk_berharga(): void
+    {
+        $this->poSelesai(100, 500);
+        $this->catat('stok_awal', 100, 700);
+        $this->assertEquals(600.0, $this->rataRata());
+
+        $this->catat('mutasi_manual', 200, 600);
+        $this->assertEquals(600.0, $this->rataRata());
+
+        $this->catat('mutasi_manual', 50);            // tanpa harga
+        $this->catat('mutasi_manual', 50, 9999, true); // free
+        $this->stok->keluar($this->alkohol->id, $this->pusat->id, 150, 'mutasi_manual');
+        $this->assertEquals(600.0, $this->rataRata());
+    }
+
+    public function test_porsi_bayar_menghitung_stok_awal_sebagai_dibayar(): void
+    {
+        $this->catat('stok_awal', 100, 500);
+        $this->catat('mutasi_manual', 100, free: true);
+
+        $this->assertEquals(0.5, $this->stok->porsiBayarMap([$this->alkohol->id])[$this->alkohol->id]);
+    }
+
+    public function test_stok_awal_hanya_sekali_per_barang_per_gudang(): void
+    {
+        $this->catat('stok_awal', 10, 500);
+        $saldo = $this->stok->saldo($this->alkohol->id, $this->pusat->id);
+
+        try {
+            $this->catat('stok_awal', 10, 500);
+            $this->fail('Stok Awal kedua harus ditolak.');
+        } catch (RuntimeException $e) {
+            $this->assertSame('Stok Awal untuk barang ini di gudang ini sudah pernah dicatat.', $e->getMessage());
+        }
+
+        $this->assertEquals($saldo, $this->stok->saldo($this->alkohol->id, $this->pusat->id));
+    }
+}
