@@ -55,6 +55,18 @@ class PindahRakStokTest extends TestCase
         $this->assertStringNotContainsString('Pindah Rak', $this->aksiBaris($produk->sku));
     }
 
+    public function test_info_lokasi_menandai_rak_yang_terisi(): void
+    {
+        $this->isi($this->binA, 5, produk: $this->produkRak('B-RAK-2'));
+
+        $lokasi = $this->getJson(route('stok.lokasi-info', ['produk_id' => $this->botol->id, 'gudang_id' => $this->pusat->id]))
+            ->assertOk()->json('lokasi');
+        $rak = collect($lokasi)->where('tipe', 'simpan')->map(fn (array $l) => [$l['kode'], (bool) $l['terisi']])->values()->all();
+
+        // Rak berisi barang lain tetap dihitung terisi.
+        $this->assertSame([['RB01-L01-B01', true], ['RB01-L01-B02', false]], $rak);
+    }
+
     public function test_tanpa_izin_pindah_lokasi_tanpa_tombol_dan_modal(): void
     {
         $this->isi($this->rcv, 100);

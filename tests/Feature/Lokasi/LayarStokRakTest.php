@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\Lokasi\BacaCsv;
 use App\Services\Lokasi\LokasiKonteks;
 use App\Services\Lokasi\LokasiRingkasanService;
+use App\Services\Lokasi\LokasiService;
 use App\Services\StokService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -61,6 +62,24 @@ class LayarStokRakTest extends TestCase
             $this->get(route('stok.lokasi.index', ['tab' => $tab]))->assertOk()->assertSee('Stok per Rak')->assertSee('Export CSV');
         }
         $this->get(route('stok.index'))->assertOk()->assertSee('Belum Ditempatkan');
+    }
+
+    public function test_tujuan_pindah_mendahulukan_rak_kosong_dan_menandai_yang_terisi(): void
+    {
+        $this->isi($this->binA, 5);
+        // Lot yang sudah habis dipindah tidak membuat raknya dianggap terisi.
+        $lot = $this->isi($this->bin('B03'), 2);
+        app(LokasiService::class)->pindah($lot->id, [['lokasi_id' => $this->binA->id, 'qty' => 2]], null, false);
+
+        $this->get(route('stok.lokasi.index'))->assertOk()->assertViewHas(
+            'lokasiTujuan',
+            fn ($tujuan) => $tujuan->map(fn (LokasiRak $l) => [$l->kode, (bool) $l->terisi])->all() === [
+                ['RB01-L01-B02', false],
+                ['RB01-L01-B03', false],
+                ['RB01-L01-B01', true],
+                [$this->rcv->kode, false],
+            ],
+        );
     }
 
     public function test_tab_stok_per_lokasi_menjumlahkan_lot_dan_menandai_bin_kosong(): void
