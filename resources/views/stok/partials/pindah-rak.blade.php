@@ -231,7 +231,7 @@
                                 <select :name="`tujuan[${i}][lokasi_id]`" x-model="baris.lokasi_id" required class="{{ $isian }} min-w-0 flex-1" aria-label="Rak tujuan">
                                     <option value="">Pilih rak</option>
                                     <template x-for="l in rakTujuan()" :key="l.id">
-                                        <option :value="l.id" :selected="l.id == baris.lokasi_id" :disabled="dipakaiBarisLain(l.id, i)" x-text="l.tipe === 'karantina' ? `${l.kode} (karantina)` : l.kode"></option>
+                                        <option :value="l.id" :selected="l.id == baris.lokasi_id" :disabled="dipakaiBarisLain(l.id, i)" x-text="l.kode"></option>
                                     </template>
                                 </select>
                             </template>

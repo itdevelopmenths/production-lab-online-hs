@@ -3,7 +3,6 @@
 namespace App\Services\Picking;
 
 use App\Models\Gudang;
-use App\Models\LokasiRak;
 use App\Models\PickingList;
 use App\Models\PickingListItem;
 use App\Models\StokLokasi;
@@ -444,7 +443,7 @@ class PickingListService
             ->where('gudang_id', $gudangId)
             ->where('produk_id', $produkId)
             ->where('qty_sisa', '>', 0)
-            ->whereHas('lokasi', fn ($q) => $q->where('is_active', true)->where('tipe', '<>', LokasiRak::TIPE_KARANTINA))
+            ->whereHas('lokasi', fn ($q) => $q->where('is_active', true))
             ->orderBy('id')
             ->when($kunci, fn ($q) => $q->lockForUpdate())
             ->get()

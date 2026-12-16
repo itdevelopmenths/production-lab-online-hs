@@ -2,7 +2,6 @@
 
 namespace App\Services\Lokasi;
 
-use App\Models\LokasiRak;
 use App\Models\PickingList;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -40,7 +39,7 @@ class CadanganService
 
     /**
      * Stok yang masih bisa diminta dari satu gudang. Barang rak: isi lot di lokasi aktif
-     * bukan karantina dikurangi cadangan. Barang lain: stok gudang.
+     * dikurangi cadangan. Barang lain: stok gudang.
      *
      * @return array<int, float> [produk_id => qty]
      */
@@ -70,7 +69,6 @@ class CadanganService
             ->where('stok_lokasi.qty_sisa', '>', 0)
             ->whereIn('stok_lokasi.produk_id', $barangRak)
             ->where('lokasi_rak.is_active', true)
-            ->where('lokasi_rak.tipe', '<>', LokasiRak::TIPE_KARANTINA)
             ->get(['stok_lokasi.id', 'stok_lokasi.produk_id', 'stok_lokasi.qty_sisa']);
 
         $dicadangkan = $this->perLot($lots->pluck('id')->all());

@@ -10,7 +10,6 @@ use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Yajra\DataTables\Facades\DataTables;
 
@@ -63,7 +62,6 @@ class LokasiRakController extends Controller
                     'rak' => $l->rak,
                     'level' => $l->level,
                     'bin' => $l->bin,
-                    'tipe' => $l->tipe,
                     'is_active' => $l->is_active,
                     'keterangan' => $l->keterangan,
                 ], JSON_THROW_ON_ERROR);
@@ -130,8 +128,7 @@ class LokasiRakController extends Controller
             'rak' => ['required', 'string', 'max:10'],
             'level' => ['required', 'string', 'max:10'],
             'bin' => ['required', 'string', 'max:10'],
-            'tipe' => ['required', Rule::in([LokasiRak::TIPE_SIMPAN, LokasiRak::TIPE_KARANTINA])],
             'keterangan' => ['nullable', 'string', 'max:255'],
-        ], [], ['rak' => 'Rak', 'level' => 'Level', 'bin' => 'Bin', 'tipe' => 'Tipe', 'keterangan' => 'Keterangan']);
+        ], [], ['rak' => 'Rak', 'level' => 'Level', 'bin' => 'Bin', 'keterangan' => 'Keterangan']);
     }
 }

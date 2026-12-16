@@ -3,7 +3,6 @@
 namespace Tests\Feature\Lokasi;
 
 use App\Exceptions\LokasiException;
-use App\Models\LokasiRak;
 use App\Services\Lokasi\CadanganService;
 use App\Services\Lokasi\LokasiKonteks;
 use App\Services\Lokasi\LokasiService;
@@ -79,12 +78,9 @@ class CadanganTest extends TestCase
         $this->assertEquals([$lot->id => 20], app(CadanganService::class)->perLot([$lot->id]));
     }
 
-    public function test_tersedia_per_produk_mengurangi_cadangan_dan_karantina(): void
+    public function test_tersedia_per_produk_mengurangi_cadangan(): void
     {
-        $karantina = $this->bin('Q01');
-        $karantina->update(['tipe' => LokasiRak::TIPE_KARANTINA]);
         $lot = $this->isi($this->binA, 100);
-        $this->isi($karantina, 25);
         $this->cadangkan($lot, 70);
 
         $this->assertEquals(30, app(CadanganService::class)->tersediaPerProduk($this->pusat->id)[$this->botol->id]);

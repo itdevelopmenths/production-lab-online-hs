@@ -3,7 +3,6 @@
 namespace Tests\Feature\Lokasi;
 
 use App\Models\Kategori;
-use App\Models\LokasiRak;
 use App\Models\PickingList;
 use App\Models\Produk;
 use App\Models\StockRequest;
@@ -82,11 +81,8 @@ class BuatPickingListTest extends TestCase
         $this->assertSame(0, PickingList::count());
     }
 
-    public function test_karantina_dan_lokasi_nonaktif_dilewati(): void
+    public function test_lokasi_nonaktif_dilewati(): void
     {
-        $karantina = $this->bin('Q01');
-        $this->isi($karantina, 500, '2026-01-01');
-        $karantina->update(['tipe' => LokasiRak::TIPE_KARANTINA]);
         $this->isi($this->binB, 500, '2026-01-02');
         $this->binB->update(['is_active' => false]);
         $lot = $this->isi($this->binA, 100, '2026-11-01');

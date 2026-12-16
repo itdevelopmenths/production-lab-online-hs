@@ -10,12 +10,6 @@
             <x-input name="bin" variant="seamless" x-model="form.bin" placeholder="B01" maxlength="10" :required="true" />
         </x-form-field>
     </div>
-    <x-form-field name="tipe" label="Tipe" :required="true">
-        <select name="tipe" x-model="form.tipe" class="w-full rounded-lg border border-border bg-white dark:bg-gray-900 px-3 py-2 text-sm">
-            <option value="simpan">Simpan</option>
-            <option value="karantina">Karantina</option>
-        </select>
-    </x-form-field>
     <x-form-field name="keterangan" label="Keterangan">
         <x-input name="keterangan" variant="seamless" x-model="form.keterangan" maxlength="255" />
     </x-form-field>

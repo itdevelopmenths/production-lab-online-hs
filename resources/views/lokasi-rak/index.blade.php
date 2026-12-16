@@ -7,7 +7,6 @@
         'rak' => old('rak') ?? '',
         'level' => old('level') ?? '',
         'bin' => old('bin') ?? '',
-        'tipe' => old('tipe') ?? 'simpan',
         'is_active' => (bool) old('is_active', true),
         'keterangan' => old('keterangan') ?? '',
     ] : null;
@@ -17,7 +16,7 @@
             formOpen: @js($modalLama === 'lokasi'),
             importOpen: @js($modalLama === 'import-lokasi'),
             ditolak: true,
-            kosong: { id: null, url: null, rak: '', level: '', bin: '', tipe: 'simpan', is_active: true, keterangan: '' },
+            kosong: { id: null, url: null, rak: '', level: '', bin: '', is_active: true, keterangan: '' },
             form: {},
         }"
         x-init="form = @js($formLama) || { ...kosong }"

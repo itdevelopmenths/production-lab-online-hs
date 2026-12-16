@@ -12,8 +12,6 @@ class LokasiRak extends Model
 
     public const TIPE_PENERIMAAN = 'penerimaan';
 
-    public const TIPE_KARANTINA = 'karantina';
-
     public const KODE_PENERIMAAN = 'RCV';
 
     protected $table = 'lokasi_rak';
