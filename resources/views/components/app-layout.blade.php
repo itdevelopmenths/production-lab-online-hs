@@ -324,7 +324,7 @@
                         </x-nav-group>
                         @endcanany
 
-                        @canany(['stok.view', 'lokasi.kelola'])
+                        @canany(['lokasi.view', 'lokasi.master.view'])
                         <x-nav-group
                             title="Lokasi Rak"
                             :active="request()->routeIs('stok.lokasi.*', 'lokasi-rak.*', 'gudang.lokasi.*')"
@@ -332,14 +332,14 @@
                             <x-slot:icon>
                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 3v18M20 3v18M4 10h16M4 18h16M7 10V6h5v4M12 18v-4h5v4"/></svg>
                             </x-slot:icon>
-                            @can('stok.view')
+                            @can('lokasi.view')
                             <div x-show="!menuQuery || 'lokasi rak stok per rak bin fifo penempatan'.includes(menuQuery.toLowerCase())">
                                 <x-nav-item href="{{ route('stok.lokasi.index') }}" :active="request()->routeIs('stok.lokasi.*')" :isChild="true">
                                     Stok per Rak
                                 </x-nav-item>
                             </div>
                             @endcan
-                            @can('lokasi.kelola')
+                            @can('lokasi.master.view')
                             <div x-show="!menuQuery || 'lokasi rak master lokasi bin saldo awal aktivasi'.includes(menuQuery.toLowerCase())">
                                 <x-nav-item href="{{ route('lokasi-rak.index') }}" :active="request()->routeIs('lokasi-rak.*', 'gudang.lokasi.*')" :isChild="true">
                                     Master Lokasi

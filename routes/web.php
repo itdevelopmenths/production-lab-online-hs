@@ -83,13 +83,13 @@ Route::middleware('auth')->group(function () {
         Route::post('nonaktifkan', [GudangLokasiController::class, 'nonaktifkan'])->middleware('can:lokasi.koreksi')->name('nonaktifkan');
     });
 
-    Route::middleware('can:lokasi.kelola')->prefix('lokasi-rak')->name('lokasi-rak.')->group(function () {
+    Route::middleware('can:lokasi.master.view')->prefix('lokasi-rak')->name('lokasi-rak.')->group(function () {
         Route::get('/', [LokasiRakController::class, 'index'])->name('index');
         Route::get('data', [LokasiRakController::class, 'data'])->name('data');
-        Route::post('/', [LokasiRakController::class, 'store'])->name('store');
-        Route::post('import', [LokasiRakController::class, 'import'])->name('import');
-        Route::put('{lokasi}', [LokasiRakController::class, 'update'])->name('update');
-        Route::delete('{lokasi}', [LokasiRakController::class, 'destroy'])->name('destroy');
+        Route::post('/', [LokasiRakController::class, 'store'])->middleware('can:lokasi.master.create')->name('store');
+        Route::post('import', [LokasiRakController::class, 'import'])->middleware('can:lokasi.master.create')->name('import');
+        Route::put('{lokasi}', [LokasiRakController::class, 'update'])->middleware('can:lokasi.master.edit')->name('update');
+        Route::delete('{lokasi}', [LokasiRakController::class, 'destroy'])->middleware('can:lokasi.master.delete')->name('destroy');
     });
 
     Route::middleware('can:varian.view')->group(function () {
@@ -159,6 +159,15 @@ Route::middleware('auth')->group(function () {
         Route::get('{produk}/keluar', [HppProdukJadiController::class, 'keluarData'])->name('keluar-data');
     });
 
+    // Stok per Rak: izin sendiri (lokasi.view), terpisah dari grup stok.view.
+    Route::middleware('can:lokasi.view')->prefix('stok/lokasi')->name('stok.lokasi.')->group(function () {
+        Route::get('/', [StokLokasiController::class, 'index'])->name('index');
+        Route::get('data/{tab}', [StokLokasiController::class, 'data'])->name('data');
+        Route::get('export/{tab}', [StokLokasiController::class, 'export'])->name('export');
+        Route::post('pindah', [StokLokasiController::class, 'pindah'])
+            ->middleware('can:lokasi.mutasi')->name('pindah');
+    });
+
     Route::middleware('can:stok.view')->prefix('stok')->name('stok.')->group(function () {
         Route::get('/', [StokController::class, 'index'])->name('index');
         Route::get('data', [StokController::class, 'data'])->name('data');
@@ -170,11 +179,6 @@ Route::middleware('auth')->group(function () {
             ->middleware('can:stok.opname')->name('opname.store');
         Route::get('current-stock', [StokController::class, 'currentStock'])->name('current-stock');
         Route::get('lokasi-info', [StokController::class, 'lokasiInfo'])->name('lokasi-info');
-        Route::get('lokasi', [StokLokasiController::class, 'index'])->name('lokasi.index');
-        Route::get('lokasi/data/{tab}', [StokLokasiController::class, 'data'])->name('lokasi.data');
-        Route::get('lokasi/export/{tab}', [StokLokasiController::class, 'export'])->name('lokasi.export');
-        Route::post('lokasi/pindah', [StokLokasiController::class, 'pindah'])
-            ->middleware('can:lokasi.mutasi')->name('lokasi.pindah');
         Route::get('{produk}/ledger', [StokController::class, 'ledger'])
             ->middleware('can:stok.ledger.view')->name('ledger');
         Route::get('{produk}/ledger/data', [StokController::class, 'ledgerData'])

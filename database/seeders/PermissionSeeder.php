@@ -23,6 +23,7 @@ class PermissionSeeder extends Seeder
             // Stok & Mutasi
             'stok.view', 'stok.view.all', 'stok.mutasi', 'stok.opname', 'stok.ledger.view',
             'stok.hpp_produk_jadi.view',
+            'lokasi.view', 'lokasi.master.view', 'lokasi.master.create', 'lokasi.master.edit', 'lokasi.master.delete',
             'lokasi.kelola', 'lokasi.mutasi', 'lokasi.koreksi',
             'picking.kelola', 'picking.override', 'picking.cetak',
 
@@ -180,7 +181,8 @@ class PermissionSeeder extends Seeder
         }
         $map['analisa.view'] = ['klasifikasi_abc.view'];
         $map['analisa.manage'] = ['klasifikasi_abc.manage'];
-        $map['stok.view'] = ['stok.log.view'];
+        $map['stok.view'] = ['stok.log.view', 'lokasi.view'];
+        $map['lokasi.kelola'] = ['lokasi.master.view', 'lokasi.master.create', 'lokasi.master.edit', 'lokasi.master.delete'];
 
         return $map;
     }

@@ -210,7 +210,12 @@ class PermissionCatalogService
                     'label' => 'Lokasi Rak',
                     'icon' => 'circle-stack',
                     'actions' => [
-                        'lokasi.kelola' => 'Kelola Master Lokasi Rak & Saldo Awal',
+                        'lokasi.view' => 'Lihat Stok per Rak',
+                        'lokasi.master.view' => 'Lihat Master Lokasi Rak',
+                        'lokasi.master.create' => 'Tambah & Import Master Lokasi Rak',
+                        'lokasi.master.edit' => 'Ubah Master Lokasi Rak',
+                        'lokasi.master.delete' => 'Hapus Master Lokasi Rak',
+                        'lokasi.kelola' => 'Kelola Saldo Awal Lokasi Rak',
                         'lokasi.mutasi' => 'Penempatan & Pindah Lokasi',
                         'lokasi.koreksi' => 'Aktivasi Lokasi Rak & Koreksi ke Area Penerimaan',
                     ],

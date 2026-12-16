@@ -14,7 +14,7 @@ class SkemaLokasiTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const IZIN = ['lokasi.kelola', 'lokasi.mutasi', 'lokasi.koreksi'];
+    private const IZIN = ['lokasi.view', 'lokasi.master.view', 'lokasi.master.create', 'lokasi.master.edit', 'lokasi.master.delete', 'lokasi.kelola', 'lokasi.mutasi', 'lokasi.koreksi'];
 
     public function test_hak_akses_lokasi_dibagi_sesuai_peran(): void
     {
@@ -26,7 +26,8 @@ class SkemaLokasiTest extends TestCase
         foreach (self::IZIN as $izin) {
             $this->assertContains($izin, app(PermissionCatalogService::class)->getAllPermissionKeys());
             $this->assertTrue($manager->can($izin), $izin);
-            $this->assertFalse($purchasing->can($izin), $izin);
+            // lokasi.view diwariskan ke semua role pemegang stok.view
+            $this->assertSame($izin === 'lokasi.view', $purchasing->can($izin), $izin);
         }
         $this->assertTrue($gudang->can('lokasi.kelola') && $gudang->can('lokasi.mutasi'));
         $this->assertFalse($gudang->can('lokasi.koreksi'));

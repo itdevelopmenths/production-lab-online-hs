@@ -88,13 +88,13 @@ class MenuLokasiRakTest extends TestCase
     {
         $this->user->syncRoles([]);
 
-        $this->user->syncPermissions(['stok.view']);
+        $this->user->syncPermissions(['lokasi.view']);
         $this->actingAs($this->user->fresh());
         $item = $this->teks($this->halaman(route('stok.lokasi.index')), self::ITEM);
         $this->assertContains('Stok per Rak', $item);
         $this->assertNotContains('Master Lokasi', $item);
 
-        $this->user->syncPermissions(['lokasi.kelola']);
+        $this->user->syncPermissions(['lokasi.master.view']);
         $this->actingAs($this->user->fresh());
         $halaman = $this->halaman(route('lokasi-rak.index'));
         $item = $this->teks($halaman, self::ITEM);

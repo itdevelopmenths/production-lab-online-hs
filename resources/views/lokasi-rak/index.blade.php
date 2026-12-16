@@ -28,9 +28,13 @@
     >
         <x-slot:actions>
             @if ($dipilih)
+            @can('lokasi.kelola')
             <a href="{{ route('gudang.lokasi.show', $dipilih->id) }}" class="text-sm font-medium underline underline-offset-4">Saldo Awal &amp; Aktivasi</a>
+            @endcan
+            @can('lokasi.master.create')
             <x-button type="button" @click="importOpen = true" variant="secondary" size="sm">Import CSV</x-button>
             <x-button type="button" @click="form = { ...kosong }; ditolak = false; formOpen = true" variant="primary" size="sm">Tambah Lokasi</x-button>
+            @endcan
             @endif
         </x-slot:actions>
     </x-page-header>

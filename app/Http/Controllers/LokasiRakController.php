@@ -38,6 +38,9 @@ class LokasiRakController extends Controller
         $gudangId = $request->integer('gudang_id');
         $this->pastikanAkses($gudangId);
 
+        $bolehEdit = auth()->user()->can('lokasi.master.edit');
+        $bolehHapus = auth()->user()->can('lokasi.master.delete');
+
         $query = LokasiRak::query()
             ->select('lokasi_rak.*')
             ->where('gudang_id', $gudangId)
@@ -51,7 +54,7 @@ class LokasiRakController extends Controller
             ->addColumn('aktif', fn (LokasiRak $l) => $l->is_active
                 ? UiTableHelper::statusDot('Aktif', 'aktif')
                 : UiTableHelper::statusDot('Nonaktif', 'nonaktif'))
-            ->addColumn('action', function (LokasiRak $l) {
+            ->addColumn('action', function (LokasiRak $l) use ($bolehEdit, $bolehHapus) {
                 if ($l->areaPenerimaan()) {
                     return UiTableHelper::actionGroup([]);
                 }
@@ -66,10 +69,15 @@ class LokasiRakController extends Controller
                     'keterangan' => $l->keterangan,
                 ], JSON_THROW_ON_ERROR);
 
-                return UiTableHelper::actionGroup([
-                    UiTableHelper::actionButton("window.dispatchEvent(new CustomEvent('ubah-lokasi', {detail: {$detail}}))", 'Edit', 'pencil', 'default'),
-                    UiTableHelper::actionButton("hapus('".route('lokasi-rak.destroy', $l)."')", 'Hapus', 'trash', 'danger'),
-                ]);
+                $tombol = [];
+                if ($bolehEdit) {
+                    $tombol[] = UiTableHelper::actionButton("window.dispatchEvent(new CustomEvent('ubah-lokasi', {detail: {$detail}}))", 'Edit', 'pencil', 'default');
+                }
+                if ($bolehHapus) {
+                    $tombol[] = UiTableHelper::actionButton("hapus('".route('lokasi-rak.destroy', $l)."')", 'Hapus', 'trash', 'danger');
+                }
+
+                return UiTableHelper::actionGroup($tombol);
             })
             ->rawColumns(['tipe_label', 'isi', 'aktif', 'action'])
             ->toJson();

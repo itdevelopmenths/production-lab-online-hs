@@ -78,7 +78,7 @@ class DashboardController extends Controller
 
         $roleData['kpis'] = $this->decorateKpis($roleData['kpis'] ?? []);
 
-        $ringkasanRak = $user->can('stok.view')
+        $ringkasanRak = $user->can('lokasi.view')
             ? app(LokasiRingkasanService::class)->untuk($this->locationScope->getAccessibleWarehouseIds($user))
             : null;
 

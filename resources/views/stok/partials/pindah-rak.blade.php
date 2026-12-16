@@ -193,7 +193,7 @@
         </div>
         <div class="{{ $kotakTetap }} py-4 text-center text-text-muted" x-show="!memuat && arah === 'ke_rak' && lotAsal().length && !rakTujuan().length">
             <p>Belum ada rak aktif di gudang ini.</p>
-            @can('lokasi.kelola')
+            @can('lokasi.master.view')
                 <a href="{{ route('lokasi-rak.index') }}" class="mt-1 inline-block font-medium text-text-active underline underline-offset-4">Tambah di Master Lokasi</a>
             @endcan
         </div>
