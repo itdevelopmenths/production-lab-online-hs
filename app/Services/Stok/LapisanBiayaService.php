@@ -58,15 +58,24 @@ class LapisanBiayaService
         if ($konteks !== null) {
             $hpp = (float) $konteks->hppSnapshot;
         } else {
-            $hpp = $this->rataTertimbangGudang($produkId, $gudangId)
-                ?? (float) (app(StokService::class)->resolveHppMap([$produkId])[$produkId] ?? 0.0);
+            // Harga yang diisi di Mutasi Manual / Stok Awal didahulukan daripada rata-rata lapisan.
+            $hpp = $kartu->hpp_satuan !== null
+                ? (float) $kartu->hpp_satuan
+                : $this->rataTertimbangGudang($produkId, $gudangId)
+                    ?? (float) (app(StokService::class)->resolveHppMap([$produkId])[$produkId] ?? 0.0);
         }
+
+        $sumber = match (true) {
+            $konteks !== null => 'batch',
+            $kartu->referensi_tipe === 'stok_awal' => 'saldo_awal',
+            default => 'penyesuaian',
+        };
 
         StokLapisan::create([
             'produk_id' => $produkId,
             'gudang_id' => $gudangId,
             'batch_id' => $konteks?->batchId,
-            'sumber' => $konteks !== null ? 'batch' : 'penyesuaian',
+            'sumber' => $sumber,
             'tanggal_produksi' => $konteks?->tanggalProduksi ?? now()->toDateString(),
             'qty_awal' => $qtyLapisan,
             'qty_sisa' => $qtyLapisan,

@@ -7,10 +7,12 @@ use App\Models\KartuStok;
 use App\Models\Produk;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
+use App\Models\StokLapisan;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Services\StokService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -96,5 +98,21 @@ class StokHppMutasiTest extends TestCase
         }
 
         $this->assertEquals($saldo, $this->stok->saldo($this->alkohol->id, $this->pusat->id));
+    }
+
+    public function test_lapisan_produk_jadi_memakai_hpp_yang_diisi(): void
+    {
+        $goh = Produk::where('sku', 'GOH-P50')->firstOrFail();
+        $ops = Gudang::where('kode', 'GD-OPS')->firstOrFail();
+        StokLapisan::where('produk_id', $goh->id)->delete();
+        DB::table('stok')->where('produk_id', $goh->id)->delete();
+
+        $this->stok->masuk($goh->id, $ops->id, 10, 'stok_awal', hppSatuan: 25000);
+        $this->stok->masuk($goh->id, $ops->id, 5, 'mutasi_manual', hppSatuan: 30000);
+        $this->stok->masuk($goh->id, $ops->id, 5, 'mutasi_manual');
+
+        $lapisan = StokLapisan::where('produk_id', $goh->id)->get();
+        $this->assertEqualsCanonicalizing(['saldo_awal', 'penyesuaian', 'penyesuaian'], $lapisan->pluck('sumber')->all());
+        $this->assertEqualsCanonicalizing([25000.0, 30000.0, 26666.6667], $lapisan->map(fn ($l) => (float) $l->hpp_satuan)->all());
     }
 }
