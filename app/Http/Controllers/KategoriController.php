@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Kategori;
 use App\Services\Lokasi\SaldoAwalLokasiService;
+use App\Support\KunciKlasifikasiRak;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -83,6 +84,10 @@ class KategoriController extends Controller
         $sudahRak = (bool) $kategori->dicatat_di_rak;
 
         $tambahan = DB::transaction(function () use ($kategori, $data, $sudahRak, $saldoAwal) {
+            if ((bool) ($data['dicatat_di_rak'] ?? $sudahRak) !== $sudahRak) {
+                KunciKlasifikasiRak::ubah();
+            }
+
             $kategori->update($data);
 
             return ! $sudahRak && $kategori->dicatat_di_rak

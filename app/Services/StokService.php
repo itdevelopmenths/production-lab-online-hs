@@ -10,6 +10,7 @@ use App\Services\Stok\LapisanBiayaService;
 use App\Services\Lokasi\LokasiKonteks;
 use App\Services\Lokasi\LokasiService;
 use App\Services\Stok\LapisanKonteks;
+use App\Support\KunciKlasifikasiRak;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -88,6 +89,8 @@ class StokService
         }
 
         return DB::transaction(function () use ($tipe, $produkId, $gudangId, $qty, $referensiTipe, $referensiId, $catatan, $tanggal, $lapisan, $lokasi, $isFree, $hppSatuan) {
+            KunciKlasifikasiRak::pakai();
+
             $row = DB::table('stok')->lockForUpdate()
                 ->where('produk_id', $produkId)->where('gudang_id', $gudangId)->first();
             $saldo = $row ? (float) $row->qty_saat_ini : 0.0;

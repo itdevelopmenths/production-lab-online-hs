@@ -14,6 +14,7 @@ use App\Rules\QtyBulat;
 use App\Services\AnalisaService;
 use App\Services\Lokasi\SaldoAwalLokasiService;
 use App\Services\StokService;
+use App\Support\KunciKlasifikasiRak;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -320,9 +321,13 @@ class ProdukController extends Controller
             $data['supplier_id'] = $firstActiveSupplierId;
         }
 
-        $sudahRak = Kategori::whereKey($produk->kategori_id)->where('dicatat_di_rak', true)->exists();
+        $tambahanRak = DB::transaction(function () use ($produk, $data, $saldoAwal) {
+            if (isset($data['kategori_id']) && (int) $data['kategori_id'] !== (int) $produk->kategori_id) {
+                KunciKlasifikasiRak::ubah();
+            }
 
-        $tambahanRak = DB::transaction(function () use ($produk, $data, $sudahRak, $saldoAwal) {
+            // Dibaca sesudah kunci agar tanda rak kategori tidak basi.
+            $sudahRak = Kategori::whereKey($produk->kategori_id)->where('dicatat_di_rak', true)->exists();
             $produk->update($data);
 
             return ! $sudahRak && Kategori::whereKey($produk->kategori_id)->where('dicatat_di_rak', true)->exists()

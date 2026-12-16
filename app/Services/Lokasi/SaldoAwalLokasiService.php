@@ -13,6 +13,7 @@ use App\Models\Produk;
 use App\Models\Stok;
 use App\Models\StokLokasi;
 use App\Services\StokService;
+use App\Support\KunciKlasifikasiRak;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +31,12 @@ class SaldoAwalLokasiService
 
     /** Penanda di kartu stok bahwa stok terakhir diisi oleh saldo awal. */
     private const CATATAN_STOK = 'Saldo awal lokasi rak';
+
+    /**
+     * Tidak memakai FOR UPDATE: itu bentrok dengan foreign key kartu_stok milik pergerakan stok yang sedang
+     * memegang baris `stok`, lalu keduanya saling menunggu. Kunci bersama (Picking List) tetap tertahan.
+     */
+    private const KUNCI_GUDANG = 'for no key update';
 
     private const ERROR_RUMUS = '~^#(N/A|REF!|VALUE!|NAME\?|DIV/0!|NUM!|NULL!|ERROR!|SPILL!|CALC!)~i';
 
@@ -90,8 +97,10 @@ class SaldoAwalLokasiService
         }
 
         return DB::transaction(function () use ($gudangId, $lots, $pengganti, $barangBaru, $lengkap, $kategoriId) {
+            // Diambil sebelum kunci gudang karena muat lengkap juga menggerakkan stok.
+            KunciKlasifikasiRak::pakai();
             // Dikunci dan diperiksa ulang: gudang bisa diaktifkan selagi file dibaca.
-            Gudang::lockForUpdate()->findOrFail($gudangId);
+            Gudang::lock(self::KUNCI_GUDANG)->findOrFail($gudangId);
             $this->pastikanBelumAktif($gudangId);
 
             $dimuatSebelumnya = StokLokasi::where('gudang_id', $gudangId)->where('sumber_tipe', 'saldo_awal')
@@ -228,6 +237,8 @@ class SaldoAwalLokasiService
     public function masukkanOtomatisKeRcv(array $produkIds): string
     {
         return DB::transaction(function () use ($produkIds) {
+            KunciKlasifikasiRak::ubah();
+
             $masuk = [];
             $nama = [];
 
@@ -270,7 +281,7 @@ class SaldoAwalLokasiService
     public function isiSelisihKeRcv(int $gudangId, string $tanggalFifo): array
     {
         return DB::transaction(function () use ($gudangId, $tanggalFifo) {
-            if (! Gudang::lockForUpdate()->findOrFail($gudangId)->pakai_lokasi_rak) {
+            if (! Gudang::lock(self::KUNCI_GUDANG)->findOrFail($gudangId)->pakai_lokasi_rak) {
                 throw ValidationException::withMessages(['selisih' => 'Lokasi rak belum aktif. Tekan Aktifkan; selisih masuk RCV otomatis.']);
             }
 
@@ -296,7 +307,8 @@ class SaldoAwalLokasiService
         }
 
         return DB::transaction(function () use ($gudangId, $tanggalFifo) {
-            $gudang = Gudang::lockForUpdate()->findOrFail($gudangId);
+            KunciKlasifikasiRak::ubah();
+            $gudang = Gudang::lock(self::KUNCI_GUDANG)->findOrFail($gudangId);
 
             if ($gudang->pakai_lokasi_rak) {
                 throw new LokasiException('Lokasi rak gudang ini sudah aktif.');
@@ -307,12 +319,6 @@ class SaldoAwalLokasiService
 
             // Kunci stok agar tidak berubah antara penyamaan lot dan aktivasi.
             Stok::where('gudang_id', $gudangId)->lockForUpdate()->get(['produk_id']);
-
-            // Centang kategori dan pindah kategori produk menunggu sampai aktivasi selesai, atau ditunggu dulu:
-            // tanpa ini barang bisa menjadi barang rak di gudang yang baru aktif tanpa lot. Diambil sesudah
-            // kunci stok agar penerimaan PO, yang mengubah produk setelah menulis stok, tidak saling menunggu.
-            Kategori::orderBy('id')->sharedLock()->get(['id']);
-            Produk::whereIn('id', Stok::where('gudang_id', $gudangId)->select('produk_id'))->orderBy('id')->sharedLock()->get(['id']);
 
             $rencana = $this->rencanaAktivasi($gudangId);
 
@@ -406,7 +412,8 @@ class SaldoAwalLokasiService
     public function nonaktifkan(int $gudangId): void
     {
         DB::transaction(function () use ($gudangId) {
-            $gudang = Gudang::lockForUpdate()->findOrFail($gudangId);
+            KunciKlasifikasiRak::ubah();
+            $gudang = Gudang::lock(self::KUNCI_GUDANG)->findOrFail($gudangId);
 
             if (! $gudang->pakai_lokasi_rak) {
                 throw new LokasiException('Lokasi rak gudang ini tidak aktif.');

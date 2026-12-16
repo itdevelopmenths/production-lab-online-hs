@@ -84,29 +84,6 @@ class SimpanBersamaanTest extends TestCase
         }
     }
 
-    public function test_aktivasi_menahan_ubah_kategori_dan_produk_sampai_selesai(): void
-    {
-        $this->pusat->forceFill(['pakai_lokasi_rak' => false])->save();
-        config(['lokasi.aktivasi_dibuka' => true, 'database.connections.kedua' => config('database.connections.pgsql')]);
-
-        DB::beginTransaction();
-        try {
-            app(SaldoAwalLokasiService::class)->aktifkan($this->pusat->id);
-
-            foreach (['kategori' => $this->botol->kategori_id, 'produk' => $this->botol->id] as $tabel => $id) {
-                try {
-                    DB::connection('kedua')->select("select id from {$tabel} where id = ? for no key update nowait", [$id]);
-                    $this->fail("Baris {$tabel} masih bisa diubah selagi aktivasi berjalan.");
-                } catch (QueryException $e) {
-                    $this->assertStringContainsString('55P03', $e->getMessage());
-                }
-            }
-        } finally {
-            DB::rollBack();
-            DB::purge('kedua');
-        }
-    }
-
     public function test_kirim_hasil_batch_mengunci_baris_batch(): void
     {
         $batch = BatchProduksi::create([
