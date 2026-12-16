@@ -33,6 +33,13 @@ class MutasiManualRakTest extends TestCase
         return app(StokService::class)->saldo(($produk ?? $this->botol)->id, $this->pusat->id);
     }
 
+    public function test_stok_awal_barang_rak_masuk_rcv(): void
+    {
+        $this->mutasi('stok_awal', 7, ['hpp_satuan' => 1000])->assertSessionHas('success');
+
+        $this->assertSame($this->rcv->id, StokLokasi::firstOrFail()->lokasi_id);
+    }
+
     public function test_mutasi_masuk_tanpa_lokasi_pakai_rcv_dan_tanggal_hari_ini(): void
     {
         $this->mutasi('in', 7)->assertSessionHas('success');

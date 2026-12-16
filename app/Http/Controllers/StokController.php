@@ -476,25 +476,35 @@ class StokController extends Controller
         $data = $request->validate([
             'produk_id' => ['required', 'exists:produk,id'],
             'gudang_id' => ['required', 'exists:gudang,id'],
-            'tipe' => ['required', Rule::in(['in', 'in_free', 'out'])],
+            'tipe' => ['required', Rule::in(['stok_awal', 'in', 'in_free', 'out'])],
             'qty' => ['required', 'numeric', 'gt:0', new QtyBulat],
+            'hpp_satuan' => ['nullable', Rule::requiredIf($request->input('tipe') === 'stok_awal'), 'numeric', 'gt:0', 'max:99999999999'],
             'catatan' => ['nullable', 'string', 'max:255'],
-        ]);
+        ], [], ['hpp_satuan' => 'HPP']);
 
         if (! $this->locationScope->canAccessWarehouse(auth()->user(), (int) $data['gudang_id'])) {
             abort(403, 'Anda tidak memiliki wewenang mengakses gudang ini.');
         }
 
         $lokasi = $this->konteksLokasi($request, $data);
+        // Harga hanya berlaku untuk Stok Awal dan Masuk; Masuk Free dan Keluar mengabaikannya.
+        $hpp = in_array($data['tipe'], ['stok_awal', 'in'], true) && isset($data['hpp_satuan'])
+            ? (float) $data['hpp_satuan']
+            : null;
 
         try {
             if ($data['tipe'] !== 'out') {
-                $this->stok->masuk($data['produk_id'], $data['gudang_id'], (float) $data['qty'], 'mutasi_manual', null, $data['catatan'] ?? null, lokasi: $lokasi, isFree: $data['tipe'] === 'in_free');
+                $referensi = $data['tipe'] === 'stok_awal' ? 'stok_awal' : 'mutasi_manual';
+                $this->stok->masuk($data['produk_id'], $data['gudang_id'], (float) $data['qty'], $referensi, null, $data['catatan'] ?? null, lokasi: $lokasi, isFree: $data['tipe'] === 'in_free', hppSatuan: $hpp);
             } else {
                 $this->stok->keluar($data['produk_id'], $data['gudang_id'], (float) $data['qty'], 'mutasi_manual', null, $data['catatan'] ?? null, lokasi: $lokasi);
             }
         } catch (\RuntimeException $e) {
             return back()->with('error', $e->getMessage());
+        }
+
+        if ($hpp !== null) {
+            $this->stok->syncHargaHppAverage([$data['produk_id']]);
         }
 
         return back()->with('success', 'Mutasi stok dicatat.');
@@ -607,11 +617,19 @@ class StokController extends Controller
             ->where('gudang_id', $gudangId)
             ->first();
 
-        return response()->json([
+        $data = [
             'produk_id' => (int) $produkId,
             'gudang_id' => (int) $gudangId,
             'qty' => (float) ($stok?->qty_saat_ini ?? 0),
-        ]);
+        ];
+
+        // Untuk mengisi otomatis HPP di form mutasi. Sengaja tanpa fallback harga acuan (resolveHppMap),
+        // agar perkiraan harga tidak ikut tercatat sebagai pembelian.
+        if (auth()->user()->can('purchasing.price.view') && Produk::whereKey($produkId)->whereIn('tipe', ['bahan', 'kemas'])->exists()) {
+            $data['hpp_rata_rata'] = $this->stok->averagePoHppMap([(int) $produkId])[(int) $produkId] ?? null;
+        }
+
+        return response()->json($data);
     }
 
     public function storeOpname(Request $request)

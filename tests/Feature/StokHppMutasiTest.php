@@ -115,4 +115,55 @@ class StokHppMutasiTest extends TestCase
         $this->assertEqualsCanonicalizing(['saldo_awal', 'penyesuaian', 'penyesuaian'], $lapisan->pluck('sumber')->all());
         $this->assertEqualsCanonicalizing([25000.0, 30000.0, 26666.6667], $lapisan->map(fn ($l) => (float) $l->hpp_satuan)->all());
     }
+
+    private function mutasi(string $tipe, float $qty, array $extra = [])
+    {
+        return $this->post(route('stok.mutasi'), array_merge([
+            'produk_id' => $this->alkohol->id, 'gudang_id' => $this->pusat->id, 'tipe' => $tipe, 'qty' => $qty,
+        ], $extra));
+    }
+
+    public function test_stok_awal_wajib_hpp_dan_hpp_harus_wajar(): void
+    {
+        $this->mutasi('stok_awal', 10)->assertSessionHasErrors('hpp_satuan');
+        foreach ([0, -5, 1000000000000] as $hpp) {
+            $this->mutasi('in', 10, ['hpp_satuan' => $hpp])->assertSessionHasErrors('hpp_satuan');
+        }
+        $this->assertSame(0, KartuStok::where('produk_id', $this->alkohol->id)->count());
+    }
+
+    public function test_stok_awal_tersimpan_memperbarui_master_dan_hanya_sekali(): void
+    {
+        $this->mutasi('stok_awal', 100, ['hpp_satuan' => 700])->assertSessionHas('success');
+
+        $kartu = KartuStok::where('produk_id', $this->alkohol->id)->sole();
+        $this->assertSame(['in', 'stok_awal'], [$kartu->tipe, $kartu->referensi_tipe]);
+        $this->assertEquals(700, $kartu->hpp_satuan);
+        $this->assertEquals(700, $this->alkohol->fresh()->harga_hpp);
+
+        $this->mutasi('stok_awal', 100, ['hpp_satuan' => 700])->assertSessionHas('error');
+        $this->assertSame(1, KartuStok::where('produk_id', $this->alkohol->id)->count());
+    }
+
+    public function test_free_dan_keluar_tidak_menyimpan_harga_dan_masuk_boleh_kosong(): void
+    {
+        $this->mutasi('in', 10)->assertSessionHas('success');
+        $this->mutasi('in_free', 5, ['hpp_satuan' => 999])->assertSessionHas('success');
+        $this->mutasi('out', 3, ['hpp_satuan' => 999])->assertSessionHas('success');
+
+        $this->assertSame(0, KartuStok::where('produk_id', $this->alkohol->id)->whereNotNull('hpp_satuan')->count());
+    }
+
+    public function test_staff_gudang_boleh_isi_hpp_tetapi_tidak_menerima_rata_rata(): void
+    {
+        $url = route('stok.current-stock', ['produk_id' => $this->alkohol->id, 'gudang_id' => $this->pusat->id]);
+        $gudang = User::where('email', 'gudang@heavenscent.id')->firstOrFail();
+
+        $this->actingAs($gudang);
+        $this->mutasi('in', 10, ['hpp_satuan' => 800])->assertSessionHas('success');
+        $this->getJson($url)->assertOk()->assertJsonMissingPath('hpp_rata_rata');
+
+        $this->actingAs(User::where('email', 'manager@heavenscent.id')->firstOrFail());
+        $this->assertEquals(800, $this->getJson($url)->json('hpp_rata_rata'));
+    }
 }
