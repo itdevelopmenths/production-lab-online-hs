@@ -220,17 +220,44 @@ class SaldoAwalLokasiService
     }
 
     /**
-     * Kalimat tambahan untuk pesan sukses bila barang punya stok yang belum berlokasi di gudang rak aktif.
+     * Barang yang baru menjadi barang rak: stoknya di gudang rak aktif langsung masuk RCV bertanggal hari ini.
      *
      * @param  array<int, int>  $produkIds
+     * @return string Kalimat tambahan untuk pesan sukses; kosong bila tidak ada yang dipindahkan.
      */
-    public function petunjukRcv(array $produkIds): string
+    public function masukkanOtomatisKeRcv(array $produkIds): string
     {
-        $gudang = Gudang::where('pakai_lokasi_rak', true)->orderBy('nama')->get(['id', 'nama'])
-            ->filter(fn (Gudang $g) => $this->selisih($g->id)->whereIn('produk_id', $produkIds)->where('selisih', '>', 0)->isNotEmpty())
-            ->pluck('nama');
+        return DB::transaction(function () use ($produkIds) {
+            $masuk = [];
+            $nama = [];
 
-        return $gudang->isEmpty() ? '' : " Stok di {$gudang->implode(', ')} belum punya lokasi: buka Lokasi Rak → Master Lokasi, pilih gudangnya, lalu tekan \"Masukkan selisih ke RCV\".";
+            // Urutan id tetap agar kunci gudang tidak saling menunggu.
+            foreach (Gudang::where('pakai_lokasi_rak', true)->orderBy('id')->lockForUpdate()->get(['id', 'nama']) as $gudang) {
+                Stok::where('gudang_id', $gudang->id)->whereIn('produk_id', $produkIds)->lockForUpdate()->get(['produk_id']);
+
+                $lebih = $this->selisih($gudang->id)->where('dicatat_di_rak', true)->where('selisih', '>', 0)->whereIn('produk_id', $produkIds);
+
+                if ($lebih->isEmpty()) {
+                    continue;
+                }
+
+                $this->tambahKeRcv($gudang->id, $lebih, now()->toDateString(), true);
+                $masuk += $lebih->pluck('produk_id', 'produk_id')->all();
+                $nama[] = $gudang->nama;
+            }
+
+            sort($nama);
+
+            return $masuk === [] ? '' : ' '.count($masuk).' barang masuk RCV di '.implode(', ', $nama).'.';
+        });
+    }
+
+    /** Dipakai layar untuk meminta konfirmasi sebelum barang berstok dijadikan barang rak. */
+    public function stokDiGudangRak(array $produkIds): bool
+    {
+        return Stok::whereIn('produk_id', $produkIds)->where('qty_saat_ini', '>', 0)
+            ->whereIn('gudang_id', Gudang::where('pakai_lokasi_rak', true)->select('id'))
+            ->exists();
     }
 
     /**
