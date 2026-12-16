@@ -164,9 +164,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [StokLokasiController::class, 'index'])->name('index');
         Route::get('data/{tab}', [StokLokasiController::class, 'data'])->name('data');
         Route::get('export/{tab}', [StokLokasiController::class, 'export'])->name('export');
-        Route::post('pindah', [StokLokasiController::class, 'pindah'])
-            ->middleware('can:lokasi.mutasi')->name('pindah');
     });
+
+    // Pindah rak dipicu dari halaman Stok & Mutasi: cukup lokasi.mutasi, tanpa lokasi.view.
+    Route::post('stok/lokasi/pindah', [StokLokasiController::class, 'pindah'])
+        ->middleware('can:lokasi.mutasi')->name('stok.lokasi.pindah');
 
     Route::middleware('can:stok.view')->prefix('stok')->name('stok.')->group(function () {
         Route::get('/', [StokController::class, 'index'])->name('index');

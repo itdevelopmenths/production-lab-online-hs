@@ -272,6 +272,7 @@ class StokController extends Controller
             : '-';
 
         $bolehPindah = $user->can('lokasi.mutasi');
+        $bolehLihatRak = $user->can('lokasi.view');
 
         return DataTables::eloquent($query)
             ->addColumn('masuk', fn ($s) => $totalGerak($s, 'gerak_masuk'))
@@ -370,10 +371,10 @@ class StokController extends Controller
 
                 return $this->formatNilaiStok($nilai);
             })
-            ->addColumn('action', function ($s) use ($diRak, $bolehPindah, $dari, $sampai) {
+            ->addColumn('action', function ($s) use ($diRak, $bolehPindah, $bolehLihatRak, $dari, $sampai) {
                 return UiTableHelper::actionGroup([
                     UiTableHelper::actionLink(route('stok.ledger', array_filter(['produk' => $s->produk_id, 'gudang_id' => $s->gudang_id, 'dari' => $dari, 'sampai' => $sampai])), 'Kartu Stok', 'book', 'default'),
-                    $diRak($s)
+                    $diRak($s) && $bolehLihatRak
                         ? UiTableHelper::actionLink(route('stok.lokasi.index', ['tab' => 'lokasi', 'produk_id' => $s->produk_id, 'gudang_id' => $s->gudang_id]), 'Rincian Rak', 'eye', 'default')
                         : '',
                     $bolehPindah && $diRak($s) ? $this->tombolPindahRak($s) : '',
