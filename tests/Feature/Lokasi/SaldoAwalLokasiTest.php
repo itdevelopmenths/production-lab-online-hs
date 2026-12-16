@@ -452,7 +452,7 @@ class SaldoAwalLokasiTest extends TestCase
         $this->followingRedirects();
 
         $this->unggahLengkap()
-            ->assertSee('Hasil Muat Terakhir')
+            ->assertSee('Hasil Terakhir')
             ->assertSee('Saldo awal dimuat: 1 lot, total 10 pcs. 1 barang baru: B10.');
     }
 

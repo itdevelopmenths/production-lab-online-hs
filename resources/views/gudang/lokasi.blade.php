@@ -54,7 +54,7 @@
 
         @if (session('ringkasan_saldo'))
             <div class="border-t border-border px-4 py-2 text-sm">
-                <p class="break-words"><span class="font-medium">Hasil Muat Terakhir:</span> {{ session('ringkasan_saldo') }}</p>
+                <p class="break-words"><span class="font-medium">Hasil Terakhir:</span> {{ session('ringkasan_saldo') }}</p>
             </div>
         @endif
     </x-card>
