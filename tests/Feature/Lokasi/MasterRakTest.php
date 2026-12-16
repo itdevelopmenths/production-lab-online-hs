@@ -9,6 +9,7 @@ use App\Models\LokasiRak;
 use App\Models\Produk;
 use App\Models\StokLokasi;
 use App\Services\Lokasi\LokasiKonteks;
+use App\Services\StampsBomImporter;
 use App\Services\StokService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -187,6 +188,20 @@ class MasterRakTest extends TestCase
         ])->assertSessionHas('success', "Produk berhasil diperbarui. 1 barang masuk RCV di {$this->pusat->nama}.");
 
         $this->assertSame($this->botol->kategori_id, $produk->fresh()->kategori_id);
+        $this->assertSame(5.0, $this->saldoRak($produk));
+    }
+
+    public function test_import_bom_yang_memberi_kategori_rak_mengisi_rcv(): void
+    {
+        Kategori::firstOrCreate(['nama' => 'Kemasan'])->update(['dicatat_di_rak' => true]);
+        $produk = Produk::create(['sku' => 'KEM-TANPA', 'nama' => 'Botol Tanpa Kategori', 'tipe' => 'kemas', 'satuan' => 'pcs', 'is_active' => true]);
+        app(StokService::class)->masuk($produk->id, $this->pusat->id, 5, 'mutasi_manual');
+
+        $csv = tmpfile();
+        fwrite($csv, "Item;Variant;Ingredient;Qty;Unit\nParfum Uji;;Botol Tanpa Kategori;1;pcs\n");
+        rewind($csv);
+        app(StampsBomImporter::class)->importFromHandle($csv);
+
         $this->assertSame(5.0, $this->saldoRak($produk));
     }
 

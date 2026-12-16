@@ -7,6 +7,7 @@ use App\Models\KartuStok;
 use App\Models\PickingList;
 use App\Models\Produk;
 use App\Models\Transfer;
+use App\Services\Lokasi\SaldoAwalLokasiService;
 use App\Services\Picking\PickingListService;
 use App\Services\StokService;
 use App\Services\TransferService;
@@ -55,6 +56,50 @@ class SimpanBersamaanTest extends TestCase
             foreach (['TRF-', 'PL-'] as $jenis) {
                 $hasil = DB::connection('kedua')->selectOne('select pg_try_advisory_xact_lock(hashtext(?)) as bebas', [$jenis.date('Ym').'-']);
                 $this->assertFalse((bool) $hasil->bebas, $jenis);
+            }
+        } finally {
+            DB::rollBack();
+            DB::purge('kedua');
+        }
+    }
+
+    public function test_isi_rcv_otomatis_tidak_bentrok_dengan_kunci_foreign_key_gudang(): void
+    {
+        config(['database.connections.kedua' => config('database.connections.pgsql')]);
+
+        DB::beginTransaction();
+        try {
+            app(SaldoAwalLokasiService::class)->masukkanOtomatisKeRcv([$this->botol->id]);
+
+            // Penulis kartu_stok mengambil FOR KEY SHARE pada gudang sambil memegang baris stok.
+            $this->assertCount(1, DB::connection('kedua')->select('select id from gudang where id = ? for key share nowait', [$this->pusat->id]));
+
+            // Aktifkan dan Nonaktifkan tetap harus menunggu.
+            $this->expectException(QueryException::class);
+            $this->expectExceptionMessage('55P03');
+            DB::connection('kedua')->select('select id from gudang where id = ? for update nowait', [$this->pusat->id]);
+        } finally {
+            DB::rollBack();
+            DB::purge('kedua');
+        }
+    }
+
+    public function test_aktivasi_menahan_ubah_kategori_dan_produk_sampai_selesai(): void
+    {
+        $this->pusat->forceFill(['pakai_lokasi_rak' => false])->save();
+        config(['lokasi.aktivasi_dibuka' => true, 'database.connections.kedua' => config('database.connections.pgsql')]);
+
+        DB::beginTransaction();
+        try {
+            app(SaldoAwalLokasiService::class)->aktifkan($this->pusat->id);
+
+            foreach (['kategori' => $this->botol->kategori_id, 'produk' => $this->botol->id] as $tabel => $id) {
+                try {
+                    DB::connection('kedua')->select("select id from {$tabel} where id = ? for no key update nowait", [$id]);
+                    $this->fail("Baris {$tabel} masih bisa diubah selagi aktivasi berjalan.");
+                } catch (QueryException $e) {
+                    $this->assertStringContainsString('55P03', $e->getMessage());
+                }
             }
         } finally {
             DB::rollBack();

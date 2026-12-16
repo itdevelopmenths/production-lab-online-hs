@@ -231,8 +231,9 @@ class SaldoAwalLokasiService
             $masuk = [];
             $nama = [];
 
-            // Urutan id tetap agar kunci gudang tidak saling menunggu.
-            foreach (Gudang::where('pakai_lokasi_rak', true)->orderBy('id')->lockForUpdate()->get(['id', 'nama']) as $gudang) {
+            // Kunci bersama, urut id: menahan Aktifkan/Nonaktifkan tanpa bentrok dengan foreign key
+            // kartu_stok milik pergerakan stok yang sedang memegang baris `stok`.
+            foreach (Gudang::where('pakai_lokasi_rak', true)->orderBy('id')->sharedLock()->get(['id', 'nama']) as $gudang) {
                 Stok::where('gudang_id', $gudang->id)->whereIn('produk_id', $produkIds)->lockForUpdate()->get(['produk_id']);
 
                 $lebih = $this->selisih($gudang->id)->where('dicatat_di_rak', true)->where('selisih', '>', 0)->whereIn('produk_id', $produkIds);
@@ -306,6 +307,12 @@ class SaldoAwalLokasiService
 
             // Kunci stok agar tidak berubah antara penyamaan lot dan aktivasi.
             Stok::where('gudang_id', $gudangId)->lockForUpdate()->get(['produk_id']);
+
+            // Centang kategori dan pindah kategori produk menunggu sampai aktivasi selesai, atau ditunggu dulu:
+            // tanpa ini barang bisa menjadi barang rak di gudang yang baru aktif tanpa lot. Diambil sesudah
+            // kunci stok agar penerimaan PO, yang mengubah produk setelah menulis stok, tidak saling menunggu.
+            Kategori::orderBy('id')->sharedLock()->get(['id']);
+            Produk::whereIn('id', Stok::where('gudang_id', $gudangId)->select('produk_id'))->orderBy('id')->sharedLock()->get(['id']);
 
             $rencana = $this->rencanaAktivasi($gudangId);
 
@@ -395,7 +402,7 @@ class SaldoAwalLokasiService
         }
     }
 
-    /** Jalan keluar bila ada masalah. Riwayat mutasi disimpan; aktif lagi wajib muat saldo awal baru. */
+    /** Jalan keluar bila ada masalah. Riwayat mutasi disimpan; Aktifkan lagi memasukkan semua stok ke RCV. */
     public function nonaktifkan(int $gudangId): void
     {
         DB::transaction(function () use ($gudangId) {
