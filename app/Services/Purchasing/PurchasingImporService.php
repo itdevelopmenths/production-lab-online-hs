@@ -3,11 +3,12 @@
 namespace App\Services\Purchasing;
 
 use App\Models\Supplier;
+use App\Support\MataUang;
 use Illuminate\Validation\ValidationException;
 
 /**
- * PO impor: semua biaya diinput dalam USD, lalu dikonversi ke Rupiah (dibulatkan ke rupiah)
- * sebelum dihitung, sehingga total, HPP, dan termin memakai Rupiah. Nilai USD asli disimpan untuk PDF.
+ * PO impor: semua biaya diinput dalam mata uang PO (USD/EUR), lalu dikonversi ke Rupiah (dibulatkan ke rupiah)
+ * sebelum dihitung, sehingga total, HPP, dan termin memakai Rupiah. Nilai asli (*_valas) disimpan untuk PDF.
  * Rumus yang sama dipakai di form (purchasing/partials/impor-js.blade.php).
  */
 class PurchasingImporService
@@ -38,7 +39,7 @@ class PurchasingImporService
     }
 
     /**
-     * Supplier lokal: semua data USD dikosongkan. Supplier impor: kurs dan harga USD wajib,
+     * Supplier lokal: semua data valas dikosongkan. Supplier impor: mata uang, kurs, dan harga wajib,
      * dan nilai Rupiah kiriman browser diganti hasil konversi.
      *
      * @param  array<string, mixed>  $data  data request yang sudah divalidasi
@@ -50,7 +51,7 @@ class PurchasingImporService
         $kurs = $impor ? (float) ($data['kurs_valas'] ?? 0) : 0.0;
 
         if ($impor && $kurs <= 0) {
-            throw ValidationException::withMessages(['kurs_valas' => 'Kurs USD wajib diisi untuk PO impor.']);
+            throw ValidationException::withMessages(['kurs_valas' => 'Kurs wajib diisi untuk PO impor.']);
         }
 
         $data['kurs_valas'] = $impor ? $kurs : null;
@@ -72,14 +73,14 @@ class PurchasingImporService
             }
 
             if ($valas === null) {
-                throw ValidationException::withMessages(["items.{$i}.harga_satuan_valas" => 'Harga USD wajib diisi untuk setiap item PO impor.']);
+                throw ValidationException::withMessages(["items.{$i}.harga_satuan_valas" => 'Harga '.$data['mata_uang'].' wajib diisi untuk setiap item PO impor.']);
             }
 
             $qtyBeli = (float) (($item['qty_satuan_beli'] ?? null) ?: $item['qty']);
             $data['items'][$i]['harga_total'] = $keRupiah($qtyBeli * (float) $valas);
             $totalValas += round($qtyBeli * (float) $valas, 2);
 
-            // Biaya per item tidak punya isian di form; bila dikirim, dianggap USD juga.
+            // Biaya per item tidak punya isian di form; bila dikirim, dianggap dalam mata uang PO juga.
             foreach (['diskon', 'ppn', 'ongkir', 'adjustment'] as $kolom) {
                 if (isset($item[$kolom])) {
                     $data['items'][$i][$kolom] = $keRupiah((float) $item[$kolom]);
@@ -114,7 +115,7 @@ class PurchasingImporService
             }
 
             if ($valas === null) {
-                throw ValidationException::withMessages(["termins.{$i}.nominal_valas" => 'Nominal termin (USD) wajib diisi untuk PO impor.']);
+                throw ValidationException::withMessages(["termins.{$i}.nominal_valas" => 'Nominal termin ('.$data['mata_uang'].') wajib diisi untuk PO impor.']);
             }
 
             $data['termins'][$i]['nominal_tagihan'] = $keRupiah((float) $valas);
@@ -124,7 +125,7 @@ class PurchasingImporService
     }
 
     /**
-     * Jadwal termin PO impor dicocokkan dalam USD. Selisih pembulatan rupiah diserap termin terakhir,
+     * Jadwal termin PO impor dicocokkan dalam mata uang PO. Selisih pembulatan rupiah diserap termin terakhir,
      * sehingga jumlah termin sama persis dengan Grand Total.
      *
      * @param  array<string, mixed>  $data  hasil terapkanKurs()
@@ -141,10 +142,10 @@ class PurchasingImporService
 
         if (abs($totalTermin - $totalPo) > 0.001) {
             throw ValidationException::withMessages(['termins' => sprintf(
-                'Akumulasi jadwal termin ($%s) %s Grand Total PO ($%s). Sesuaikan nominal termin agar totalnya sama.',
-                number_format($totalTermin, 2),
+                'Akumulasi jadwal termin (%s) %s Grand Total PO (%s). Sesuaikan nominal termin agar totalnya sama.',
+                MataUang::from($data['mata_uang'])->format($totalTermin),
                 $totalTermin > $totalPo ? 'melebihi' : 'kurang dari',
-                number_format($totalPo, 2)
+                MataUang::from($data['mata_uang'])->format($totalPo)
             )]);
         }
 

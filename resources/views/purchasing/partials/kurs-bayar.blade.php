@@ -1,6 +1,6 @@
 {{-- Input kurs per pembayaran PO impor. Dipakai di dalam x-data="payForm(...)" --}}
 <div class="rounded-xl border border-border bg-card p-3.5 space-y-2">
-    <label for="{{ $idKurs }}" class="block text-xs font-medium text-foreground">Kurs Bayar (Rp / USD)</label>
+    <label for="{{ $idKurs }}" class="block text-xs font-medium text-foreground">Kurs Bayar (Rp / {{ $po->mataUang()->value }})</label>
     <div class="relative flex items-center rounded-lg border border-input bg-background focus-within:border-ring focus-within:ring-1 focus-within:ring-ring transition">
         <span class="pl-3 pr-2.5 py-2 text-xs font-medium text-muted-foreground border-r border-border select-none">Rp</span>
         <input id="{{ $idKurs }}" type="number" name="kurs_valas" min="0.01" step="any" inputmode="decimal"

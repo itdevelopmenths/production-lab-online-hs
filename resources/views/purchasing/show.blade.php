@@ -650,6 +650,10 @@
             $qtyReceived = (float) $po->barangDatang->flatMap(fn ($bd) => $bd->items)->sum(fn ($bi) => $bi->qtyStok());
             $recvPct = $qtyOrdered > 0 ? (int) min(100, round($qtyReceived / $qtyOrdered * 100)) : 0;
             $valasPo = $po->hitungDalamValas();
+            $mu = $po->mataUang();
+            // Sisa dihitung dari valas: Rupiah / kurs PO salah bila kurs bayar berbeda.
+            $sisaPoLabel = $valasPo ? $po->sisaLabel() : $po->uang((float) $po->sisaTagihan());
+            $sisaTerminLabel = fn ($t) => ($valasPo && $t->nominal_valas !== null) ? $mu->format($t->sisaValas()) : $po->uang((float) $t->sisaNominal());
             $nilaiPo = $valasPo ? (float) $po->grand_total_valas : (float) $po->totalNilai();
             $dibayarPo = $valasPo ? $po->dibayarValas() : (float) $po->totalDibayar();
             $bayarPct = $nilaiPo > 0 ? (int) min(100, round($dibayarPo / $nilaiPo * 100)) : 0;
@@ -672,7 +676,7 @@
                             <p class="text-[12px] text-muted-foreground">Nilai Pesanan</p>
                             <p class="mt-1 flex items-baseline gap-1.5 tabular-nums">
                                 @if($valasPo)
-                                    <span class="text-base font-medium text-muted-foreground">$</span>
+                                    <span class="text-base font-medium text-muted-foreground">{{ $mu->simbol() }}</span>
                                     <span class="text-[36px] leading-none font-semibold tracking-[-0.035em] text-foreground">{{ number_format((float) $po->grand_total_valas, 2) }}</span>
                                 @else
                                     <span class="text-base font-medium text-muted-foreground">Rp</span>
@@ -682,7 +686,7 @@
                         </div>
                         <div>
                             <div class="flex items-center justify-between text-[12px] tabular-nums mb-1.5">
-                                <span class="text-muted-foreground">Dibayar <strong class="font-semibold text-foreground">{{ $valasPo ? '$'.number_format($dibayarPo, 2) : 'Rp '.number_format($dibayarPo, 0, ',', '.') }}</strong></span>
+                                <span class="text-muted-foreground">Dibayar <strong class="font-semibold text-foreground">{{ $valasPo ? $mu->format($dibayarPo) : 'Rp '.number_format($dibayarPo, 0, ',', '.') }}</strong></span>
                                 <span class="font-medium text-foreground">{{ $bayarPct }}%</span>
                             </div>
                             <div class="h-2 rounded-full bg-[#EEF0F3] dark:bg-gray-800 overflow-hidden" role="progressbar" aria-valuenow="{{ $bayarPct }}" aria-valuemin="0" aria-valuemax="100" aria-label="Progres pembayaran">
@@ -864,14 +868,14 @@
                                     @if($canSeePrice)
                                         <td class="py-3.5 px-4 text-right align-top tabular-nums text-foreground whitespace-nowrap">
                                             @if($po->pakaiValas() && $it->harga_satuan_valas !== null)
-                                                ${{ number_format($it->totalValas(), 2) }}
+                                                {{ $mu->format($it->totalValas()) }}
                                             @else
                                                 Rp {{ number_format($it->harga_total, 0, ',', '.') }}
                                             @endif
                                         </td>
                                         <td class="py-3.5 px-4 text-right align-top tabular-nums font-medium text-foreground whitespace-nowrap">
                                             @if($po->pakaiValas())
-                                                ${{ number_format($po->keValas((float) $it->netTotal()), 2) }}
+                                                {{ $mu->format($po->keValas((float) $it->netTotal())) }}
                                             @else
                                                 Rp {{ number_format($it->netTotal(), abs($it->netTotal() - round($it->netTotal())) < 0.00001 ? 0 : 2, ',', '.') }}
                                             @endif
@@ -921,7 +925,7 @@
                                 $ongkirGlobal = (float) $po->ongkir_valas;
                                 $adjustmentGlobal = (float) $po->adjustment_valas;
                             }
-                            $mt = $totalValasMode ? '$' : 'Rp ';
+                            $mt = $totalValasMode ? $mu->simbol() : 'Rp ';
                             $dp = $totalValasMode ? 2 : 0;
                             $ds = $totalValasMode ? '.' : ',';
                             $ts = $totalValasMode ? ',' : '.';
@@ -982,7 +986,7 @@
                                         <dt class="text-xs sm:text-sm font-semibold text-foreground">Grand Total Nilai Pesanan</dt>
                                         <dd class=" tabular-nums font-medium text-base text-foreground whitespace-nowrap">
                                             @if($totalValasMode)
-                                                ${{ number_format((float) $po->grand_total_valas, 2) }}
+                                                {{ $mu->format((float) $po->grand_total_valas) }}
                                             @else
                                                 Rp {{ number_format($po->totalNilai(), 0, ',', '.') }}
                                             @endif
@@ -1703,7 +1707,7 @@
                         </div>
                         @if($po->pakaiValas())
                         @php $selisihKurs = $po->selisihKurs(); @endphp
-                        <p class="text-[10px] text-muted-foreground tabular-nums text-right">Kurs PO (estimasi) Rp {{ number_format($po->kurs_valas, 0, ',', '.') }} / USD
+                        <p class="text-[10px] text-muted-foreground tabular-nums text-right">Kurs PO (estimasi) Rp {{ number_format($po->kurs_valas, 0, ',', '.') }} / {{ $mu->value }}
                             @if($selisihKurs != 0) · Selisih kurs: {{ $selisihKurs > 0 ? '+' : '-' }}Rp {{ number_format(abs($selisihKurs), 0, ',', '.') }} @endif</p>
                         @endif
                     </div>
@@ -1728,7 +1732,7 @@
                                     <div class="text-[10px] text-muted-foreground tabular-nums">Tempo: {{ $tm->tanggal_tempo->format('d/m/Y') }}</div>
                                 </div>
                                 <div class="text-right shrink-0">
-                                    <div class="tabular-nums font-medium text-foreground">{{ $po->uang((float) $tm->nominal_tagihan) }}</div>
+                                    <div class="tabular-nums font-medium text-foreground">{{ ($valasPo && $tm->nominal_valas !== null) ? $mu->format((float) $tm->nominal_valas) : $po->uang((float) $tm->nominal_tagihan) }}</div>
                                     <x-badge :variant="$tmBadge" :dot="true" size="sm">{{ $tm->status === 'parsial' ? 'Belum lunas' : ucfirst(str_replace('_',' ', $tm->status)) }}</x-badge>
                                 </div>
                             </div>
@@ -1792,7 +1796,7 @@
                                     <x-badge variant="neutral" size="sm">Lunas Penuh</x-badge>
                                 </div>
                                 <div class="text-lg tabular-nums font-medium text-foreground">
-                                    {{ $po->uang((float) $po->sisaTagihan()) }}
+                                    {{ $sisaPoLabel }}
                                 </div>
                                 <p class="text-[11px] text-muted-foreground leading-tight">
                                     Skema transaksi tunai mensyaratkan pelunasan penuh senilai sisa tagihan.
@@ -1807,7 +1811,7 @@
                                 <x-slot:icon>
                                     <svg class="size-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
                                 </x-slot:icon>
-                                Catat Pembayaran Tunai Penuh ({{ $po->uang((float) $po->sisaTagihan()) }})
+                                Catat Pembayaran Tunai Penuh ({{ $sisaPoLabel }})
                             </x-button>
                         </form>
                         @else
@@ -1819,8 +1823,8 @@
                                 default => 'tempo',
                             };
                             $nextUnpaidTermin = $po->termins->where('status', '!=', 'lunas')->first();
-                            // PO impor: seluruh isian bayar dalam USD.
-                            $simbolUang = $bayarValas ? '$' : 'Rp';
+                            // PO impor: seluruh isian bayar dalam mata uang PO.
+                            $simbolUang = $bayarValas ? $mu->simbol() : 'Rp';
                             $dalamMataUang = fn ($rupiah) => $bayarValas ? $po->keValas((float) $rupiah) : (float) $rupiah;
                             $sisaTerminMu = fn ($t) => ($bayarValas && $t->nominal_valas !== null) ? $t->sisaValas() : $dalamMataUang($t->sisaNominal());
                             $initialPayNominal = ($po->skema_bayar === 'termin' && $nextUnpaidTermin)
@@ -1834,10 +1838,10 @@
                                 <select id="pay_skema" name="skema" x-model="skema" class="w-full border border-input bg-background text-xs py-2 px-3 focus:border-ring focus:ring-1 focus:ring-ring outline-none transition rounded-[6px]">
                                     @if($po->skema_bayar === 'tempo')
                                         <option value="tempo">Tempo (Pembayaran Cicilan / Parsial)</option>
-                                        <option value="pelunasan">Pelunasan Penuh ({{ $po->uang((float) $po->sisaTagihan()) }})</option>
+                                        <option value="pelunasan">Pelunasan Penuh ({{ $sisaPoLabel }})</option>
                                     @else
                                         <option value="termin">Termin (Pembayaran Cicilan Sesuai Jadwal)</option>
-                                        <option value="pelunasan">Pelunasan Penuh ({{ $po->uang((float) $po->sisaTagihan()) }})</option>
+                                        <option value="pelunasan">Pelunasan Penuh ({{ $sisaPoLabel }})</option>
                                     @endif
                                 </select>
                             </div>
@@ -1851,7 +1855,7 @@
                                     @foreach($po->termins->where('status', '!=', 'lunas')->sortBy('termin_ke') as $tOpt)
                                         @php $terminTerkunci = $tOpt->termin_ke > $firstUnpaidTerminKe; @endphp
                                         <option value="{{ $tOpt->id }}" data-sisa="{{ $sisaTerminMu($tOpt) }}" @disabled($terminTerkunci)>
-                                            Termin {{ $tOpt->termin_ke }} (Sisa: {{ $po->uang((float) $tOpt->sisaNominal()) }}){{ $terminTerkunci ? ' — lunasi Termin '.$firstUnpaidTerminKe.' dulu' : '' }}
+                                            Termin {{ $tOpt->termin_ke }} (Sisa: {{ $sisaTerminLabel($tOpt) }}){{ $terminTerkunci ? ' — lunasi Termin '.$firstUnpaidTerminKe.' dulu' : '' }}
                                         </option>
                                     @endforeach
                                 </select>
@@ -1927,7 +1931,7 @@
                                         @click="setNominal({{ $sisaTerminMu($nextUnpaidTermin) }}, 'termin', '{{ $nextUnpaidTermin->id }}')"
                                         :class="nominal === {{ $sisaTerminMu($nextUnpaidTermin) }} ? 'bg-primary text-primary-foreground font-medium' : 'bg-card border border-border hover:bg-gray-50 text-foreground'"
                                         class="px-2.5 py-1 text-[11px] transition cursor-pointer rounded-[6px]">
-                                        Termin {{ $nextUnpaidTermin->termin_ke }} ({{ $po->uang((float) $nextUnpaidTermin->sisaNominal()) }})
+                                        Termin {{ $nextUnpaidTermin->termin_ke }} ({{ $sisaTerminLabel($nextUnpaidTermin) }})
                                     </button>
                                     @endif
                                 </div>
@@ -2014,7 +2018,7 @@
                                 </div>
                                 <span class="font-medium tabular-nums text-foreground text-right">
                                     @if($pay->nominal_valas !== null)
-                                        ${{ number_format($pay->nominal_valas, 2) }}
+                                        {{ $mu->format((float) $pay->nominal_valas) }}
                                         <span class="block text-[10px] font-normal text-muted-foreground">@if($pay->kurs_valas !== null)kurs Rp {{ number_format((float) $pay->kurs_valas, 0, ',', '.') }} · @endif Rp {{ number_format($pay->nominal, 0, ',', '.') }}</span>
                                     @else
                                         Rp {{ number_format($pay->nominal, 0, ',', '.') }}
@@ -2362,7 +2366,7 @@
                 </x-form-field>
 
                 @if($po->pakaiValas())
-                <x-form-field label="Ongkos Kirim (USD)" name="ongkir_valas" :help="'Total ongkir PO dalam USD, dikonversi dengan kurs PO Rp ' . number_format($po->kurs_valas, 0, ',', '.') . '. Grand Total dan HPP per unit dihitung ulang.'">
+                <x-form-field :label="'Ongkos Kirim ('.$mu->value.')'" name="ongkir_valas" :help="'Total ongkir PO dalam '.$mu->value.', dikonversi dengan kurs PO Rp ' . number_format($po->kurs_valas, 0, ',', '.') . '. Grand Total dan HPP per unit dihitung ulang.'">
                     <x-input type="number" name="ongkir_valas" variant="seamless" min="0" step="0.01" inputmode="decimal" value="{{ old('ongkir_valas', (float) $po->ongkir_valas) }}" placeholder="0" />
                 </x-form-field>
                 @else
@@ -2439,7 +2443,7 @@
         }
 
         function payForm(sisaTagihan, defaultSkema, defaultNominal, poSkemaBayar, valas = false, kursAwal = 0, kursPo = 0) {
-            // Rupiah bulat; USD (PO impor) dua desimal.
+            // Rupiah bulat; mata uang asing (PO impor) dua desimal.
             const bulat = (val) => valas ? Math.round(Number(val) * 100) / 100 : Math.round(Number(val));
 
             return {
@@ -2504,7 +2508,7 @@
                     this.displayNominal = this.nominal ? this.formatThousand(this.nominal) : '';
                 },
                 onInputNominal(event) {
-                    // USD boleh berdesimal dan diketik apa adanya; dirapikan saat fokus keluar.
+                    // Mata uang asing boleh berdesimal dan diketik apa adanya; dirapikan saat fokus keluar.
                     const raw = event.target.value.replace(valas ? /[^\d.]/g : /\D/g, '');
                     if (!raw) {
                         this.nominal = 0;

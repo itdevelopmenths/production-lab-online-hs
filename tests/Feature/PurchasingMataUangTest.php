@@ -80,4 +80,58 @@ class PurchasingMataUangTest extends TestCase
                 ->assertSee('€');
         }
     }
+
+    public function test_po_eur_tampil_euro_di_semua_keluaran_tanpa_dolar(): void
+    {
+        $po = $this->approve($this->storePo($this->payload(['mata_uang' => 'EUR', 'skema_bayar' => 'tempo', 'tanggal_tempo' => '2027-01-31'] + $this->biayaValas())));
+        $this->bayar($po, ['skema' => 'tempo', 'nominal_valas' => 1000, 'kurs_valas' => 16000])->assertSessionHasNoErrors();
+        $teks = fn (string $html) => html_entity_decode(strip_tags(preg_replace('#<(script|style)\b.*?</\1>#s', '', $html)));
+
+        $detail = $teks($this->actingAs($this->manager)->get(route('purchasing.show', $po))->assertOk()->getContent());
+        foreach (['€3,710.50', '€3,605.00', '-€5.00', '+€10.00', '€1,000.00', '€2,710.50'] as $nilai) {
+            $this->assertStringContainsString($nilai, $detail);
+        }
+
+        $pdf = $teks(view('pdf.po-impor', ['po' => $po->fresh()->load(PurchaseOrder::relasiCetak())])->render());
+        foreach (['Unit Price (EUR)', 'TOTAL AMOUNT (EUR)', '€5.15', '€3,710.50'] as $nilai) {
+            $this->assertStringContainsString($nilai, $pdf);
+        }
+
+        foreach ([$detail, $pdf] as $halaman) {
+            $this->assertDoesNotMatchRegularExpression('/\$\s?\d/', $halaman);
+            $this->assertStringNotContainsString('USD', $halaman);
+        }
+
+        foreach (['purchasing.data', 'purchasing.data-ap'] as $route) {
+            $baris = collect($this->actingAs($this->manager)->getJson(route($route).'?draw=1&start=0&length=50')->json('data'))->firstWhere('no_po', $po->no_po);
+            $this->assertSame('€3,710.50', $baris['total_label']);
+        }
+
+        $this->bayar($po, ['skema' => 'tempo', 'nominal_valas' => 2710.51, 'kurs_valas' => 16000])
+            ->assertSessionHasErrors(['nominal' => 'Nominal pembayaran (€2,710.51) melebihi sisa tagihan PO (€2,710.50). Kelebihan bayar tidak diperbolehkan.']);
+
+        $this->bayar($po, ['skema' => 'tempo', 'nominal_valas' => 2710.50, 'kurs_valas' => 17000])->assertSessionHasNoErrors();
+        $this->assertSame('lunas', $po->fresh()->status_pembayaran);
+    }
+
+    public function test_sisa_di_form_bayar_dihitung_dari_valas_bukan_rupiah(): void
+    {
+        $po = $this->approve($this->storePo($this->payload(['skema_bayar' => 'tempo', 'tanggal_tempo' => '2027-01-31'])));
+        $this->bayar($po, ['skema' => 'tempo', 'nominal_valas' => 1000, 'kurs_valas' => 18000])->assertSessionHasNoErrors();
+
+        $this->actingAs($this->manager)->get(route('purchasing.show', $po))->assertOk()
+            ->assertSee('Pelunasan Penuh ($2,605.00)', false)
+            ->assertDontSee('$2,480.00');
+    }
+
+    public function test_sisa_termin_dihitung_dari_valas_bukan_rupiah(): void
+    {
+        $po = $this->approve($this->storePo($this->payload($this->termin(1000, 2605))));
+        $termin = $po->termins()->orderBy('termin_ke')->firstOrFail();
+        $this->bayar($po, ['nominal_valas' => 400, 'kurs_valas' => 18000, 'termin_id' => $termin->id])->assertSessionHasNoErrors();
+
+        $this->actingAs($this->manager)->get(route('purchasing.show', $po))->assertOk()
+            ->assertSee('(Sisa: $600.00)', false)
+            ->assertDontSee('(Sisa: $550.00)', false);
+    }
 }

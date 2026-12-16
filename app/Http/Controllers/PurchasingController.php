@@ -793,7 +793,7 @@ class PurchasingController extends Controller
             'ongkos_kirim.min' => 'Ongkos kirim tidak boleh negatif.',
         ]);
 
-        // PO impor: ongkir diisi USD dan dikonversi dengan kurs PO.
+        // PO impor: ongkir diisi dalam mata uang PO dan dikonversi dengan kurs PO.
         $ongkirValas = $data['ongkir_valas'] ?? null;
         unset($data['ongkir_valas']);
         if ($purchaseOrder->pakaiValas()) {
@@ -1073,7 +1073,7 @@ class PurchasingController extends Controller
 
         $purchaseOrder->recordAudit(
             event: 'paid',
-            actionTitle: 'Pencatatan pembayaran '.ucfirst($data['skema']).' senilai '.($payment->nominal_valas === null ? '' : '$'.number_format((float) $payment->nominal_valas, 2).' (kurs Rp '.number_format((float) $payment->kurs_valas, 0, ',', '.').') = ').'Rp '.number_format((float) $payment->nominal, 0, ',', '.')." untuk PO {$purchaseOrder->no_po}",
+            actionTitle: 'Pencatatan pembayaran '.ucfirst($data['skema']).' senilai '.($payment->nominal_valas === null ? '' : $purchaseOrder->mataUang()->format((float) $payment->nominal_valas).' (kurs Rp '.number_format((float) $payment->kurs_valas, 0, ',', '.').') = ').'Rp '.number_format((float) $payment->nominal, 0, ',', '.')." untuk PO {$purchaseOrder->no_po}",
             customChanges: $customChanges,
             metadata: [
                 'skema' => $data['skema'],

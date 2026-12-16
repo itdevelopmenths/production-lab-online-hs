@@ -12,7 +12,7 @@ class PurchasingHppImporService
 {
     public function __construct(private readonly PurchasingCostCalculator $calculator) {}
 
-    /** Kurs efektif Rp/USD, 4 desimal. */
+    /** Kurs efektif Rupiah per 1 unit mata uang PO, 4 desimal. */
     public function kursEfektif(PurchaseOrder $po): float
     {
         $payments = $po->payments()->whereNotNull('nominal_valas')->orderBy('tanggal_bayar')->orderBy('created_at')->get();
@@ -24,7 +24,7 @@ class PurchasingHppImporService
         return round(($rupiahTerbayar + $nilaiSisa) / (float) $po->grand_total_valas, 4);
     }
 
-    /** Idempoten: PO yang kurs HPP-nya sudah terkunci, atau bukan PO impor ber-USD, tidak diubah. */
+    /** Idempoten: PO yang kurs HPP-nya sudah terkunci, atau bukan PO impor ber-valas, tidak diubah. */
     public function kunci(PurchaseOrder $po): void
     {
         if (! $po->hitungDalamValas() || $po->kurs_hpp !== null || (float) $po->grand_total_valas <= 0) {
@@ -63,7 +63,7 @@ class PurchasingHppImporService
 
         $po->recordAudit(
             event: 'hpp_dikunci',
-            actionTitle: 'HPP final PO '.$po->no_po.' dikunci dengan kurs Rp '.number_format($kurs, 4, ',', '.').' / USD',
+            actionTitle: 'HPP final PO '.$po->no_po.' dikunci dengan kurs Rp '.number_format($kurs, 4, ',', '.').' / '.$po->mataUang()->value,
             customChanges: ['kurs_hpp' => [null, $kurs]],
             metadata: ['kurs_po' => (float) $po->kurs_valas, 'kurs_hpp' => $kurs],
         );

@@ -274,7 +274,7 @@ class PurchaseOrder extends Model
         return max(0, $this->totalNilai() - $this->totalDibayar());
     }
 
-    /** Saldo dihitung dalam USD (bukan Rupiah) untuk PO impor yang punya kurs dan total USD. */
+    /** Saldo dihitung dalam mata uang PO (bukan Rupiah) untuk PO impor yang punya kurs dan total USD. */
     public function hitungDalamValas(): bool
     {
         return $this->pakaiValas() && $this->grand_total_valas !== null;
@@ -313,7 +313,7 @@ class PurchaseOrder extends Model
         ), 2);
     }
 
-    /** Label uang untuk daftar dan detail: USD untuk PO impor ber-kurs, Rupiah untuk lainnya. */
+    /** Label uang untuk daftar dan detail: mata uang PO untuk PO impor ber-kurs, Rupiah untuk lainnya. */
     public function totalLabel(): string
     {
         return $this->hitungDalamValas()
@@ -337,7 +337,7 @@ class PurchaseOrder extends Model
 
     private function formatValas(float $valas): string
     {
-        return '$'.number_format($valas, 2);
+        return $this->mataUang()->format($valas);
     }
 
     private function formatRupiah(float $rupiah): string
@@ -452,7 +452,7 @@ class PurchaseOrder extends Model
      * No. Invoice & ETA boleh diubah lewat modal sejak PO keluar dari draft sampai final.
      * PO yang masih draft memakai halaman Edit PO penuh.
      */
-    /** PO impor yang punya kurs: semua uang diinput dan ditampilkan dalam USD. */
+    /** PO impor yang punya kurs: semua uang diinput dan ditampilkan dalam mata uang PO (USD/EUR). */
     public function pakaiValas(): bool
     {
         return (float) $this->kurs_valas > 0;
@@ -473,7 +473,7 @@ class PurchaseOrder extends Model
     public function uang(float $rupiah): string
     {
         return $this->pakaiValas()
-            ? '$'.number_format($this->keValas($rupiah), 2)
+            ? $this->mataUang()->format($this->keValas($rupiah))
             : 'Rp '.number_format($rupiah, 0, ',', '.');
     }
 
@@ -522,7 +522,7 @@ class PurchaseOrder extends Model
 
         return $this->alasanUmumTidakBisaCetak()
             ?? ($this->items->contains(fn ($item) => $item->harga_satuan_valas === null)
-                ? 'Harga USD belum diisi untuk semua item PO ini.'
+                ? 'Harga '.$this->mataUang()->value.' belum diisi untuk semua item PO ini.'
                 : null);
     }
 

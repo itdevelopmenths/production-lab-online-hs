@@ -74,7 +74,7 @@ class PurchasingPaymentService
             $kurs = null;
 
             if ($lockedPo->hitungDalamValas()) {
-                // PO impor: dibayar dalam USD dengan kurs bayar sendiri; lunas ditentukan dalam USD.
+                // PO impor: dibayar dalam mata uang PO dengan kurs bayar sendiri; lunas ditentukan dalam mata uang itu.
                 [$nominal, $valas, $kurs] = $this->nominalDalamValas($lockedPo, $data, $skema);
             } else {
                 $totalNilai = round($lockedPo->totalNilai(), 2);
@@ -142,9 +142,9 @@ class PurchasingPaymentService
     }
 
     /**
-     * Pembayaran PO impor: USD + kurs bayar. Rupiah aktual = USD x kurs bayar.
+     * Pembayaran PO impor: nominal mata uang PO + kurs bayar. Rupiah aktual = nominal x kurs bayar.
      *
-     * @return array{0: float, 1: float, 2: float} [nominal Rupiah, nominal USD, kurs bayar]
+     * @return array{0: float, 1: float, 2: float} [nominal Rupiah, nominal mata uang PO, kurs bayar]
      */
     private function nominalDalamValas(PurchaseOrder $po, array $data, string $skema): array
     {
@@ -165,16 +165,16 @@ class PurchasingPaymentService
         $valas = round((float) ($data['nominal_valas'] ?? 0), 2);
         if ($valas <= 0) {
             throw ValidationException::withMessages([
-                'nominal' => 'Nominal pembayaran (USD) wajib diisi untuk PO impor.',
+                'nominal' => 'Nominal pembayaran ('.$po->mataUang()->value.') wajib diisi untuk PO impor.',
             ]);
         }
 
         if ($valas > $sisa + 0.001) {
             throw ValidationException::withMessages([
                 'nominal' => sprintf(
-                    'Nominal pembayaran ($%s) melebihi sisa tagihan PO ($%s). Kelebihan bayar tidak diperbolehkan.',
-                    number_format($valas, 2),
-                    number_format($sisa, 2)
+                    'Nominal pembayaran (%s) melebihi sisa tagihan PO (%s). Kelebihan bayar tidak diperbolehkan.',
+                    $po->mataUang()->format($valas),
+                    $po->mataUang()->format($sisa)
                 ),
             ]);
         }
@@ -182,9 +182,9 @@ class PurchasingPaymentService
         if (in_array($skema, ['pelunasan', 'cash'], true) && $valas < $sisa - 0.001) {
             throw ValidationException::withMessages([
                 'nominal' => sprintf(
-                    "Skema '%s' harus melunasi sisa tagihan tepat sebesar $%s. Jika ingin mencicil sebagian, pilih skema 'Tempo' atau 'Termin'.",
+                    "Skema '%s' harus melunasi sisa tagihan tepat sebesar %s. Jika ingin mencicil sebagian, pilih skema 'Tempo' atau 'Termin'.",
                     $skema === 'cash' ? 'Tunai (Cash / Transfer Penuh)' : 'Pelunasan Penuh',
-                    number_format($sisa, 2)
+                    $po->mataUang()->format($sisa)
                 ),
             ]);
         }
@@ -250,7 +250,7 @@ class PurchasingPaymentService
         }
     }
 
-    /** Alokasi USD ke termin: termin target dulu, sisanya berurutan. Rupiah termin bertambah sesuai kurs bayar. */
+    /** Alokasi valas ke termin: termin target dulu, sisanya berurutan. Rupiah termin bertambah sesuai kurs bayar. */
     private function allocateValasToTermins(PurchaseOrder $po, float $valas, float $kurs, ?string $targetTerminId): void
     {
         $sisa = $valas;

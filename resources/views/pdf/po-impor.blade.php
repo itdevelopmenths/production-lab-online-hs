@@ -11,8 +11,9 @@
         $kontak = implode(' / ', array_filter([$supplier?->kontak, $supplier?->email]));
         $qty = fn ($nilai) => rtrim(rtrim(number_format((float) $nilai, 2, '.', ','), '0'), '.');
         // Harga satuan supplier bisa sampai 4 desimal; minimal selalu 2.
-        $harga = fn ($nilai) => '$'.preg_replace('/(\.\d\d\d*?)0+$/', '$1', number_format((float) $nilai, 4, '.', ','));
-        $uang = fn ($nilai) => '$'.number_format((float) $nilai, 2, '.', ',');
+        $mu = $po->mataUang();
+        $harga = fn ($nilai) => $mu->simbol().preg_replace('/(\.\d\d\d*?)0+$/', '$1', number_format((float) $nilai, 4, '.', ','));
+        $uang = fn ($nilai) => $mu->format((float) $nilai);
         $subtotal = $po->items->sum(fn ($item) => $item->totalValas());
         // Baris biaya hanya dicetak bila nilainya tidak nol; tanpa biaya, tabel persis seperti template.
         $biaya = array_filter([
@@ -79,8 +80,8 @@
                 <th>Item Description &amp; Technical Specification</th>
                 <th style="width: 44px;">Qty</th>
                 <th style="width: 42px;">UoM</th>
-                <th style="width: 70px;">Unit Price (USD)</th>
-                <th style="width: 78px;">Total Amount (USD)</th>
+                <th style="width: 70px;">Unit Price ({{ $mu->value }})</th>
+                <th style="width: 78px;">Total Amount ({{ $mu->value }})</th>
             </tr>
         </thead>
         <tbody>
@@ -114,7 +115,7 @@
                 @endforeach
             @endif
             <tr style="background: #DCE6F1;">
-                <td colspan="6" class="kanan tebal">TOTAL AMOUNT (USD)</td>
+                <td colspan="6" class="kanan tebal">TOTAL AMOUNT ({{ $mu->value }})</td>
                 <td class="angka tebal">{{ $uang($total) }}</td>
             </tr>
         </tbody>
