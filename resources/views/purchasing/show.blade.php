@@ -867,7 +867,7 @@
                                     </td>
                                     @if($canSeePrice)
                                         <td class="py-3.5 px-4 text-right align-top tabular-nums text-foreground whitespace-nowrap">
-                                            @if($po->pakaiValas() && $it->harga_satuan_valas !== null)
+                                            @if($po->pakaiValas() && $it->harga_total_valas !== null)
                                                 {{ $mu->format($it->totalValas()) }}
                                             @else
                                                 Rp {{ number_format($it->harga_total, 0, ',', '.') }}

@@ -85,10 +85,10 @@ class PurchaseOrderItem extends Model
         return $qty > 0 ? round((float) $this->harga_total / $qty, 2) : 0.0;
     }
 
-    /** Total baris PO impor dalam USD: qty satuan beli x harga USD yang diisi user. */
+    /** Total baris PO impor dalam mata uang PO, persis seperti yang diketik user. */
     public function totalValas(): float
     {
-        return round($this->qtyBeli() * (float) $this->harga_satuan_valas, 2);
+        return (float) $this->harga_total_valas;
     }
 
     public function purchaseOrder(): BelongsTo

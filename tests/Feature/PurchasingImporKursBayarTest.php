@@ -40,14 +40,14 @@ class PurchasingImporKursBayarTest extends TestCase
     public function test_local_po_has_no_usd_columns(): void
     {
         $lokal = Supplier::where('kategori', 'lokal')->firstOrFail();
-        $po = $this->storePo($this->payload(['kurs_valas' => null], ['harga_total' => 100000, 'harga_satuan_valas' => null], $lokal));
+        $po = $this->storePo($this->payload(['kurs_valas' => null], ['harga_total' => 100000, 'harga_total_valas' => null], $lokal));
         $this->assertNull($po->grand_total_valas);
     }
 
     public function test_migrasi_valas_mengisi_data_lama_tanpa_mengubah_nilai(): void
     {
         $po = $this->approve($this->storePo($this->payload($this->termin(1000, 2605))));
-        $lokal = $this->storePo($this->payload(['kurs_valas' => null], ['harga_total' => 100000, 'harga_satuan_valas' => null], Supplier::where('kategori', 'lokal')->firstOrFail()));
+        $lokal = $this->storePo($this->payload(['kurs_valas' => null], ['harga_total' => 100000, 'harga_total_valas' => null], Supplier::where('kategori', 'lokal')->firstOrFail()));
         $termin = $po->termins()->orderBy('termin_ke')->firstOrFail();
         $po->payments()->create(['skema' => 'termin', 'tanggal_bayar' => '2026-12-15', 'nominal' => 16000000, 'nominal_valas' => 1000]);
         $termin->update(['nominal_dibayar' => 16000000, 'nominal_valas' => null]);
@@ -168,7 +168,7 @@ class PurchasingImporKursBayarTest extends TestCase
         $impor = $this->approve($this->storePo($this->payload(['skema_bayar' => 'tempo', 'tanggal_tempo' => '2027-01-07'])));
         $this->bayar($impor, ['skema' => 'tempo', 'nominal_valas' => 1000, 'kurs_valas' => 16000])->assertSessionHasNoErrors();
 
-        $lokal = $this->storePo($this->payload(['kurs_valas' => null], ['harga_total' => 100000, 'harga_satuan_valas' => null], Supplier::where('kategori', 'lokal')->firstOrFail()));
+        $lokal = $this->storePo($this->payload(['kurs_valas' => null], ['harga_total' => 100000, 'harga_total_valas' => null], Supplier::where('kategori', 'lokal')->firstOrFail()));
 
         $ap = collect($this->actingAs($this->manager)->getJson(route('purchasing.data-ap').'?draw=1&start=0&length=50')->assertOk()->json('data'));
         $baris = $ap->firstWhere('no_po', $impor->no_po);

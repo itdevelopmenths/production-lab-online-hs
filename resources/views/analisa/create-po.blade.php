@@ -17,7 +17,7 @@
                     'faktor_konversi' => $faktorKonversi,
                     'qty' => $baseQty,
                     'harga' => $item['harga_total'] ?? '',
-                    'valas' => $item['harga_satuan_valas'] ?? '',
+                    'valas' => $item['harga_total_valas'] ?? '',
                     'satuan' => $p?->satuan ?? '',
                     'selectedItem' => $p ? [
                         'id' => $p->id,
@@ -192,7 +192,7 @@
                                 <tr>
                                     <th class="px-4 py-3 text-left w-[36%]">Bahan Baku <span class="text-rose-500">*</span></th>
                                     <th class="px-3 py-3 text-left w-56">Kuantitas & Satuan Beli <span class="text-rose-500">*</span></th>
-                                    <th class="px-3 py-3 text-right w-44">Total Harga <span class="text-rose-500">*</span></th>
+                                    <th class="px-3 py-3 text-right w-44">Total Harga <span x-show="isImpor()" x-cloak x-text="'(' + mataUang + ')'"></span> <span class="text-rose-500">*</span></th>
                                     <th class="px-4 py-3 text-right w-52 bg-gray-100/70 dark:bg-gray-800 text-[#101828] dark:text-white font-medium">HPP / Satuan Dasar</th>
                                     <th class="px-2 py-3 text-center w-12">Aksi</th>
                                 </tr>
@@ -367,10 +367,10 @@
                                                     inputmode="numeric"
                                                     :value="formatThousand(row.harga)"
                                                     @input="updateRowField(row, 'harga', $event)"
-                                                    :readonly="isImpor()"
+                                                    x-show="!isImpor()"
+                                                    :required="!isImpor()"
                                                     @keydown="handleKeyDown($event)"
                                                     placeholder="0"
-                                                    required
                                                     class="w-full border border-input bg-background text-xs py-2 px-2.5 tabular-nums text-right text-foreground focus:border-ring focus:ring-1 focus:ring-ring shadow-xs font-medium rounded-[6px]"
                                                 />
                                             </div>

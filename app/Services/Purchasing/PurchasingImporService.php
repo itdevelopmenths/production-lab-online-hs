@@ -24,7 +24,7 @@ class PurchasingImporService
     public const RULES = [
         'mata_uang' => ['nullable', 'string', 'in:USD,EUR'],
         'kurs_valas' => ['nullable', 'numeric', 'gt:0'],
-        'items.*.harga_satuan_valas' => ['nullable', 'numeric', 'min:0'],
+        'items.*.harga_total_valas' => ['nullable', 'numeric', 'min:0'],
         'diskon_valas' => ['nullable', 'numeric', 'min:0'],
         'ppn_valas' => ['nullable', 'numeric', 'min:0'],
         'ongkir_valas' => ['nullable', 'numeric', 'min:0'],
@@ -65,20 +65,26 @@ class PurchasingImporService
         $totalValas = 0.0;
 
         foreach ($data['items'] as $i => $item) {
-            $valas = $impor ? ($item['harga_satuan_valas'] ?? null) : null;
-            $data['items'][$i]['harga_satuan_valas'] = $valas;
+            $total = $impor ? ($item['harga_total_valas'] ?? null) : null;
+            $data['items'][$i]['harga_total_valas'] = null;
+            $data['items'][$i]['harga_satuan_valas'] = null;
 
             if (! $impor) {
                 continue;
             }
 
-            if ($valas === null) {
-                throw ValidationException::withMessages(["items.{$i}.harga_satuan_valas" => 'Harga '.$data['mata_uang'].' wajib diisi untuk setiap item PO impor.']);
+            if ($total === null) {
+                throw ValidationException::withMessages(["items.{$i}.harga_total_valas" => 'Total harga '.$data['mata_uang'].' wajib diisi untuk setiap item PO impor.']);
             }
 
+            $total = round((float) $total, 2);
             $qtyBeli = (float) (($item['qty_satuan_beli'] ?? null) ?: $item['qty']);
-            $data['items'][$i]['harga_total'] = $keRupiah($qtyBeli * (float) $valas);
-            $totalValas += round($qtyBeli * (float) $valas, 2);
+
+            // Total yang diketik adalah sumber kebenaran; harga satuan diturunkan hanya untuk PDF.
+            $data['items'][$i]['harga_total_valas'] = $total;
+            $data['items'][$i]['harga_satuan_valas'] = $qtyBeli > 0 ? round($total / $qtyBeli, 4) : null;
+            $data['items'][$i]['harga_total'] = $keRupiah($total);
+            $totalValas += $total;
 
             // Biaya per item tidak punya isian di form; bila dikirim, dianggap dalam mata uang PO juga.
             foreach (['diskon', 'ppn', 'ongkir', 'adjustment'] as $kolom) {

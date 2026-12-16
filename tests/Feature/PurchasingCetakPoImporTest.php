@@ -57,7 +57,7 @@ class PurchasingCetakPoImporTest extends TestCase
     public function test_half_rupiah_rounds_up_like_the_form(): void
     {
         // 700 x 5,1537 x 16.250 = 58.623.337,5; hitungan float tidak boleh membulatkannya ke bawah.
-        $po = $this->storePo($this->payload(['kurs_valas' => 16250], ['harga_satuan_valas' => 5.1537]));
+        $po = $this->storePo($this->payload(['kurs_valas' => 16250], ['harga_total_valas' => 3607.59]));
 
         $this->assertSame(58623338.0, (float) $po->grand_total);
     }
@@ -65,11 +65,11 @@ class PurchasingCetakPoImporTest extends TestCase
     public function test_import_po_requires_usd_price_and_kurs(): void
     {
         $this->actingAs($this->purchasing)
-            ->post(route('purchasing.store'), $this->payload(['kurs_valas' => null], ['harga_satuan_valas' => null]))
+            ->post(route('purchasing.store'), $this->payload(['kurs_valas' => null], ['harga_total_valas' => null]))
             ->assertSessionHasErrors('kurs_valas');
         $this->actingAs($this->purchasing)
-            ->post(route('purchasing.store'), $this->payload(item: ['harga_satuan_valas' => null]))
-            ->assertSessionHasErrors('items.0.harga_satuan_valas');
+            ->post(route('purchasing.store'), $this->payload(item: ['harga_total_valas' => null]))
+            ->assertSessionHasErrors('items.0.harga_total_valas');
     }
 
     public function test_import_po_from_analisa_uses_usd_too(): void
@@ -172,7 +172,7 @@ class PurchasingCetakPoImporTest extends TestCase
     public function test_import_po_print_rules(): void
     {
         $tanpaValas = $this->approve($this->storePo($this->payload()));
-        $tanpaValas->items()->update(['harga_satuan_valas' => null]);
+        $tanpaValas->items()->update(['harga_total_valas' => null]);
         $belumApproval = $this->storePo($this->payload());
 
         foreach ([
@@ -199,11 +199,11 @@ class PurchasingCetakPoImporTest extends TestCase
         $po = $this->storePo($this->payload());
 
         $this->actingAs($this->purchasing)->get(route('purchasing.create'))
-            ->assertOk()->assertSee('name="kurs_valas"', false)->assertSee('harga_satuan_valas', false)->assertDontSee('name="payment_terms"', false)->assertSee('name="diskon_valas"', false);
+            ->assertOk()->assertSee('name="kurs_valas"', false)->assertSee('harga_total_valas', false)->assertDontSee('name="payment_terms"', false)->assertSee('name="diskon_valas"', false);
         $this->actingAs($this->manager)->get(route('analisa.create-po'))
-            ->assertOk()->assertSee('name="kurs_valas"', false)->assertSee('harga_satuan_valas', false)->assertSee('name="diskon_valas"', false);
+            ->assertOk()->assertSee('name="kurs_valas"', false)->assertSee('harga_total_valas', false)->assertSee('name="diskon_valas"', false);
         $this->actingAs($this->purchasing)->get(route('purchasing.edit', $po))
-            ->assertOk()->assertSee('name="kurs_valas"', false)->assertSee('harga_satuan_valas', false);
+            ->assertOk()->assertSee('name="kurs_valas"', false)->assertSee('harga_total_valas', false);
     }
 
     public function test_supplier_form_saves_port_of_loading_and_email(): void

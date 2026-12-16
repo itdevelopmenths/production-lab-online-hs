@@ -521,7 +521,7 @@ class PurchaseOrder extends Model
         }
 
         return $this->alasanUmumTidakBisaCetak()
-            ?? ($this->items->contains(fn ($item) => $item->harga_satuan_valas === null)
+            ?? ($this->items->contains(fn ($item) => $item->harga_total_valas === null)
                 ? 'Harga '.$this->mataUang()->value.' belum diisi untuk semua item PO ini.'
                 : null);
     }

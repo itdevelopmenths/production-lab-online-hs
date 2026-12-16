@@ -20,7 +20,7 @@
                     'faktor_konversi' => $faktorKonversi,
                     'qty' => $baseQty,
                     'harga' => $item['harga_total'] ?? '',
-                    'valas' => $item['harga_satuan_valas'] ?? '',
+                    'valas' => $item['harga_total_valas'] ?? '',
                     'satuan' => $p?->satuan ?? 'UNIT',
                     'harga_hpp_lama' => $hppLama,
                     'selectedItem' => $p ? [
@@ -42,7 +42,7 @@
                     'faktor_konversi' => (float) ($item->faktor_konversi ?? 1),
                     'qty' => (float) $item->qty,
                     'harga' => (float) $item->harga_total,
-                    'valas' => $item->harga_satuan_valas !== null ? (float) $item->harga_satuan_valas : '',
+                    'valas' => $item->harga_total_valas !== null ? (float) $item->harga_total_valas : '',
                     'satuan' => $item->produk?->satuan ?? 'UNIT',
                     'harga_hpp_lama' => $hppLama,
                     'selectedItem' => $item->produk ? [
@@ -184,7 +184,7 @@
                                 <tr>
                                     <th class="px-4 py-2.5 text-left font-normal w-[36%]">Bahan Baku <span class="text-red-500">*</span></th>
                                     <th class="px-3 py-2.5 text-left font-normal w-64">Qty Satuan Beli & Konversi <span class="text-red-500">*</span></th>
-                                    <th class="px-3 py-2.5 text-right font-normal w-44">Total Harga <span class="text-red-500">*</span></th>
+                                    <th class="px-3 py-2.5 text-right font-normal w-44">Total Harga <span x-show="isImpor()" x-cloak x-text="'(' + mataUang + ')'"></span> <span class="text-red-500">*</span></th>
                                     <th class="px-4 py-2.5 text-right font-normal w-52 text-text-active">HPP / Satuan Dasar</th>
                                     <th class="px-2 py-2.5 text-center font-normal w-12">Aksi</th>
                                 </tr>
@@ -358,10 +358,10 @@
                                                     inputmode="numeric"
                                                     :value="formatThousand(row.harga)"
                                                     @input="updateRowField(row, 'harga', $event)"
-                                                    :readonly="isImpor()"
+                                                    x-show="!isImpor()"
+                                                    :required="!isImpor()"
                                                     @keydown="handleKeyDown($event)"
                                                     placeholder="0"
-                                                    required
                                                     class="w-full border border-input bg-background text-xs py-2 px-2.5 tabular-nums text-right text-foreground focus:border-ring focus:ring-1 focus:ring-ring shadow-xs font-medium rounded-[6px]"
                                                 />
                                             </div>

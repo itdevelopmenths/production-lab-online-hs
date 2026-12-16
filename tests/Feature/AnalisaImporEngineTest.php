@@ -235,7 +235,7 @@ class AnalisaImporEngineTest extends TestCase
                     'satuan' => $this->botol->satuan ?? 'pcs',
                     'harga_satuan' => 3000,
                     'harga_total' => 1500000,
-                    'harga_satuan_valas' => 0.2,
+                    'harga_total_valas' => 100,
                 ],
             ],
         ]);

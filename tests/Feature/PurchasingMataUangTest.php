@@ -134,4 +134,31 @@ class PurchasingMataUangTest extends TestCase
             ->assertSee('(Sisa: $600.00)', false)
             ->assertDontSee('(Sisa: $550.00)', false);
     }
+
+    public function test_total_yang_tidak_habis_dibagi_tersimpan_utuh(): void
+    {
+        $po = $this->storePo($this->payload(item: ['qty' => 30000, 'qty_satuan_beli' => 30000, 'harga_total_valas' => 1000]));
+        $item = $po->items()->firstOrFail();
+
+        $this->assertSame([1000.0, 0.0333], [(float) $item->harga_total_valas, (float) $item->harga_satuan_valas]);
+        $this->assertSame(1000.0, (float) $po->grand_total_valas);
+        $this->assertSame(16000000.0, (float) $po->grand_total);
+    }
+
+    public function test_total_kosong_atau_berkoma_ditolak(): void
+    {
+        foreach ([null, '250,50'] as $total) {
+            $this->actingAs($this->purchasing)
+                ->post(route('purchasing.store'), $this->payload(item: ['harga_total_valas' => $total]))
+                ->assertSessionHasErrors('items.0.harga_total_valas');
+        }
+    }
+
+    public function test_item_gratis_bertotal_nol_diterima(): void
+    {
+        $po = $this->storePo($this->payload(item: ['harga_total_valas' => 0]));
+
+        $this->assertSame(0.0, (float) $po->items()->firstOrFail()->harga_total_valas);
+        $this->assertSame(0.0, (float) $po->grand_total);
+    }
 }

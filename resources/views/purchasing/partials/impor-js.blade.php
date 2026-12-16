@@ -18,16 +18,8 @@ isImpor() {
     return (this.suppliersList || []).some(s => String(s.id) === String(this.supplierId) && s.kategori === 'impor');
 },
 
-qtyBeliRow(row) {
-    return parseFloat(row.qty_satuan_beli) || parseFloat(row.qty) || 0;
-},
-
-valasAktif(row) {
-    return this.isImpor() && (parseFloat(row.valas) || 0) > 0;
-},
-
 totalValas(row) {
-    return Math.round(this.qtyBeliRow(row) * (parseFloat(row.valas) || 0) * 100) / 100;
+    return Math.round((parseFloat(row.valas) || 0) * 100) / 100;
 },
 
 keRupiah(valas) {
@@ -39,7 +31,7 @@ keRupiah(valas) {
 terapkanValas(row) {
     if (!this.isImpor()) return;
 
-    const rupiah = this.keRupiah(this.qtyBeliRow(row) * (parseFloat(row.valas) || 0));
+    const rupiah = this.keRupiah(this.totalValas(row));
     if (row.harga === rupiah) return;
 
     row.harga = rupiah;

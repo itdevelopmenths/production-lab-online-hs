@@ -62,7 +62,7 @@ trait BuatPoImpor
                 'satuan_beli' => 'pcs',
                 'faktor_konversi' => 1,
                 'harga_total' => 1,
-                'harga_satuan_valas' => 5.15,
+                'harga_total_valas' => 3605,
             ], $item)],
         ], $override);
     }
@@ -114,7 +114,7 @@ trait BuatPoImpor
     {
         $override = ['kurs_valas' => 16250] + $this->termin(1202.53, 1202.53, 1202.53);
 
-        return $this->approve($this->storePo($this->payload($override, ['harga_satuan_valas' => 5.1537])));
+        return $this->approve($this->storePo($this->payload($override, ['harga_total_valas' => 3607.59])));
     }
 
     protected function bayar(PurchaseOrder $po, array $data): TestResponse
@@ -135,7 +135,7 @@ trait BuatPoImpor
             'tanggal_tempo' => '2027-01-31',
             'ongkir_valas' => 75,
             'ongkos_kirim' => 1,
-        ], ['qty' => 1000, 'qty_satuan_beli' => 1000, 'harga_satuan_valas' => 0.45]));
+        ], ['qty' => 1000, 'qty_satuan_beli' => 1000, 'harga_total_valas' => 450]));
     }
 
     /** Memajukan PO ke Unloading, lalu menyelesaikan Unloading dan Input Sistem (stok masuk). */
