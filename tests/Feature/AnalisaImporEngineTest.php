@@ -226,6 +226,7 @@ class AnalisaImporEngineTest extends TestCase
             'eta' => now()->addDays(20)->toDateString(),
             'catatan' => 'PO Impor Auto Engine',
             // Supplier impor: harga diinput USD dan dikonversi dengan kurs ini.
+            'mata_uang' => 'USD',
             'kurs_valas' => 15000,
             'items' => [
                 [
