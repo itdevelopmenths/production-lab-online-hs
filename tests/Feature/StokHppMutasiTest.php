@@ -166,4 +166,13 @@ class StokHppMutasiTest extends TestCase
         $this->actingAs(User::where('email', 'manager@heavenscent.id')->firstOrFail());
         $this->assertEquals(800, $this->getJson($url)->json('hpp_rata_rata'));
     }
+
+    public function test_form_mutasi_menampilkan_stok_awal_dan_isian_hpp_untuk_staff_gudang(): void
+    {
+        $this->actingAs(User::where('email', 'gudang@heavenscent.id')->firstOrFail());
+
+        $this->get(route('stok.index'))
+            ->assertSee('value="stok_awal"', false)
+            ->assertSee('name="hpp_satuan"', false);
+    }
 }

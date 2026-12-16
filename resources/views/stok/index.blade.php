@@ -117,6 +117,75 @@
                     rak: { berlaku: false, lokasi: [], lot: [] },
                     lokasiId: '',
                     lotId: '',
+                    hpp: '',
+                    hppDiketik: false,
+                    hppRataRata: null,
+                    init() {
+                        this.$watch('tipe', () => this.resetHpp());
+                    },
+                    tipeBerharga() {
+                        return this.tipe === 'stok_awal' || this.tipe === 'in';
+                    },
+                    // Format Indonesia: "1.500" = 1500, "466,67" = 466.67. null = kosong, NaN = tidak terbaca.
+                    hppNilai() {
+                        const teks = String(this.hpp).replace(/\s/g, '').replace(/^Rp/i, '');
+                        if (teks === '') return null;
+                        if (!/^(\d{1,3}(\.\d{3})+|\d+)(,\d{1,4})?$/.test(teks)) return NaN;
+                        return Number(teks.replace(/\./g, '').replace(',', '.'));
+                    },
+                    formatHpp(val) {
+                        return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 4 }).format(val);
+                    },
+                    formatRupiah(val) {
+                        return 'Rp ' + new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(val);
+                    },
+                    totalHpp() {
+                        const total = (parseFloat(this.qty) || 0) * (this.hppNilai() || 0);
+                        return total > 0 ? total : null;
+                    },
+                    rapikanHpp() {
+                        const nilai = this.hppNilai();
+                        if (nilai !== null && !Number.isNaN(nilai)) this.hpp = this.formatHpp(nilai);
+                    },
+                    resetHpp() {
+                        this.hppDiketik = false;
+                        this.hpp = '';
+                        this.isiHppBawaan();
+                    },
+                    // Masuk diisi otomatis dengan HPP rata-rata (hanya dikirim server ke yang berizin lihat harga).
+                    isiHppBawaan() {
+                        if (this.hppDiketik) return;
+                        this.hpp = this.tipe === 'in' && this.hppRataRata ? this.formatHpp(this.hppRataRata) : '';
+                    },
+                    konfirmasiHpp(event) {
+                        const hpp = this.hppNilai();
+                        if (!this.tipeBerharga() || !(hpp > 0)) return;
+                        event.preventDefault();
+
+                        const form = event.target;
+                        const satuan = this.mutasiUom || 'Unit';
+                        const baris = [
+                            'Qty: ' + this.formatNumber(parseFloat(this.qty) || 0) + ' ' + satuan,
+                            'HPP per ' + satuan + ': Rp ' + this.formatHpp(hpp),
+                            'Total HPP: ' + this.formatRupiah(this.totalHpp() || 0),
+                            'Harga tidak bisa diubah setelah disimpan.'
+                        ];
+                        if (this.tipe === 'stok_awal' && this.systemQty > 0) {
+                            baris.push('Barang ini sudah punya stok ' + this.formatNumber(this.systemQty) + ' ' + satuan + '. Stok Awal akan menambah di atasnya.');
+                        }
+
+                        Swal.fire({
+                            icon: 'question',
+                            title: 'Simpan mutasi berharga?',
+                            text: baris.join('\n'),
+                            showCancelButton: true,
+                            confirmButtonText: 'Simpan',
+                            cancelButtonText: 'Periksa lagi',
+                            didOpen: () => { Swal.getHtmlContainer().style.whiteSpace = 'pre-line'; }
+                        }).then((hasil) => {
+                            if (hasil.isConfirmed) form.submit();
+                        });
+                    },
                     fetchRak() {
                         this.rak = { berlaku: false, lokasi: [], lot: [] };
                         this.lokasiId = '';
@@ -134,12 +203,16 @@
                         if (detail) {
                             this.produkId = detail.id;
                             this.mutasiUom = detail.satuan || 'Unit';
+                            this.hppRataRata = null;
+                            this.resetHpp();
                             this.fetchStock();
                         } else {
                             this.produkId = '';
                             this.mutasiUom = '';
                             this.systemQty = null;
                             this.hasFetched = false;
+                            this.hppRataRata = null;
+                            this.resetHpp();
                             this.fetchRak();
                         }
                     },
@@ -157,8 +230,12 @@
                             .then(function(res) { return res.json(); })
                             .then(function(data) {
                                 self.loading = false;
+                                // Abaikan respons untuk barang atau gudang yang sudah diganti.
+                                if (String(data.produk_id) !== String(self.produkId) || String(data.gudang_id) !== String(self.gudangId)) return;
                                 self.systemQty = Number(data.qty);
                                 self.hasFetched = true;
+                                self.hppRataRata = data.hpp_rata_rata ?? null;
+                                self.isiHppBawaan();
                             })
                             .catch(function() {
                                 self.loading = false;
@@ -183,6 +260,7 @@
             <form method="POST" action="{{ route('stok.mutasi') }}" id="form-mutasi-manual" class="space-y-4"
                 x-data="stokMutasiForm('{{ $mutasiInitialGudangId }}', '{{ route('stok.current-stock') }}', '{{ route('stok.lokasi-info') }}')"
                 @product-selected="onProductSelected($event.detail)"
+                @submit="konfirmasiHpp($event)"
             >
                 @csrf
                 <x-form-field name="produk_id" label="Produk / Bahan Baku" :required="true" class="relative z-20">
@@ -236,7 +314,8 @@
                 <div class="grid grid-cols-2 gap-3.5">
                     <x-form-field name="tipe" label="Tipe Mutasi">
                         <x-select name="tipe" x-model="tipe" variant="seamless">
-                            <option value="in">Masuk (IN)</option>
+                            <option value="stok_awal">Stok Awal</option>
+                            <option value="in" selected>Masuk (IN)</option>
                             <option value="in_free">Masuk (IN) – Free</option>
                             <option value="out">Keluar (OUT)</option>
                         </x-select>
@@ -247,6 +326,24 @@
                             <span class="absolute right-0 px-1.5 py-0.5 text-[10px] tabular-nums font-medium text-[#101828] dark:text-white bg-gray-100 dark:bg-gray-800 border border-[#E8E8E8] dark:border-gray-700 rounded-md uppercase tracking-wider pointer-events-none" x-text="mutasiUom || 'Unit'"></span>
                         </div>
                     </x-form-field>
+                </div>
+
+                {{-- Harga modal: wajib untuk Stok Awal, boleh kosong untuk Masuk --}}
+                <div x-show="tipeBerharga()" x-cloak class="space-y-1.5">
+                    <x-form-field name="hpp_satuan" label='HPP per <span x-text="mutasiUom || `satuan`"></span><span x-show="tipe === `stok_awal`" class="text-red-500 ml-0.5">*</span>'>
+                        <span class="mr-1.5 text-xs text-[#667085] dark:text-gray-400">Rp</span>
+                        <input type="text" inputmode="decimal" id="hpp_satuan" autocomplete="off" placeholder="0"
+                            x-model="hpp" @input="hppDiketik = true" @blur="rapikanHpp()"
+                            :required="tipe === 'stok_awal'" :disabled="!tipeBerharga()"
+                            x-effect="$el.setCustomValidity(Number.isNaN(hppNilai()) ? 'Isi angka saja, contoh 1.500 atau 466,67.' : '')"
+                            class="w-full h-7 border-0 bg-transparent p-0 text-xs tabular-nums text-[#101828] dark:text-white outline-none focus:ring-0">
+                    </x-form-field>
+                    <input type="hidden" name="hpp_satuan" :value="hppNilai() ?? ''" :disabled="!tipeBerharga()">
+                    <p x-show="Number.isNaN(hppNilai())" class="text-[11px] text-rose-700 dark:text-rose-400">Isi angka saja, contoh 1.500 atau 466,67.</p>
+                    <p x-show="totalHpp()" class="flex items-center justify-between text-[11px] text-[#667085] dark:text-gray-400">
+                        <span>Total HPP</span>
+                        <span class="text-xs font-medium tabular-nums text-[#101828] dark:text-white" x-text="formatRupiah(totalHpp() || 0)"></span>
+                    </p>
                 </div>
 
                 {{-- Barang yang dicatat per rak: pilih lokasinya --}}

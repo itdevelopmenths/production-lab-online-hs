@@ -389,6 +389,7 @@ Menu **Stok & Mutasi** adalah pusat pemantauan fisik dan nilai persediaan di sel
    - Menyajikan riwayat kronologis setiap mutasi **MASUK (IN)** dan **KELUAR (OUT)**, lengkap dengan **Saldo Sebelum $\rightarrow$ Saldo Sesudah**, nama petugas, waktu transaksi, dan nomor dokumen sumbernya (PO, Transfer, Batch Produksi, atau Opname).
 3. **Mutasi Manual & Opname Fisik:**
    - **Mutasi Manual:** Mencatat penyesuaian masuk/keluar langsung dengan alasan wajib. Tipe **Masuk (IN) – Free** dipakai untuk barang bonus.
+   - **Stok Awal** mencatat barang yang sudah ada sebelum masuk sistem; HPP per satuan wajib dan hanya sekali per barang per gudang. **Masuk (IN)** boleh membawa HPP per satuan; bila kosong, rata-rata tidak berubah. Harga yang sudah disimpan tidak bisa diubah, karena itu ada konfirmasi sebelum simpan. Angka memakai format Indonesia (`1.500` = seribu lima ratus, `466,67`).
    - **Opname Fisik:** Pengguna cukup memasukkan **Jumlah Fisik Aktual** hasil perhitungan di rak. Sistem otomatis menghitung selisihnya ($\Delta = \text{Jumlah Fisik Baru} - \text{Saldo Sistem Saat Ini}$) dan mencatat penyesuaian `MASUK` (jika $\Delta > 0$) atau `KELUAR` (jika $\Delta < 0$) di Kartu Stok.
    - Untuk barang yang dicatat per lokasi rak, aturan mutasi dan opname berbeda; lihat [5.12](#512-lokasi-rak).
 4. **HPP Produk Jadi (Menu Terpisah):**
@@ -577,8 +578,9 @@ Pada layar **Stok & Mutasi**, setiap baris barang pada suatu gudang dihitung seb
    - **Bahan impor:** **ORDER** jika $\text{Batas Minimum} > 0$ dan $(\text{Stok Aktual} + \text{Stok Berjalan}) - \text{Batas Minimum} \le 0$.
 4. **Urutan Penentuan Harga Pokok (HPP) & Nilai Stok:**
    - **Untuk Bahan Baku & Kemasan:** Sistem menentukan HPP menggunakan urutan prioritas otomatis:
-     1. **Prioritas 1:** **Average HPP global** dari seluruh PO yang sudah diterima gudang. Satu nilai berlaku untuk semua gudang:
-        $$\text{HPP Average} = \frac{\sum_{\text{PO diterima}} (\text{HPP per Satuan Dasar}_i \times \text{Qty Dibayar}_i)}{\sum_{\text{PO diterima}} \text{Qty Dibayar}_i}$$
+     1. **Prioritas 1:** **Average HPP global** dari seluruh PO yang sudah diterima gudang, ditambah **Stok Awal** dan **Mutasi Masuk yang diisi HPP**. Satu nilai berlaku untuk semua gudang:
+        $$\text{HPP Average} = \frac{\sum (\text{HPP per Satuan Dasar}_i \times \text{Qty Dibayar}_i)}{\sum \text{Qty Dibayar}_i}$$
+        Contoh: PO 100 @ Rp500 + Stok Awal 100 @ Rp700 = Rp600.
         Qty Dibayar = qty diterima tanpa barang free. Baris PO berharga Rp0 (harga total dikurangi diskon = 0) adalah free dan tidak ikut dihitung. Baris lama yang berharga tetapi HPP per satuannya masih 0 bukan free, hanya tidak ikut rata-rata.
         Setiap kali penerimaan PO diposting, nilai ini juga disimpan ke Master Produk (`harga_hpp`).
      2. **Prioritas 2:** Harga HPP bawaan pada Master Produk.
@@ -588,7 +590,7 @@ Pada layar **Stok & Mutasi**, setiap baris barang pada suatu gudang dihitung seb
    - **Nilai Stok Rupiah:**
      $$\text{Nilai Stok} = \text{Stok Aktual} \times \text{HPP} \times \text{Porsi Bayar}$$
      $$\text{Porsi Bayar} = \frac{\text{Masuk Bayar}}{\text{Masuk Bayar} + \text{Masuk Free}}$$
-     Dihitung per barang (sama di semua gudang) dari seluruh riwayat. **Masuk Free:** rincian "Free / Bonus Supplier", qty diterima dari baris PO Rp0, dan Mutasi Manual "Masuk – Free". **Masuk Bayar:** qty diterima PO selain free, Mutasi Manual dan opname masuk, serta hasil batch produk jadi. Transfer, retur, dan sisa produksi tidak dihitung. Tanpa barang free, Porsi Bayar = 1.
+     Dihitung per barang (sama di semua gudang) dari seluruh riwayat. **Masuk Free:** rincian "Free / Bonus Supplier", qty diterima dari baris PO Rp0, dan Mutasi Manual "Masuk – Free". **Masuk Bayar:** qty diterima PO selain free, Stok Awal, Mutasi Manual dan opname masuk, serta hasil batch produk jadi. Transfer, retur, dan sisa produksi tidak dihitung. Tanpa barang free, Porsi Bayar = 1.
      Contoh: beli 100 @ Rp500 + free 100, nilai 200 unit = Rp50.000; setelah terpakai 50, nilai 150 unit = Rp37.500.
 
 ---
@@ -727,7 +729,8 @@ Berlaku hanya untuk barang bertipe **Produk Jadi**. Bahan baku dan kemasan tidak
    - **Keluar (mutasi manual, opname selisih negatif, Transfer kirim):** mengonsumsi lapisan tertua dan mencatat pemakaian (`stok_lapisan_pemakaian`: qty dan HPP lapisan yang terpakai) sebagai riwayat keluar. Barang In Transit tidak berada di lapisan gudang mana pun.
    - **Transfer terima:** membuat lapisan baru di gudang tujuan dari pemakaian item transfer itu, **membawa batch, HPP, dan tanggal produksi asli**. Qty diskalakan $\text{Qty Baik} \div \text{Qty Dikirim}$ per lapisan sumber, sehingga biaya unit rusak hilang bersama unitnya.
    - **Transfer dibatalkan saat In Transit:** qty pemakaian dikembalikan ke lapisan asal di gudang asal (pemakaian ditandai `dipulihkan_pada`, tidak muncul lagi di riwayat keluar).
-   - **Masuk manual / opname surplus:** lapisan `penyesuaian` dengan HPP = rata-rata tertimbang sisa lapisan gudang itu; bila gudang kosong, HPP BOM saat ini.
+   - **Masuk manual / opname surplus:** lapisan `penyesuaian` dengan HPP = rata-rata tertimbang sisa lapisan gudang itu; bila gudang kosong, HPP BOM saat ini. Bila Mutasi Masuk diisi HPP, dipakai HPP yang diisi.
+   - **Stok Awal (Mutasi Manual):** lapisan `saldo_awal` dengan HPP yang diisi.
    - **Saldo awal:** stok produk jadi yang sudah ada saat fitur dirilis (dan transfer In Transit lama yang tidak punya pemakaian lapisan, saat diterima atau dibatalkan) menjadi lapisan `saldo_awal` bertanggal hari itu dengan HPP BOM saat itu. Bila HPP tidak dapat ditentukan, lapisan tetap dibuat dengan HPP 0 dan dicatat di log untuk dikoreksi manual.
    - **Gudang yang boleh negatif / defisit:** sisa lapisan tidak pernah negatif. Qty keluar yang melebihi total lapisan dicatat sebagai pemakaian tanpa lapisan. Saat stok kembali masuk, qty lebih dulu menutup defisit dan hanya kelebihannya menjadi lapisan. Jadi untuk saldo $\ge 0$ berlaku $\sum \text{Qty Sisa} = \text{Saldo Stok}$, dan untuk saldo negatif $\sum \text{Qty Sisa} = 0$.
 5. **HPP Acuan:**
