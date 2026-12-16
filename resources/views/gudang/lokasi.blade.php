@@ -1,7 +1,7 @@
 <x-app-layout title="Lokasi Rak Gudang">
     <x-page-header
         title="Lokasi Rak: {{ $gudang->nama }}"
-        subtitle="Muat saldo awal, periksa selisih, lalu aktifkan"
+        subtitle="Aktifkan lokasi rak. Muat saldo awal bila punya data FIFO per lokasi."
         :breadcrumbs="['Lokasi Rak' => null, 'Master Lokasi' => route('lokasi-rak.index', ['gudang_id' => $gudang->id]), $gudang->nama => null]"
     />
 
@@ -19,23 +19,38 @@
 
             @can('lokasi.koreksi')
                 @if ($gudang->pakai_lokasi_rak)
-                    <form method="POST" action="{{ route('gudang.lokasi.nonaktifkan', $gudang) }}" onsubmit="return confirm('Nonaktifkan lokasi rak? Isi rak dikosongkan dan harus dimuat ulang sebelum diaktifkan lagi.')">
+                    <form method="POST" action="{{ route('gudang.lokasi.nonaktifkan', $gudang) }}" onsubmit="return confirm('Nonaktifkan lokasi rak? Isi rak dikosongkan. Saat diaktifkan lagi, semua stok masuk RCV.')">
                         @csrf
                         <x-button type="submit" variant="secondary" size="sm">Nonaktifkan</x-button>
                     </form>
                 @else
-                    <div class="flex flex-wrap items-center gap-3">
-                        @unless ($aktivasiDibuka)
-                            <p class="text-xs text-text-muted">Aktivasi lokasi rak sedang dikunci oleh pengaturan sistem.</p>
-                        @endunless
-                        <form method="POST" action="{{ route('gudang.lokasi.aktifkan', $gudang) }}" onsubmit="return confirm('Aktifkan lokasi rak untuk gudang ini?')">
-                            @csrf
-                            <x-button type="submit" variant="primary" size="sm" :disabled="! $aktivasiDibuka || $selisih->isNotEmpty()">Aktifkan</x-button>
-                        </form>
-                    </div>
+                    <form method="POST" action="{{ route('gudang.lokasi.aktifkan', $gudang) }}" class="flex flex-wrap items-center gap-3" onsubmit="return confirm('Aktifkan lokasi rak? {{ $rencana['masuk']->count() }} barang masuk RCV, {{ $rencana['dikurangi']->count() }} barang lotnya dikurangi. Stok gudang tidak berubah.')">
+                        @csrf
+                        <label class="flex flex-wrap items-center gap-2 text-sm">
+                            Tanggal FIFO
+                            <input type="date" name="tanggal_fifo" required max="{{ now()->toDateString() }}" value="{{ old('tanggal_fifo', now()->toDateString()) }}" class="rounded-md border border-border px-2 py-1 text-sm">
+                        </label>
+                        <x-button type="submit" variant="primary" size="sm" :disabled="! $aktivasiDibuka || $rencana['minus']->isNotEmpty()">Aktifkan</x-button>
+                    </form>
                 @endif
+            @else
+                @unless ($gudang->pakai_lokasi_rak)
+                    <p class="text-xs text-text-muted">Aktivasi butuh izin Aktivasi Lokasi Rak</p>
+                @endunless
             @endcan
         </div>
+
+        @unless ($gudang->pakai_lokasi_rak)
+            <div class="space-y-1 border-t border-border px-4 py-2 text-sm">
+                <p>Saat diaktifkan: {{ $rencana['masuk']->count() }} barang masuk RCV, {{ $rencana['dikurangi']->count() }} barang lotnya dikurangi. Stok gudang tidak berubah.</p>
+                @if ($rencana['minus']->isNotEmpty())
+                    <p class="break-words font-medium">Stok minus, bereskan lewat Stock Opname: {{ $rencana['minus']->take(20)->pluck('sku')->implode(', ') }}</p>
+                @endif
+                @unless ($aktivasiDibuka)
+                    <p class="text-xs text-text-muted">Aktivasi lokasi rak sedang dikunci oleh pengaturan sistem.</p>
+                @endunless
+            </div>
+        @endunless
 
         @if (session('ringkasan_saldo'))
             <div class="border-t border-border px-4 py-2 text-sm">
@@ -45,7 +60,7 @@
     </x-card>
 
     @unless ($gudang->pakai_lokasi_rak)
-    <x-card title="Muat Saldo Awal" subtitle="Isi rak dari file CSV. Memuat ulang mengganti isi rak sebelumnya." overflow="visible" :noPadding="true" class="[&>div:first-child]:px-4 [&>div:first-child]:py-2.5">
+    <x-card title="Muat Saldo Awal (opsional)" subtitle="Isi rak dari file CSV. Memuat ulang mengganti isi rak sebelumnya." overflow="visible" :noPadding="true" class="[&>div:first-child]:px-4 [&>div:first-child]:py-2.5">
         <form method="POST" action="{{ route('gudang.lokasi.muat', $gudang) }}" enctype="multipart/form-data">
             @csrf
             <div @class(['grid divide-y divide-border lg:divide-x lg:divide-y-0', 'lg:grid-cols-3' => $bolehLengkap, 'lg:grid-cols-2' => ! $bolehLengkap])>
@@ -105,8 +120,8 @@
     </x-card>
     @endunless
 
-    <x-card title="Laporan Selisih" :subtitle="$gudang->pakai_lokasi_rak ? 'Stok sistem dibandingkan jumlah per lokasi.' : 'Stok sistem dibandingkan jumlah per lokasi. Bereskan selisih sebelum aktivasi.'" :noPadding="true" class="tbl-modern [&>div:first-child]:px-4 [&>div:first-child]:py-2.5">
-        @if ($selisih->contains(fn ($baris) => $baris['selisih'] > 0))
+    <x-card title="Laporan Selisih" :subtitle="$gudang->pakai_lokasi_rak ? 'Stok sistem dibandingkan jumlah per lokasi.' : 'Stok sistem dibandingkan jumlah per lokasi. Selisih disamakan saat Aktifkan.'" :noPadding="true" class="tbl-modern [&>div:first-child]:px-4 [&>div:first-child]:py-2.5">
+        @if ($gudang->pakai_lokasi_rak && $selisih->contains(fn ($baris) => $baris['selisih'] > 0))
             <form method="POST" action="{{ route('gudang.lokasi.isi-rcv', $gudang) }}" class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-4 py-2" onsubmit="return confirm('Masukkan semua selisih lebih ke RCV? Stok gudang tidak berubah.')">
                 @csrf
                 <label class="flex flex-wrap items-center gap-2 text-sm">
@@ -114,7 +129,7 @@
                     <input type="date" name="tanggal_fifo" required max="{{ now()->toDateString() }}" value="{{ old('tanggal_fifo', now()->toDateString()) }}" class="rounded-md border border-border px-2 py-1 text-sm">
                 </label>
                 <x-button type="submit" variant="secondary" size="sm">Masukkan selisih ke RCV</x-button>
-                <p class="min-w-64 flex-1 text-xs text-text-muted">{{ $gudang->pakai_lokasi_rak ? 'Hanya selisih lebih. Qty desimal ikut masuk RCV.' : 'Minus dan desimal lewat Stock Opname. Muat CSV akan menimpa hasilnya.' }}</p>
+                <p class="min-w-64 flex-1 text-xs text-text-muted">Hanya selisih lebih. Qty desimal ikut masuk RCV.</p>
             </form>
         @endif
         @if ($selisih->isEmpty())

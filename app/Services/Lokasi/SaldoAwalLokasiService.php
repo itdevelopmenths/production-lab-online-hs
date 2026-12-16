@@ -234,42 +234,30 @@ class SaldoAwalLokasiService
     }
 
     /**
-     * Jalan pintas tanpa CSV: stok sistem yang belum punya lokasi dijadikan lot di Area Penerimaan.
-     * Stok gudang tidak berubah. Selisih minus dibiarkan. Sebelum aktif, desimal juga dibiarkan untuk
-     * dibereskan lewat Stock Opname; setelah aktif desimal ikut masuk karena Stock Opname menolak barang rak.
+     * Cadangan untuk gudang aktif: stok sistem yang belum punya lokasi dijadikan lot di Area Penerimaan.
+     * Stok gudang tidak berubah. Selisih minus dibiarkan; desimal ikut masuk karena Stock Opname menolak barang rak.
      *
-     * @return array{lot: int, total: float, desimal: array<int, string>}
+     * @return array{lot: int, total: float}
      */
     public function isiSelisihKeRcv(int $gudangId, string $tanggalFifo): array
     {
         return DB::transaction(function () use ($gudangId, $tanggalFifo) {
-            $aktif = (bool) Gudang::lockForUpdate()->findOrFail($gudangId)->pakai_lokasi_rak;
+            if (! Gudang::lockForUpdate()->findOrFail($gudangId)->pakai_lokasi_rak) {
+                throw ValidationException::withMessages(['selisih' => 'Lokasi rak belum aktif. Tekan Aktifkan; selisih masuk RCV otomatis.']);
+            }
 
             // Kunci stok agar tidak berubah antara hitung selisih dan simpan lot.
             Stok::where('gudang_id', $gudangId)->lockForUpdate()->get(['produk_id']);
 
-            $lebih = $this->selisih($gudangId)->where('selisih', '>', 0);
-            $barangRak = Produk::whereIn('id', $lebih->pluck('produk_id'))
-                ->whereHas('kategori', fn ($q) => $q->where('dicatat_di_rak', true))
-                ->pluck('id');
+            $lebih = $this->selisih($gudangId)->where('dicatat_di_rak', true)->where('selisih', '>', 0);
 
-            [$bulat, $desimal] = $lebih->whereIn('produk_id', $barangRak)
-                ->partition(fn (array $baris) => $aktif || floor($baris['selisih']) == $baris['selisih']);
-
-            if ($bulat->isEmpty()) {
-                throw ValidationException::withMessages(['selisih' => $desimal->isEmpty()
-                    ? 'Tidak ada selisih lebih yang bisa dimasukkan ke RCV.'
-                    : 'Selisih desimal tidak bisa masuk rak: '.$desimal->take(20)->pluck('sku')->implode(', ').'. Bulatkan dulu lewat Stock Opname.']);
+            if ($lebih->isEmpty()) {
+                throw ValidationException::withMessages(['selisih' => 'Tidak ada selisih lebih yang bisa dimasukkan ke RCV.']);
             }
 
-            // Gudang belum aktif mencatat seluruh lot saat aktivasi; mencatat di sini akan ganda.
-            $this->tambahKeRcv($gudangId, $bulat, $tanggalFifo, $aktif);
+            $this->tambahKeRcv($gudangId, $lebih, $tanggalFifo, true);
 
-            return [
-                'lot' => $bulat->count(),
-                'total' => round($bulat->sum('selisih'), 2),
-                'desimal' => $desimal->pluck('sku')->values()->all(),
-            ];
+            return ['lot' => $lebih->count(), 'total' => round($lebih->sum('selisih'), 2)];
         });
     }
 
