@@ -53,6 +53,7 @@ trait BuatPoImpor
             'gudang_id' => $this->gudang->id,
             'tanggal' => '2026-12-07',
             'skema_bayar' => 'cash',
+            'mata_uang' => 'USD',
             'kurs_valas' => 16000,
             'items' => [array_merge([
                 'produk_id' => $produk->id,

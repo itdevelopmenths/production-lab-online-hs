@@ -21,6 +21,7 @@ class PurchasingImporService
     ];
 
     public const RULES = [
+        'mata_uang' => ['nullable', 'string', 'in:USD,EUR'],
         'kurs_valas' => ['nullable', 'numeric', 'gt:0'],
         'items.*.harga_satuan_valas' => ['nullable', 'numeric', 'min:0'],
         'diskon_valas' => ['nullable', 'numeric', 'min:0'],
@@ -53,6 +54,12 @@ class PurchasingImporService
         }
 
         $data['kurs_valas'] = $impor ? $kurs : null;
+        $data['mata_uang'] = $impor ? ($data['mata_uang'] ?? null) : null;
+
+        if ($impor && $data['mata_uang'] === null) {
+            throw ValidationException::withMessages(['mata_uang' => 'Mata uang wajib dipilih untuk PO impor.']);
+        }
+
         $keRupiah = fn (float $valas): float => self::keRupiah($valas, $kurs);
         $totalValas = 0.0;
 

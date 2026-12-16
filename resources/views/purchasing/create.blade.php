@@ -62,6 +62,7 @@
             'rows' => $rows,
             'termins' => $termins,
             'suppliers' => $suppliers,
+            'mataUang' => old('mata_uang', 'USD'),
             'kursValas' => old('kurs_valas', ''),
             'diskonValas' => old('diskon_valas', ''),
             'ppnValas' => old('ppn_valas', ''),
@@ -676,7 +677,7 @@
                                         <tr>
                                             <th class="px-4 py-3 text-center w-16">Termin</th>
                                             <th class="px-4 py-3 text-left w-44">Jatuh Tempo <span class="text-destructive">*</span></th>
-                                            <th class="px-4 py-3 text-right w-52">Nominal Tagihan (<span x-text="isImpor() ? 'USD' : 'Rp'"></span>) <span class="text-destructive">*</span></th>
+                                            <th class="px-4 py-3 text-right w-52">Nominal Tagihan (<span x-text="isImpor() ? mataUang : 'Rp'"></span>) <span class="text-destructive">*</span></th>
                                             <th class="px-4 py-3 text-left">Keterangan</th>
                                             <th class="px-4 py-3 text-center w-12">Aksi</th>
                                         </tr>
@@ -834,6 +835,7 @@
             const form = {
                 uomList: @js($uomList ?? []),
                 suppliersList: initial.suppliers || [],
+                mataUang: isRestored ? (draft.mataUang || 'USD') : (initial.mataUang || 'USD'),
                 kursValas: isRestored ? (draft.kursValas || '') : (initial.kursValas || ''),
                 diskonValas: isRestored ? (draft.diskonValas ?? '') : (initial.diskonValas ?? ''),
                 ppnValas: isRestored ? (draft.ppnValas ?? '') : (initial.ppnValas ?? ''),
@@ -898,6 +900,7 @@
                             skemaBayar: this.skemaBayar || 'cash',
                             tanggalTempo: this.tanggalTempo || '',
                             catatan: this.catatan || '',
+                            mataUang: this.mataUang || 'USD',
                             kursValas: this.kursValas || '',
                             diskonValas: this.diskonValas,
                             ppnValas: this.ppnValas,
@@ -1085,6 +1088,7 @@
                     this.$watch('skemaBayar', () => this.debounceSaveDraft());
                     this.$watch('tanggalTempo', () => this.debounceSaveDraft());
                     this.$watch('catatan', () => this.debounceSaveDraft());
+                    this.$watch('mataUang', () => this.debounceSaveDraft());
                     this.$watch('kursValas', () => this.debounceSaveDraft());
                     this.$watch('diskonValas', () => this.debounceSaveDraft());
                     this.$watch('ppnValas', () => this.debounceSaveDraft());
@@ -1671,7 +1675,7 @@
                 },
 
                 generateEqualTermins(n) {
-                    // PO impor dibagi dalam sen USD agar jumlahnya tepat.
+                    // PO impor dibagi dalam sen agar jumlahnya tepat.
                     const impor = this.isImpor();
                     const total = impor ? Math.round(this.targetTermin() * 100) : this.grandTotal();
                     if (total <= 0) return;

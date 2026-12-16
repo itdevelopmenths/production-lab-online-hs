@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\MataUang;
 use App\Services\Purchasing\PurchasingImporService;
 use App\Traits\AuditableOperation;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -63,6 +64,7 @@ class PurchaseOrder extends Model
         'ongkos_kirim' => 'decimal:2',
         'adjustment' => 'decimal:2',
         'grand_total' => 'decimal:2',
+        'mata_uang' => MataUang::class,
         'kurs_valas' => 'decimal:2',
         'grand_total_valas' => 'decimal:2',
         'kurs_hpp' => 'decimal:4',
@@ -454,6 +456,12 @@ class PurchaseOrder extends Model
     public function pakaiValas(): bool
     {
         return (float) $this->kurs_valas > 0;
+    }
+
+    /** Mata uang PO impor; PO berkurs tanpa isian dianggap USD (semua PO impor lama). */
+    public function mataUang(): MataUang
+    {
+        return $this->mata_uang ?? MataUang::USD;
     }
 
     public function keValas(float $rupiah): float

@@ -1596,6 +1596,7 @@ class AnalisaController extends Controller
                 'status' => 'draft',
                 'status_pembayaran' => 'belum_lunas',
                 'dari_analisa' => true,
+                'mata_uang' => $data['mata_uang'],
                 'kurs_valas' => $data['kurs_valas'],
                 'diskon_valas' => $data['diskon_valas'],
                 'ppn_valas' => $data['ppn_valas'],

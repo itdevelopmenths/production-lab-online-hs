@@ -1,4 +1,19 @@
 {{-- Method Alpine untuk PO impor; disisipkan ke dalam objek poForm. Rumus sama dengan PurchasingController::terapkanHargaImpor. --}}
+petaSimbol: @js(\App\Support\MataUang::peta()),
+
+simbol() {
+    return this.petaSimbol[this.mataUang] || this.petaSimbol.USD;
+},
+
+// Kurs mata uang lama tidak boleh terpakai; angka yang sudah diketik tidak dikonversi.
+gantiMataUang() {
+    this.kursValas = '';
+},
+
+uangValas(nilai) {
+    return this.simbol() + (Number(nilai) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+},
+
 isImpor() {
     return (this.suppliersList || []).some(s => String(s.id) === String(this.supplierId) && s.kategori === 'impor');
 },
@@ -40,7 +55,7 @@ grandTotalValas() {
         + (parseFloat(this.ongkirValas) || 0) + (parseFloat(this.adjValas) || 0);
 },
 
-// Biaya global PO impor: diisi USD (nominal atau persen), disimpan ke state Rupiah yang dipakai HPP.
+// Biaya global PO impor: diisi dalam mata uang PO (nominal atau persen), disimpan ke state Rupiah yang dipakai HPP.
 sinkronBiayaImpor() {
     if (!this.isImpor()) return;
 
@@ -57,7 +72,7 @@ sinkronBiayaImpor() {
     set('headerAdj', this.keRupiah(this.adjValas));
 },
 
-// Jadwal termin mengikuti mata uang PO: USD untuk impor, Rupiah untuk lokal.
+// Jadwal termin mengikuti mata uang PO: mata uang PO untuk impor, Rupiah untuk lokal.
 targetTermin() {
     return this.isImpor() ? Math.round(this.grandTotalValas() * 100) / 100 : this.grandTotal();
 },
@@ -68,7 +83,5 @@ selisihTermin() {
 },
 
 uangTermin(nilai) {
-    return this.isImpor()
-        ? '$' + (Number(nilai) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-        : 'Rp ' + this.formatThousand(nilai);
+    return this.isImpor() ? this.uangValas(nilai) : 'Rp ' + this.formatThousand(nilai);
 },
