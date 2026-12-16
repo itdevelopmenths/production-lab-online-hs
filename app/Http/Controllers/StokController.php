@@ -569,7 +569,7 @@ class StokController extends Controller
 
         return response()->json([
             'berlaku' => true,
-            'lokasi' => LokasiRak::where('gudang_id', $gudangId)->where('is_active', true)->orderBy('kode')->get(['id', 'kode', 'tipe']),
+            'lokasi' => LokasiRak::where('gudang_id', $gudangId)->where('is_active', true)->orderBy('kode')->select(['id', 'kode', 'tipe'])->denganTerisi()->get(),
             'lot' => $lots->map(fn (StokLokasi $lot) => [
                 'id' => $lot->id,
                 'lokasi_id' => $lot->lokasi_id,

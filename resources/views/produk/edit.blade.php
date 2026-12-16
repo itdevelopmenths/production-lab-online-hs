@@ -11,7 +11,7 @@
             :backUrl="$menuUrl"
         />
 
-        <form method="POST" action="{{ route('produk.update', $produk) }}">
+        <form method="POST" action="{{ route('produk.update', $produk) }}" @if ($idKategoriRak->isNotEmpty()) onsubmit="if ({{ Js::from($idKategoriRak) }}.includes(this.elements.kategori_id.value) && ! confirm('Barang berstok di gudang rak akan masuk RCV. Setelah itu tanda Dicatat di rak tidak bisa dibatalkan. Lanjutkan?')) event.preventDefault()" @endif>
             @csrf
             @method('PUT')
             <x-card title="Informasi Master Produk" subtitle="Spesifikasi SKU: {{ $produk->sku }}" :noPadding="true">

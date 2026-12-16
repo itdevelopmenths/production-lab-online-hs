@@ -277,7 +277,7 @@ class ProdukController extends Controller
         return redirect()->to(Produk::indexUrl(Produk::kelompokDariTipe($produk->tipe)))->with('success', 'Produk berhasil ditambahkan.');
     }
 
-    public function edit(Produk $produk)
+    public function edit(Produk $produk, SaldoAwalLokasiService $saldoAwal)
     {
         $this->authorize(Produk::izinKelompok('edit', Produk::kelompokDariTipe($produk->tipe)));
 
@@ -297,7 +297,12 @@ class ProdukController extends Controller
             ->orderByDesc('tambahan_buffer_hari')
             ->get(['id', 'kode', 'nama', 'tambahan_buffer_hari', 'warna_badge']);
 
-        return view('produk.edit', compact('produk', 'kategoriList', 'uomList', 'suppliers', 'klasifikasiAbcList', 'tipeOptions'));
+        // Kosong = tidak perlu konfirmasi: sudah barang rak, atau tidak ada stoknya di gudang rak.
+        $idKategoriRak = ! $produk->kategori?->dicatat_di_rak && $saldoAwal->stokDiGudangRak([$produk->id])
+            ? $kategoriList->where('dicatat_di_rak', true)->map(fn ($k) => (string) $k->id)->values()
+            : collect();
+
+        return view('produk.edit', compact('produk', 'kategoriList', 'uomList', 'suppliers', 'klasifikasiAbcList', 'tipeOptions', 'idKategoriRak'));
     }
 
     public function update(Request $request, Produk $produk, AnalisaService $analisaService, SaldoAwalLokasiService $saldoAwal)
@@ -315,7 +320,15 @@ class ProdukController extends Controller
             $data['supplier_id'] = $firstActiveSupplierId;
         }
 
-        $produk->update($data);
+        $sudahRak = Kategori::whereKey($produk->kategori_id)->where('dicatat_di_rak', true)->exists();
+
+        $tambahanRak = DB::transaction(function () use ($produk, $data, $sudahRak, $saldoAwal) {
+            $produk->update($data);
+
+            return ! $sudahRak && Kategori::whereKey($produk->kategori_id)->where('dicatat_di_rak', true)->exists()
+                ? $saldoAwal->masukkanOtomatisKeRcv([$produk->id])
+                : '';
+        });
 
         $this->syncSuppliers($produk, $rawSuppliers);
         $analisaService->cleanupWorkingTablesForProfile(
@@ -332,7 +345,7 @@ class ProdukController extends Controller
             ]);
         }
 
-        return redirect()->to(Produk::indexUrl(Produk::kelompokDariTipe($produk->tipe)))->with('success', 'Produk berhasil diperbarui.'.$saldoAwal->petunjukRcv([$produk->id]));
+        return redirect()->to(Produk::indexUrl(Produk::kelompokDariTipe($produk->tipe)))->with('success', 'Produk berhasil diperbarui.'.$tambahanRak);
     }
 
     public function destroy(Produk $produk): JsonResponse

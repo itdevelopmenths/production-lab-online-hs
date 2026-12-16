@@ -7,6 +7,7 @@ use App\Services\Lokasi\SaldoAwalLokasiService;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Yajra\DataTables\Facades\DataTables;
 
@@ -65,11 +66,13 @@ class KategoriController extends Controller
         return redirect()->route('kategori.index')->with('success', 'Kategori produk berhasil ditambahkan.');
     }
 
-    public function edit(Kategori $kategori)
+    public function edit(Kategori $kategori, SaldoAwalLokasiService $saldoAwal)
     {
         $this->authorize('kategori.edit');
 
-        return view('kategori.edit', compact('kategori'));
+        $konfirmasiRak = ! $kategori->dicatat_di_rak && $saldoAwal->stokDiGudangRak($kategori->produk()->pluck('id')->all());
+
+        return view('kategori.edit', compact('kategori', 'konfirmasiRak'));
     }
 
     public function update(Request $request, Kategori $kategori, SaldoAwalLokasiService $saldoAwal)
@@ -77,9 +80,17 @@ class KategoriController extends Controller
         $this->authorize('kategori.edit');
 
         $data = $this->validated($request, $kategori->id);
-        $kategori->update($data);
+        $sudahRak = (bool) $kategori->dicatat_di_rak;
 
-        return redirect()->route('kategori.index')->with('success', 'Kategori produk berhasil diperbarui.'.$saldoAwal->petunjukRcv($kategori->produk()->pluck('id')->all()));
+        $tambahan = DB::transaction(function () use ($kategori, $data, $sudahRak, $saldoAwal) {
+            $kategori->update($data);
+
+            return ! $sudahRak && $kategori->dicatat_di_rak
+                ? $saldoAwal->masukkanOtomatisKeRcv($kategori->produk()->pluck('id')->all())
+                : '';
+        });
+
+        return redirect()->route('kategori.index')->with('success', 'Kategori produk berhasil diperbarui.'.$tambahan);
     }
 
     public function destroy(Kategori $kategori): JsonResponse

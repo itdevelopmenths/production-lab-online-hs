@@ -51,7 +51,10 @@ class StokLokasiController extends Controller
         $gudangs = Gudang::where('pakai_lokasi_rak', true)
             ->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))
             ->orderBy('nama')->get(['id', 'nama']);
-        $lokasi = LokasiRak::whereIn('gudang_id', $gudangs->pluck('id'))->orderBy('kode')->get(['id', 'gudang_id', 'kode', 'rak', 'tipe', 'is_active']);
+        $lokasi = LokasiRak::whereIn('gudang_id', $gudangs->pluck('id'))->orderBy('kode')
+            ->select(['id', 'gudang_id', 'kode', 'rak', 'tipe', 'is_active'])
+            ->denganTerisi()
+            ->get();
         // Modal Pindah yang ditolak dibuka lagi, selama lotnya masih ada dan boleh diakses.
         $lotLama = old('_modal') === 'pindah'
             ? $this->query->stokFifo($ids)->where('stok_lokasi.id', (int) old('stok_lokasi_id'))->first()
@@ -68,7 +71,8 @@ class StokLokasiController extends Controller
             'namaGudang' => $this->tampilkanGudang($request) ? $gudangs->pluck('nama', 'id') : null,
             'lokasiPilihan' => $lokasiGudang,
             'gudangs' => $gudangs,
-            'lokasi' => $lokasi,
+            // Pilihan tujuan modal Pindah: rak kosong dulu, RCV paling bawah; urutan kode tetap di tiap kelompok.
+            'lokasiTujuan' => $lokasi->where('is_active', true)->sortBy(fn (LokasiRak $l) => [$l->areaPenerimaan(), $l->terisi])->values(),
             'lotLama' => $lotLama ? $this->detailLot($lotLama) : null,
             'rak' => $lokasiGudang->pluck('rak')->filter()->unique()->values(),
             'kategori' => Kategori::where('dicatat_di_rak', true)->orderBy('nama')->pluck('nama', 'id'),
