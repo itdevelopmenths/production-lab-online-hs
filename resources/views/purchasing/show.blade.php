@@ -882,6 +882,9 @@
                                         </td>
                                         <td class="py-3.5 px-4 text-right align-top tabular-nums font-medium text-foreground bg-gray-50 dark:bg-gray-800/40 whitespace-nowrap" title="HPP / Satuan Dasar ({{ $it->produk?->satuan }}): {{ $it->formattedHpp() }}">
                                             <div>{{ $it->formattedHpp() }}</div>
+                                            @if($po->pakaiValas() && $it->hargaPerSatuan() > 0)
+                                                <div class="text-[10px] font-normal text-muted-foreground mt-0.5">≈ {{ $po->pratinjauHpp($it->hargaPerSatuan()) }}</div>
+                                            @endif
                                             @if($it->qty_satuan_beli && $it->satuan_beli && strcasecmp($it->satuan_beli, $it->produk?->satuan ?? '') !== 0 && (float)$it->qty_satuan_beli > 0)
                                                 @php
                                                     $hppPerSatuanBeli = $it->netTotal() / (float)$it->qty_satuan_beli;

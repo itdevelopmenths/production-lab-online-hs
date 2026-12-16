@@ -161,4 +161,39 @@ class PurchasingMataUangTest extends TestCase
         $this->assertSame(0.0, (float) $po->items()->firstOrFail()->harga_total_valas);
         $this->assertSame(0.0, (float) $po->grand_total);
     }
+
+    public function test_pratinjau_hpp_memakai_kurs_hpp_bila_sudah_terkunci(): void
+    {
+        $po = new PurchaseOrder(['mata_uang' => 'USD', 'kurs_valas' => 16000]);
+        $this->assertSame('$0.625', $po->pratinjauHpp(10000));
+
+        $po->kurs_hpp = 20000;
+        $this->assertSame('$0.50', $po->pratinjauHpp(10000));
+        $this->assertNull((new PurchaseOrder)->pratinjauHpp(10000));
+    }
+
+    public function test_detail_menampilkan_hpp_rupiah_dan_pratinjau_valas(): void
+    {
+        $po = $this->storePo($this->payload(
+            ['mata_uang' => 'EUR', 'kurs_valas' => 17500],
+            ['qty' => 1000, 'qty_satuan_beli' => 1000, 'harga_total_valas' => 250],
+        ));
+
+        $html = $this->actingAs($this->manager)->get(route('purchasing.show', $po))->assertOk()->getContent();
+        $teks = html_entity_decode(strip_tags($html));
+
+        $this->assertStringContainsString('Rp 4.375', $teks);
+        $this->assertStringContainsString('≈ €0.25', $teks);
+    }
+
+    public function test_form_menampilkan_pratinjau_hpp_dan_ringkasan_mata_uang_po(): void
+    {
+        $po = $this->storePo($this->payload(['mata_uang' => 'EUR']));
+
+        foreach ([route('purchasing.create'), route('analisa.create-po'), route('purchasing.edit', $po)] as $url) {
+            $this->actingAs($this->manager)->get($url)->assertOk()
+                ->assertSee('pratinjauHppValas(row)', false)
+                ->assertSee('ringkas(grandTotal(), grandTotalValas()', false);
+        }
+    }
 }

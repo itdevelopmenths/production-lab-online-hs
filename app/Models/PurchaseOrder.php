@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
-use App\Support\MataUang;
 use App\Services\Purchasing\PurchasingImporService;
+use App\Support\MataUang;
 use App\Traits\AuditableOperation;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -467,6 +467,18 @@ class PurchaseOrder extends Model
     public function keValas(float $rupiah): float
     {
         return round($rupiah / (float) $this->kurs_valas, 2);
+    }
+
+    /** HPP Rupiah dalam mata uang PO (2-4 desimal), memakai kurs HPP bila sudah terkunci. Null untuk PO tanpa kurs. */
+    public function pratinjauHpp(float $hppRupiah): ?string
+    {
+        if (! $this->pakaiValas()) {
+            return null;
+        }
+
+        $angka = number_format($hppRupiah / (float) ($this->kurs_hpp ?: $this->kurs_valas), 4);
+
+        return $this->mataUang()->simbol().preg_replace('/(\.\d\d\d*?)0+$/', '$1', $angka);
     }
 
     /** Nilai Rupiah tersimpan dalam mata uang PO: "$1,000.00" atau "Rp 16.000.000". */

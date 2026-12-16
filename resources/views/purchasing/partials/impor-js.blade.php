@@ -14,6 +14,23 @@ uangValas(nilai) {
     return this.simbol() + (Number(nilai) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 },
 
+// Baris ringkasan: PO impor memakai nilai mata uang PO, PO lokal tetap Rupiah.
+ringkas(rupiah, valas, tanda = '') {
+    return tanda + (this.isImpor()
+        ? this.uangValas(Math.abs(parseFloat(valas) || 0))
+        : 'Rp ' + this.formatThousand(Math.abs(rupiah)));
+},
+
+// HPP tetap Rupiah; ini pratinjaunya dalam mata uang PO. Format sama dengan PurchaseOrder::pratinjauHpp().
+pratinjauHppValas(row) {
+    const kurs = parseFloat(this.kursValas) || 0;
+    const nilai = this.isImpor() && kurs > 0 ? this.calculateRowHpp(row) / kurs : 0;
+
+    return nilai > 0
+        ? this.simbol() + nilai.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+        : '';
+},
+
 isImpor() {
     return (this.suppliersList || []).some(s => String(s.id) === String(this.supplierId) && s.kategori === 'impor');
 },

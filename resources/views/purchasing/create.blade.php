@@ -187,7 +187,7 @@
                                 <tr>
                                     <th class="px-4 py-2.5 text-left font-normal w-[36%]">Bahan Baku <span class="text-red-500">*</span></th>
                                     <th class="px-3 py-2.5 text-left font-normal w-64">Kuantitas & Satuan Beli <span class="text-red-500">*</span></th>
-                                    <th class="px-3 py-2.5 text-right font-normal w-44">Total Harga <span x-show="isImpor()" x-cloak x-text="'(' + mataUang + ')'"></span> <span class="text-red-500">*</span></th>
+                                    <th class="whitespace-nowrap px-3 py-2.5 text-right font-normal w-44">Total Harga <span x-show="isImpor()" x-cloak x-text="'(' + mataUang + ')'"></span> <span class="text-red-500">*</span></th>
                                     <th class="px-4 py-2.5 text-right font-normal w-52 text-text-active">HPP / Satuan Dasar</th>
                                     <th class="px-2 py-2.5 text-center font-normal w-12">Aksi</th>
                                 </tr>
@@ -377,6 +377,7 @@
                                                 <div>
                                                     <div class="tabular-nums font-medium text-xs text-foreground" x-text="'Rp ' + formatHpp(calculateRowHpp(row)) + ' / ' + (row.satuan || 'unit')"></div>
                                                     <div class="text-[10px] text-muted-foreground tabular-nums mt-0.5" x-text="'Net: Rp ' + formatHpp(calculateRowNet(row))"></div>
+                                                    <div class="text-[10px] text-muted-foreground tabular-nums mt-0.5" x-show="pratinjauHppValas(row)" x-text="'≈ ' + pratinjauHppValas(row)"></div>
                                                 </div>
                                             </template>
                                             <template x-if="!calculateRowHpp(row) || calculateRowHpp(row) <= 0">
@@ -625,32 +626,7 @@
                     </x-card>
 
                     <x-card title="Ringkasan Nilai Pengadaan">
-                        <div class="space-y-3 text-xs">
-                            <div class="flex justify-between text-muted-foreground">
-                                <span>Subtotal Bahan (Kotor):</span>
-                                <span class="tabular-nums font-medium text-foreground" x-text="'Rp ' + formatThousand(subtotalProduk())"></span>
-                            </div>
-                            <div class="flex justify-between text-destructive">
-                                <span>Total Diskon:</span>
-                                <span class="tabular-nums font-medium" x-text="'- Rp ' + formatThousand(totalDiskon())"></span>
-                            </div>
-                            <div class="flex justify-between text-muted-foreground">
-                                <span>Total PPN:</span>
-                                <span class="tabular-nums font-medium text-foreground" x-text="'+ Rp ' + formatThousand(totalPpn())"></span>
-                            </div>
-                            <div class="flex justify-between text-muted-foreground">
-                                <span>Total Ongkos Kirim:</span>
-                                <span class="tabular-nums font-medium text-foreground" x-text="'+ Rp ' + formatThousand(totalOngkir())"></span>
-                            </div>
-                            <div class="flex justify-between" :class="totalAdj() < 0 ? 'text-destructive' : 'text-muted-foreground'">
-                                <span>Total Adjustment:</span>
-                                <span class="tabular-nums font-medium" :class="totalAdj() < 0 ? 'text-destructive' : 'text-foreground'" x-text="(totalAdj() >= 0 ? '+ Rp ' : '- Rp ') + formatThousand(Math.abs(totalAdj()))"></span>
-                            </div>
-                            <div class="pt-3 border-t border-border flex justify-between items-center text-sm">
-                                <span class="font-medium text-foreground">Grand Total Tagihan:</span>
-                                <span class="tabular-nums font-medium text-foreground text-lg" x-text="'Rp ' + formatThousand(grandTotal())"></span>
-                            </div>
-                        </div>
+                        @include('purchasing.partials.ringkasan-nilai')
                     </x-card>
                 </div>
 
