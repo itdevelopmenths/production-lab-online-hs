@@ -24,19 +24,11 @@
         </div>
 
         {{-- Sub-navigasi 3 Tabel Impor --}}
-        <div class="flex items-center justify-between gap-3 border-b border-[#E8E8E8] dark:border-gray-800 pb-3">
-            <div class="inline-flex flex-wrap gap-1 bg-[#f3f4f6] dark:bg-gray-900 p-1 rounded-[8px] border border-[#E8E8E8] dark:border-gray-800 text-xs">
-                <button type="button" @click="imporSubTab = 'rekomendasi'; page = 1" :class="imporSubTab === 'rekomendasi' ? 'bg-white dark:bg-gray-800 text-[#101828] dark:text-white font-medium shadow-[0_1px_2px_rgba(0,0,0,0.06)]' : 'text-[#667085] dark:text-gray-400 hover:text-[#101828] dark:hover:text-white font-medium'" class="px-3.5 py-1.5 transition-all cursor-pointer rounded-[6px]">
-                    1. Rekomendasi Order Impor
-                </button>
-                <button type="button" @click="imporSubTab = 'analisa'; page = 1" :class="imporSubTab === 'analisa' ? 'bg-white dark:bg-gray-800 text-[#101828] dark:text-white font-medium shadow-[0_1px_2px_rgba(0,0,0,0.06)]' : 'text-[#667085] dark:text-gray-400 hover:text-[#101828] dark:hover:text-white font-medium'" class="px-3.5 py-1.5 transition-all cursor-pointer rounded-[6px]">
-                    2. Working Data Analisa (ADU)
-                </button>
-                <button type="button" @click="imporSubTab = 'stages'; page = 1" :class="imporSubTab === 'stages' ? 'bg-white dark:bg-gray-800 text-[#101828] dark:text-white font-medium shadow-[0_1px_2px_rgba(0,0,0,0.06)]' : 'text-[#667085] dark:text-gray-400 hover:text-[#101828] dark:hover:text-white font-medium'" class="px-3.5 py-1.5 transition-all cursor-pointer rounded-[6px]">
-                    3. Lead Time
-                </button>
-            </div>
-        </div>
+        <x-status-tabs :items="[
+                ['key' => 'rekomendasi', 'label' => '1. Rekomendasi Order Impor'],
+                ['key' => 'analisa', 'label' => '2. Working Data Analisa (ADU)'],
+                ['key' => 'stages', 'label' => '3. Lead Time'],
+            ]" alpine-model="imporSubTab" on-click="page = 1" aria-label="Tabel analisa impor" />
 
         {{-- TABEL 1: Rekomendasi Order Impor (1 baris per produk — supplier aktif) --}}
         <div x-show="imporSubTab === 'rekomendasi'">

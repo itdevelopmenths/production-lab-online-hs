@@ -20,6 +20,17 @@
             </x-slot:actions>
         </x-page-header>
 
+        @unless($isProdukJadi)
+        @php
+            $daftarTab = [
+                ['key' => 'all', 'label' => 'Semua', 'onclick' => "filterTab('all')"],
+                ['key' => 'bahan', 'label' => 'Bahan Baku', 'onclick' => "filterTab('bahan')"],
+                ['key' => 'kemas', 'label' => 'Kemasan', 'onclick' => "filterTab('kemas')"],
+            ];
+        @endphp
+        <x-status-tabs :items="$daftarTab" alpine-model="currentTab" aria-label="Jenis produk" />
+        @endunless
+
         <x-card class="tbl-modern"
                 :title="$isProdukJadi ? 'Katalog Produk Jadi' : 'Katalog Bahan Baku & Kemasan'"
                 :subtitle="$isProdukJadi ? 'Kelola SKU produk jadi (output BOM produksi)' : 'Kelola SKU bahan baku dan kemasan beserta supplier dan parameter pengadaan'"
@@ -29,21 +40,7 @@
             </x-slot:icon>
 
             {{-- Filter Bar & Segmented Tabs (Blueprint StatusTabs) --}}
-            <div class="px-4 py-3 border-b border-[#E8E8E8] dark:border-gray-800 bg-[#fafafa] dark:bg-gray-900/60 flex flex-col md:flex-row md:items-center {{ $isProdukJadi ? 'md:justify-end' : 'justify-between' }} gap-3">
-                @unless($isProdukJadi)
-                {{-- Segmented Pill Tabs --}}
-                <div class="inline-flex flex-wrap items-center gap-1 p-1 bg-[#f3f4f6] dark:bg-gray-950 rounded-[10px] border border-[#E8E8E8] dark:border-gray-800">
-                    @foreach(['all' => 'Semua', 'bahan' => 'Bahan Baku', 'kemas' => 'Kemasan'] as $tabKey => $tabLabel)
-                    <button type="button"
-                            @click="currentTab = '{{ $tabKey }}'; filterTab('{{ $tabKey }}')"
-                            :class="currentTab === '{{ $tabKey }}' ? 'bg-white dark:bg-gray-800 text-[#101828] dark:text-white shadow-[0_1px_2px_rgba(0,0,0,0.06)] font-medium' : 'text-[#667085] dark:text-gray-400 hover:text-[#101828] dark:hover:text-white'"
-                            class="px-3 py-1.5 text-xs font-medium transition-all cursor-pointer select-none rounded-[6px]">
-                        {{ $tabLabel }}
-                    </button>
-                    @endforeach
-                </div>
-                @endunless
-
+            <div class="px-4 py-3 border-b border-[#E8E8E8] dark:border-gray-800 bg-[#fafafa] dark:bg-gray-900/60 flex flex-col md:flex-row md:items-center md:justify-end gap-3">
                 {{-- Additional Filter --}}
                 <div class="flex items-center gap-2">
                     <label for="filter-kategori" class="text-xs font-medium text-[#667085] dark:text-gray-400">Kategori:</label>

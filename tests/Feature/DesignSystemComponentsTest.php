@@ -15,8 +15,9 @@ class DesignSystemComponentsTest extends TestCase
         $this->assertStringContainsString('active:scale-[0.98]', $btn);
 
         $tabs = Blade::render('<x-status-tabs :items="[[\'key\' => \'all\', \'label\' => \'Semua\', \'count\' => 12]]" active="all" />');
-        $this->assertStringContainsString('bg-[#f3f4f6] dark:bg-gray-900', $tabs);
-        $this->assertStringContainsString('bg-white dark:bg-gray-800', $tabs);
+        $this->assertStringContainsString('border-b-2', $tabs);
+        $this->assertStringContainsString('border-[#101828] dark:border-white', $tabs);
+        $this->assertStringContainsString('aria-selected="true"', $tabs);
 
         $stat = Blade::render('<x-stat-box title="Total Nilai" value="12.500.000" prefix="Rp" iconColor="emerald" trend="+8.5%"><x-slot:icon><svg></svg></x-slot:icon></x-stat-box>');
         $this->assertStringContainsString('text-[28px]', $stat);

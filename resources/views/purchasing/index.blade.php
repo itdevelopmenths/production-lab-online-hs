@@ -45,65 +45,15 @@
 
     <div class="tbl-fit" x-data="{ activeTab: '{{ $defaultTab }}', leadTimeLoaded: {{ $defaultTab === 'lead_time' ? 'true' : 'false' }} }"
          x-init="{{ $defaultTab === 'lead_time' ? '$nextTick(() => { loadLeadTimeData(); })' : '' }}">
-        {{-- Blueprint Segmented StatusTabs --}}
-        <div class="bg-[#f3f4f6] dark:bg-gray-900 dark:border dark:border-gray-800 p-[2px] gap-[2px] rounded-[8px] h-9 sm:h-10 inline-flex items-center w-fit max-w-full overflow-x-auto no-scrollbar mb-4" role="tablist">
-            {{-- TAB 1: Daftar Purchase Order --}}
-            <button
-                type="button"
-                role="tab"
-                @click="activeTab = 'po'; $nextTick(() => { if (dtTable) dtTable.columns.adjust(); })"
-                :class="activeTab === 'po' ? 'bg-white dark:bg-gray-800 text-[#101828] dark:text-white border border-[#e8e8e8] dark:border-gray-700 shadow-[0px_1px_2px_0px_rgba(16,24,40,0.05)] font-medium' : 'bg-transparent text-[#6a7282] dark:text-gray-400 border border-transparent hover:text-[#101828] dark:hover:text-white hover:bg-black/[0.03] dark:hover:bg-white/[0.03] font-medium'"
-                class="px-[10px] sm:px-3 py-[4px] text-[13px] sm:text-[14px] leading-[20px] tracking-[-0.154px] gap-[6px] h-full inline-flex items-center whitespace-nowrap transition-all cursor-pointer select-none rounded-[6px]"
-            >
-                <svg class="size-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                Daftar Purchase Order
-            </button>
-
-            {{-- TAB 2: Buku Tagihan & Pembayaran (AP) --}}
-            @if($canSeePrice)
-            <button
-                type="button"
-                role="tab"
-                @click="activeTab = 'ap'; $nextTick(() => { if (dtApTable) dtApTable.columns.adjust(); })"
-                :class="activeTab === 'ap' ? 'bg-white dark:bg-gray-800 text-[#101828] dark:text-white border border-[#e8e8e8] dark:border-gray-700 shadow-[0px_1px_2px_0px_rgba(16,24,40,0.05)] font-medium' : 'bg-transparent text-[#6a7282] dark:text-gray-400 border border-transparent hover:text-[#101828] dark:hover:text-white hover:bg-black/[0.03] dark:hover:bg-white/[0.03] font-medium'"
-                class="px-[10px] sm:px-3 py-[4px] text-[13px] sm:text-[14px] leading-[20px] tracking-[-0.154px] gap-[6px] h-full inline-flex items-center whitespace-nowrap transition-all cursor-pointer select-none rounded-[6px]"
-            >
-                <svg class="size-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-                Buku Tagihan (AP)
-            </button>
-            @endif
-
-            {{-- TAB 3: Antrean Approval --}}
-            @if($canSeeApprovalTab)
-            <button
-                type="button"
-                role="tab"
-                @click="activeTab = 'approval'; $nextTick(() => { if (dtApprovalTable) dtApprovalTable.columns.adjust(); })"
-                :class="activeTab === 'approval' ? 'bg-white dark:bg-gray-800 text-[#101828] dark:text-white border border-[#e8e8e8] dark:border-gray-700 shadow-[0px_1px_2px_0px_rgba(16,24,40,0.05)] font-medium' : 'bg-transparent text-[#6a7282] dark:text-gray-400 border border-transparent hover:text-[#101828] dark:hover:text-white hover:bg-black/[0.03] dark:hover:bg-white/[0.03] font-medium'"
-                class="px-[10px] sm:px-3 py-[4px] text-[13px] sm:text-[14px] leading-[20px] tracking-[-0.154px] gap-[6px] h-full inline-flex items-center whitespace-nowrap transition-all cursor-pointer select-none rounded-[6px]"
-            >
-                <svg class="size-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                Antrean Approval
-                @if($pendingApprovalCount > 0)
-                    <span class="bg-[#f3f4f6] dark:bg-gray-700 text-[#364153] dark:text-gray-200 px-[7px] py-px rounded-full text-[11px] font-medium tabular-nums">
-                        {{ $pendingApprovalCount }}
-                    </span>
-                @endif
-            </button>
-            @endif
-
-            {{-- TAB 4: Lead Time Supplier --}}
-            <button
-                type="button"
-                role="tab"
-                @click="activeTab = 'lead_time'; if (!leadTimeLoaded) { leadTimeLoaded = true; loadLeadTimeData(); }"
-                :class="activeTab === 'lead_time' ? 'bg-white dark:bg-gray-800 text-[#101828] dark:text-white border border-[#e8e8e8] dark:border-gray-700 shadow-[0px_1px_2px_0px_rgba(16,24,40,0.05)] font-medium' : 'bg-transparent text-[#6a7282] dark:text-gray-400 border border-transparent hover:text-[#101828] dark:hover:text-white hover:bg-black/[0.03] dark:hover:bg-white/[0.03] font-medium'"
-                class="px-[10px] sm:px-3 py-[4px] text-[13px] sm:text-[14px] leading-[20px] tracking-[-0.154px] gap-[6px] h-full inline-flex items-center whitespace-nowrap transition-all cursor-pointer select-none rounded-[6px]"
-            >
-                <svg class="size-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                Lead Time Supplier
-            </button>
-        </div>
+        @php
+            $daftarTab = array_values(array_filter([
+                ['key' => 'po', 'label' => 'Daftar Purchase Order', 'onclick' => '$nextTick(() => { if (dtTable) dtTable.columns.adjust(); })'],
+                $canSeePrice ? ['key' => 'ap', 'label' => 'Buku Tagihan (AP)', 'onclick' => '$nextTick(() => { if (dtApTable) dtApTable.columns.adjust(); })'] : null,
+                $canSeeApprovalTab ? ['key' => 'approval', 'label' => 'Antrean Approval', 'count' => $pendingApprovalCount ?: null, 'onclick' => '$nextTick(() => { if (dtApprovalTable) dtApprovalTable.columns.adjust(); })'] : null,
+                ['key' => 'lead_time', 'label' => 'Lead Time Supplier', 'onclick' => 'if (!leadTimeLoaded) { leadTimeLoaded = true; loadLeadTimeData(); }'],
+            ]));
+        @endphp
+        <x-status-tabs :items="$daftarTab" alpine-model="activeTab" aria-label="Tampilan Purchase Order" class="mb-4" />
 
         <!-- TAB 1: Daftar Purchase Order -->
         <div x-show="activeTab === 'po'" class="min-h-[480px]">

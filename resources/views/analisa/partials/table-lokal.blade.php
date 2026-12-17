@@ -2,19 +2,11 @@
 <template x-if="tab === 'lokal'">
     <div class="space-y-4">
         {{-- Sub-navigasi 4 Tabel Lokal --}}
-        <div class="flex items-center justify-between gap-3 border-b border-[#E8E8E8] dark:border-gray-800 pb-3">
-            <div class="inline-flex flex-wrap gap-1 bg-[#f3f4f6] dark:bg-gray-900 p-1 rounded-[8px] border border-[#E8E8E8] dark:border-gray-800 text-xs">
-                <button type="button" @click="lokalSubTab = 'rekomendasi'; page = 1" :class="lokalSubTab === 'rekomendasi' ? 'bg-white dark:bg-gray-800 text-[#101828] dark:text-white font-medium shadow-[0_1px_2px_rgba(0,0,0,0.06)]' : 'text-[#667085] dark:text-gray-400 hover:text-[#101828] dark:hover:text-white font-medium'" class="px-3.5 py-1.5 transition-all cursor-pointer rounded-[6px]">
-                    1. Rekomendasi Order Lokal
-                </button>
-                <button type="button" @click="lokalSubTab = 'analisa'; page = 1" :class="lokalSubTab === 'analisa' ? 'bg-white dark:bg-gray-800 text-[#101828] dark:text-white font-medium shadow-[0_1px_2px_rgba(0,0,0,0.06)]' : 'text-[#667085] dark:text-gray-400 hover:text-[#101828] dark:hover:text-white font-medium'" class="px-3.5 py-1.5 transition-all cursor-pointer rounded-[6px]">
-                    2. Analisa
-                </button>
-                <button type="button" @click="lokalSubTab = 'stages'; page = 1" :class="lokalSubTab === 'stages' ? 'bg-white dark:bg-gray-800 text-[#101828] dark:text-white font-medium shadow-[0_1px_2px_rgba(0,0,0,0.06)]' : 'text-[#667085] dark:text-gray-400 hover:text-[#101828] dark:hover:text-white font-medium'" class="px-3.5 py-1.5 transition-all cursor-pointer rounded-[6px]">
-                    3. Rincian 8 Tahap Lead Time
-                </button>
-            </div>
-        </div>
+        <x-status-tabs :items="[
+                ['key' => 'rekomendasi', 'label' => '1. Rekomendasi Order Lokal'],
+                ['key' => 'analisa', 'label' => '2. Analisa'],
+                ['key' => 'stages', 'label' => '3. Rincian 8 Tahap Lead Time'],
+            ]" alpine-model="lokalSubTab" on-click="page = 1" aria-label="Tabel analisa lokal" />
 
         {{-- TABEL 1: Rekomendasi Order Lokal (Working Data) --}}
         <div x-show="lokalSubTab === 'rekomendasi'">

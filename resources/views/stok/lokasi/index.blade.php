@@ -36,12 +36,12 @@
     @endif
 
     <div class="mb-3">
-        <x-status-tabs :items="collect($daftarTab)->map(fn ($label, $kunci) => ['key' => $kunci, 'label' => $label, 'href' => route('stok.lokasi.index', ['tab' => $kunci] + $aktif)])->values()->all()" :active="$tab" />
+        <x-status-tabs :items="collect($daftarTab)->map(fn ($label, $kunci) => ['key' => $kunci, 'label' => $label, 'href' => route('stok.lokasi.index', ['tab' => $kunci] + $aktif)])->values()->all()" :active="$tab" aria-label="Tampilan stok rak" />
     </div>
 
     <form method="GET" action="{{ route('stok.lokasi.index') }}" class="mb-4 flex flex-wrap items-center gap-3">
         <input type="hidden" name="tab" value="{{ $tab }}">
-        <div class="w-full sm:w-48">
+        <div class="w-full sm:w-48 [&>select]:w-full">
         <select name="gudang_id" onchange="this.form.submit()" class="{{ $pilih }}" aria-label="Gudang">
             <option value="">Semua Gudang</option>
             @foreach ($gudangs as $g)
@@ -49,7 +49,7 @@
             @endforeach
         </select>
         </div>
-        <div class="w-full sm:w-48">
+        <div class="w-full sm:w-48 [&>select]:w-full">
         <select name="rak" onchange="this.form.submit()" class="{{ $pilih }}" aria-label="Rak">
             <option value="">Semua Rak</option>
             @foreach ($rak as $r)
@@ -57,7 +57,7 @@
             @endforeach
         </select>
         </div>
-        <div class="w-full sm:w-48">
+        <div class="w-full sm:w-48 [&>select]:w-full">
         <select name="lokasi_id" onchange="this.form.submit()" class="{{ $pilih }}" aria-label="Lokasi">
             <option value="">Semua Lokasi</option>
             @foreach ($lokasiPilihan as $l)
@@ -65,7 +65,7 @@
             @endforeach
         </select>
         </div>
-        <div class="w-full sm:w-48">
+        <div class="w-full sm:w-48 [&>select]:w-full">
         <select name="kategori_id" onchange="this.form.submit()" class="{{ $pilih }}" aria-label="Kategori">
             <option value="">Semua Kategori</option>
             @foreach ($kategori as $id => $nama)
@@ -74,7 +74,7 @@
         </select>
         </div>
         @if ($tab === 'lokasi')
-            <div class="w-full sm:w-48">
+            <div class="w-full sm:w-48 [&>select]:w-full">
             <select name="status_bin" onchange="this.form.submit()" class="{{ $pilih }}" aria-label="Status Bin">
                 <option value="">Semua Bin</option>
                 <option value="terisi" @selected($filter['status_bin'] === 'terisi')>Terisi</option>
@@ -91,7 +91,7 @@
         @endif
     </form>
 
-    <x-card class="tbl-modern" :title="$daftarTab[$tab]" :noPadding="true">
+    <x-card class="tbl-modern" :noPadding="true">
         <div tabindex="0" role="region" aria-label="{{ $daftarTab[$tab] }}" class="overflow-x-auto">
             <table id="tbl-rak" class="w-full text-[13px]">
                 <thead class="sticky top-0 z-10 bg-[#f8fafb] dark:bg-gray-800/95">

@@ -22,10 +22,4 @@
             </a>
         @endforeach
     </div>
-    @if ($ringkasanRak['total_per_satuan'])
-        <p class="text-xs text-text-muted">
-            Total stok di rak:
-            {{ collect($ringkasanRak['total_per_satuan'])->map(fn ($qty, $satuan) => $angka($qty).' '.$satuan)->implode(', ') }}
-        </p>
-    @endif
 </section>

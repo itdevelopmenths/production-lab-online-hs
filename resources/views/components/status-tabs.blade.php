@@ -6,13 +6,16 @@
 ])
 
 @php
-    $activeTabClasses = 'bg-white dark:bg-gray-800 text-[#101828] dark:text-white border border-[#e8e8e8] dark:border-gray-700 shadow-[0px_1px_2px_0px_rgba(16,24,40,0.05)] font-medium';
-    $inactiveTabClasses = 'bg-transparent text-[#6a7282] dark:text-gray-400 border border-transparent hover:text-[#101828] dark:hover:text-white hover:bg-black/[0.03] dark:hover:bg-white/[0.03] font-medium';
-    $baseTabClasses = 'px-[10px] sm:px-3 py-[4px] text-[13px] sm:text-[14px] leading-[20px] tracking-[-0.154px] gap-[6px] rounded-[6px] h-full inline-flex items-center whitespace-nowrap transition-all cursor-pointer select-none';
+    $activeTabClasses = 'border-[#101828] dark:border-white text-[#101828] dark:text-white font-semibold';
+    $inactiveTabClasses = 'border-[#e8e8e8] dark:border-gray-800 sm:border-transparent dark:sm:border-transparent text-[#6a7282] dark:text-gray-400 font-medium hover:text-[#101828] dark:hover:text-white hover:border-[#d0d5dd] dark:hover:border-gray-600';
+    $baseTabClasses = '-mb-px min-h-11 px-1 py-2 gap-2 border-b-2 text-sm leading-5 inline-flex items-center justify-center text-center sm:whitespace-nowrap transition-colors cursor-pointer select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#101828] dark:focus-visible:outline-white';
+    // Tab berupa link = navigasi halaman, bukan widget tablist.
+    $navigasi = collect($items)->every(fn ($item) => ! empty($item['href']));
 @endphp
 
-<div {{ $attributes->merge(['class' => 'bg-[#f3f4f6] dark:bg-gray-900 dark:border dark:border-gray-800 p-[2px] gap-[2px] rounded-[8px] h-9 sm:h-10 inline-flex items-center w-fit max-w-full overflow-x-auto no-scrollbar']) }}
-     role="tablist">
+{{-- Di HP grid 2 kolom supaya tidak ada tab yang tersembunyi di luar layar. --}}
+<div {{ $attributes->merge(['class' => 'grid grid-cols-2 gap-x-3 sm:flex sm:flex-wrap sm:gap-x-6 w-full border-b border-border']) }}
+     role="{{ $navigasi ? 'navigation' : 'tablist' }}">
     @foreach ($items as $item)
         @php
             $key = $item['key'] ?? (string) $loop->index;
@@ -27,8 +30,11 @@
 
         @if ($href)
             <a href="{{ $href }}"
-               role="tab"
-               aria-selected="{{ $isActive ? 'true' : 'false' }}"
+               @if ($navigasi)
+                   @if ($isActive) aria-current="page" @endif
+               @else
+                   role="tab" aria-selected="{{ $isActive ? 'true' : 'false' }}"
+               @endif
                class="{{ $baseTabClasses }} {{ $isActive ? $activeTabClasses : $inactiveTabClasses }}">
                 @if ($dot)
                     <span class="size-[6px] rounded-full shrink-0 {{ $dot }}"></span>
@@ -44,7 +50,7 @@
             <button type="button"
                     role="tab"
                     @if ($alpineModel)
-                        @click="{{ $alpineModel }} = @js($key); {{ $onClick ? $onClick : '' }}"
+                        @click="{{ $alpineModel }} = @js($key); {{ $itemOnClick ?? $onClick }}"
                         :class="{{ $alpineModel }} === @js($key) ? @js($activeTabClasses) : @js($inactiveTabClasses)"
                         :aria-selected="{{ $alpineModel }} === @js($key) ? 'true' : 'false'"
                     @else
