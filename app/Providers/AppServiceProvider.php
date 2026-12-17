@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Services\Qa\QaClock;
 use App\Services\SidebarCounterService;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -30,6 +31,11 @@ class AppServiceProvider extends ServiceProvider
         config(['dompdf.options.enable_font_subsetting' => true]);
 
         $this->batasiPerIp('login', 20);
+        $this->batasiPerIp('lupa-password', 5);
+
+        // Dari APP_URL, bukan header Host, supaya link di email tidak bisa dibelokkan ke domain lain.
+        ResetPassword::createUrlUsing(fn ($user, string $token) => rtrim(config('app.url'), '/')
+            .route('password.reset', ['token' => $token, 'email' => $user->getEmailForPasswordReset()], false));
 
         // QA Clock: terapkan offset waktu di console (artisan, scheduler) dan sebelum tiap job queue.
         // No-op bila APP_ENV bukan local (termasuk saat test).

@@ -74,6 +74,12 @@
                 </div>
             @endif
 
+            @if(session('status'))
+                <div role="status" class="p-3.5 border border-green-200 dark:border-green-500/20 bg-green-50/90 dark:bg-green-500/10 text-xs text-green-900 dark:text-green-300 rounded-[8px]">
+                    {{ session('status') }}
+                </div>
+            @endif
+
             <form method="POST" action="{{ route('login') }}" class="space-y-3">
                 @csrf
 
@@ -124,6 +130,7 @@
                                class="size-4 rounded-[4px] border-[#E8E8E8] dark:border-border bg-white dark:bg-gray-900 accent-black dark:accent-white cursor-pointer" />
                         <span>Ingat saya</span>
                     </label>
+                    <a href="{{ route('password.request') }}" class="text-xs font-medium text-text-active underline underline-offset-2">Lupa password?</a>
                 </div>
 
                 {{-- Submit Button --}}
