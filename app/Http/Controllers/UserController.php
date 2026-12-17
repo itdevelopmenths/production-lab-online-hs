@@ -92,19 +92,14 @@ class UserController extends Controller
 
                 $customCount = $u->permissions->count();
                 if ($customCount > 0) {
-                    $badges .= '<span class="inline-flex items-center whitespace-nowrap px-2 py-0.5 bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-400 border border-amber-200 dark:border-amber-500/20 text-[10px] font-semibold rounded-full" title="' . $customCount . ' wewenang khusus ditambahkan">+' . $customCount . ' izin khusus</span>';
+                    $badges .= UiTableHelper::tag('+'.$customCount.' izin khusus');
                 }
 
                 return '<div class="flex flex-wrap items-center gap-1">' . $badges . '</div>';
             })
             ->addColumn('gudang_access_badge', function (User $u) {
                 if ($u->hasRole('manager') || $u->can('stok.view.all') || $u->warehouse_access_type === 'global' || ($u->warehouse_access_type === null && $u->gudangs->isEmpty())) {
-                    return '<span class="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-500/20">
-                                <svg class="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 017.843 4.582M12 3a8.997 8.997 0 00-7.843 4.582m15.686 0A11.953 11.953 0 0112 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0121 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0112 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 013 12c0-1.605.42-3.113 1.157-4.418" />
-                                </svg>
-                                Semua Gudang
-                            </span>';
+                    return UiTableHelper::tag('Semua Gudang');
                 }
 
                 $html = '<div class="flex flex-wrap gap-1 items-center">';

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Helpers\NumberHelper;
 use App\Models\Produk;
 use App\Services\Authorization\LocationScopeService;
+use App\Support\Status\StatusBadge;
 use App\Support\UiTableHelper;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -55,7 +56,7 @@ class HppProdukJadiController extends Controller
             ->addColumn('peringatan', function (Produk $p) use ($agregat) {
                 $label = $this->labelPeringatan($agregat[$p->id] ?? null);
 
-                return $label !== null ? UiTableHelper::statusPill($label, 'pending') : '—';
+                return $label !== null ? StatusBadge::make($label, 'bad') : '—';
             })
             ->addColumn('action', function (Produk $p) {
                 return UiTableHelper::actionGroup([
@@ -119,10 +120,10 @@ class HppProdukJadiController extends Controller
 
             $badges = '';
             if ($o->biaya_estimasi) {
-                $badges .= ' '.UiTableHelper::statusPill('estimasi', 'pending');
+                $badges .= ' '.StatusBadge::html('hpp', 'estimasi');
             }
             if ($o->biaya_lengkap !== null && ! (bool) $o->biaya_lengkap) {
-                $badges .= ' '.UiTableHelper::statusPill('biaya tidak lengkap', 'danger');
+                $badges .= ' '.StatusBadge::html('hpp', 'biaya_kurang');
             }
 
             $rows[] = [
@@ -153,7 +154,7 @@ class HppProdukJadiController extends Controller
                 default => 'Pindahan (tanpa batch)',
             };
             $badge = $sisa->isNotEmpty() && (float) $l->hpp_satuan <= 0
-                ? ' '.UiTableHelper::statusPill('biaya tidak lengkap', 'danger')
+                ? ' '.StatusBadge::html('hpp', 'biaya_kurang')
                 : '';
             $rows[] = [
                 'sort_tanggal' => substr((string) $l->tanggal_produksi, 0, 10),

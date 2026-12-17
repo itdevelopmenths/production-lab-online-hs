@@ -9,7 +9,7 @@
     <x-card :noPadding="true">
         <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5">
             <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                <x-badge :variant="$gudang->pakai_lokasi_rak ? 'success' : 'muted'">{{ $gudang->pakai_lokasi_rak ? 'Aktif' : 'Belum aktif' }}</x-badge>
+                <x-status domain="master" :value="$gudang->pakai_lokasi_rak ? 'aktif' : 'belum_aktif'" />
                 <span><span class="font-semibold tabular-nums">{{ number_format($jumlahLot, 0, ',', '.') }}</span> lot tersimpan</span>
                 <span><span class="font-semibold tabular-nums">{{ number_format($selisih->count(), 0, ',', '.') }}</span> barang selisih</span>
                 @if ($gudang->pakai_lokasi_rak)

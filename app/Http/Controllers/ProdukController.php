@@ -15,6 +15,7 @@ use App\Services\AnalisaService;
 use App\Services\Lokasi\SaldoAwalLokasiService;
 use App\Services\StokService;
 use App\Support\KunciKlasifikasiRak;
+use App\Support\Status\StatusBadge;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -111,9 +112,9 @@ class ProdukController extends Controller
                 : '<span class="tbl-dash">—</span>'
             )
             ->editColumn('tipe', fn ($p) => match($p->tipe) {
-                'bahan' => UiTableHelper::tag('Bahan Baku', 'warn'),
-                'kemas' => UiTableHelper::tag('Kemasan', 'info'),
-                'produk_jadi' => UiTableHelper::tag('Produk Jadi', 'ink'),
+                'bahan' => UiTableHelper::tag('Bahan Baku'),
+                'kemas' => UiTableHelper::tag('Kemasan'),
+                'produk_jadi' => UiTableHelper::tag('Produk Jadi'),
                 default => '<span class="tbl-dash">' . e(ucfirst(str_replace('_', ' ', $p->tipe))) . '</span>'
             })
             ->addColumn('supplier_count', function ($p) {
@@ -123,8 +124,8 @@ class ProdukController extends Controller
                 $count = (int) ($p->active_suppliers_count ?? 0);
 
                 return $count > 0
-                    ? UiTableHelper::statusDot($count . ' Supplier', 'ok')
-                    : UiTableHelper::statusDot('0 Supplier', 'warn');
+                    ? UiTableHelper::tag($count.' Supplier')
+                    : StatusBadge::html('master', 'tanpa_supplier');
             })
             ->editColumn('satuan', fn ($p) => e($p->satuan))
             ->addColumn('klasifikasi_abc_badge', function ($p) {
@@ -134,15 +135,7 @@ class ProdukController extends Controller
 
                 if (AnalisaService::isImporProfile($p->profil_analisa)) {
                     if ($p->klasifikasiAbc) {
-                        $dot = match ($p->klasifikasiAbc->warna_badge) {
-                            'red' => 'bad',
-                            'amber' => 'warn',
-                            'blue' => 'info',
-                            'emerald', 'green' => 'ok',
-                            default => null,
-                        };
-
-                        return '<span title="' . e($p->klasifikasiAbc->nama) . '">' . UiTableHelper::tag('Impor · ' . strtoupper($p->klasifikasiAbc->kode), $dot) . '</span>';
+                        return '<span title="' . e($p->klasifikasiAbc->nama) . '">' . UiTableHelper::tag('Impor · ' . strtoupper($p->klasifikasiAbc->kode)) . '</span>';
                     }
 
                     return UiTableHelper::tag('Impor · Default C');
@@ -151,8 +144,8 @@ class ProdukController extends Controller
                 return UiTableHelper::tag('Lokal');
             })
             ->editColumn('is_active', fn ($p) => $p->is_active
-                ? UiTableHelper::statusDot('Aktif', 'ok')
-                : UiTableHelper::statusDot('Nonaktif', 'bad')
+                ? StatusBadge::html('master', 'aktif')
+                : StatusBadge::html('master', 'nonaktif')
             )
             ->addColumn('action', function ($p) use ($canEdit, $canDelete) {
                 $buttons = [];

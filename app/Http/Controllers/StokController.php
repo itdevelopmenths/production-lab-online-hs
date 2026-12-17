@@ -16,6 +16,7 @@ use App\Services\Lokasi\CadanganService;
 use App\Services\Lokasi\LokasiKonteks;
 use App\Services\Lokasi\LokasiService;
 use App\Services\StokService;
+use App\Support\Status\StatusBadge;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -343,8 +344,8 @@ class StokController extends Controller
                 }
 
                 return $isOrder
-                    ? UiTableHelper::statusPill('Perlu Order', 'cancelled')
-                    : UiTableHelper::statusPill('Aman', 'completed');
+                    ? StatusBadge::html('stok', 'perlu_order')
+                    : StatusBadge::html('stok', 'aman');
             })
             ->addColumn('hpp', function ($s) use ($hppMap, $canSeePrice) {
                 if (! $canSeePrice) {

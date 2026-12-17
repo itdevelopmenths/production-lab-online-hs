@@ -6,6 +6,7 @@ use App\Http\Requests\DivisiStoreRequest;
 use App\Http\Requests\DivisiUpdateRequest;
 use App\Models\Divisi;
 use App\Models\User;
+use App\Support\Status\StatusBadge;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -67,8 +68,8 @@ class DivisiController extends Controller
             })
             ->addColumn('status_badge', function (Divisi $d) {
                 return $d->is_active
-                    ? UiTableHelper::statusPill('Aktif', 'completed')
-                    : UiTableHelper::statusPill('Nonaktif', 'cancelled');
+                    ? StatusBadge::html('master', 'aktif')
+                    : StatusBadge::html('master', 'nonaktif');
             })
             ->addColumn('action', function (Divisi $d) use ($canEdit, $canDelete) {
                 $buttons = [];

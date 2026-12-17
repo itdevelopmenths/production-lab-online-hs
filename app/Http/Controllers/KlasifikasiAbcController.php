@@ -6,6 +6,7 @@ use App\Models\AnalisaImpor;
 use App\Models\KlasifikasiAbc;
 use App\Models\Produk;
 use App\Services\AnalisaService;
+use App\Support\Status\StatusBadge;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -82,8 +83,8 @@ class KlasifikasiAbcController extends Controller
             })
             ->addColumn('status_badge', function ($item) {
                 return $item->is_active
-                    ? UiTableHelper::statusPill('Aktif', 'completed')
-                    : UiTableHelper::statusPill('Non-Aktif', 'cancelled');
+                    ? StatusBadge::html('master', 'aktif')
+                    : StatusBadge::html('master', 'nonaktif');
             })
             ->addColumn('action', function ($item) use ($canManage) {
                 $rawJson = $this->rawItemPayload($item);

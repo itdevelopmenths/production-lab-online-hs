@@ -6,6 +6,7 @@ use App\Models\Gudang;
 use App\Models\LokasiRak;
 use App\Services\Authorization\LocationScopeService;
 use App\Services\Lokasi\LokasiRakService;
+use App\Support\Status\StatusBadge;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -49,11 +50,11 @@ class LokasiRakController extends Controller
         return DataTables::eloquent($query)
             ->addColumn('tipe_label', fn (LokasiRak $l) => UiTableHelper::tag(ucfirst($l->tipe)))
             ->addColumn('isi', fn (LokasiRak $l) => (float) $l->lot_sum_qty_sisa > 0
-                ? UiTableHelper::statusDot('Terisi', 'ink')
-                : UiTableHelper::statusDot('Kosong'))
+                ? StatusBadge::html('master', 'terisi')
+                : StatusBadge::html('master', 'kosong'))
             ->addColumn('aktif', fn (LokasiRak $l) => $l->is_active
-                ? UiTableHelper::statusDot('Aktif', 'aktif')
-                : UiTableHelper::statusDot('Nonaktif', 'nonaktif'))
+                ? StatusBadge::html('master', 'aktif')
+                : StatusBadge::html('master', 'nonaktif'))
             ->addColumn('action', function (LokasiRak $l) use ($bolehEdit, $bolehHapus) {
                 if ($l->areaPenerimaan()) {
                     return UiTableHelper::actionGroup([]);

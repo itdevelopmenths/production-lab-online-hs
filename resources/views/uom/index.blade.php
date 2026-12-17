@@ -137,15 +137,7 @@
                 },
                 {
                     data: 'is_active',
-                    className: 'text-center',
-                    render: function(data) {
-                        const val = String(data || '').toLowerCase().trim();
-                        const isAktif = (data === true || data === 1 || data === '1' || val === 'aktif' || val === 'active' || val.includes('>aktif<'));
-                        const cls = isAktif
-                            ? 'bg-card text-foreground dark:text-foreground border-border'
-                            : 'bg-zinc-100 dark:bg-gray-800 text-text-muted border-[#E8E8E8] dark:border-gray-700';
-                        return '<span class="tbl-status"><i class="tbl-dot ' + (isAktif ? 'tbl-dot--ok' : 'tbl-dot--bad') + '" aria-hidden="true"></i>' + (isAktif ? 'Aktif' : 'Nonaktif') + '</span>';
-                    }
+                    className: 'text-center'
                 },
                 { data: 'action', orderable: false, searchable: false, className: 'text-center' }
             ]

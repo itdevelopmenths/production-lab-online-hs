@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Gudang;
 use App\Models\LokasiRak;
+use App\Support\Status\StatusBadge;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -52,7 +53,7 @@ class GudangController extends Controller
                 return '<span class="text-xs text-text-active">' . e($label) . '</span>';
             })
             ->addColumn('parent', fn ($g) => $g->parent?->nama ?? '-')
-            ->editColumn('status', fn ($g) => UiTableHelper::statusPill(ucfirst($g->status), $g->status === 'aktif' ? 'completed' : 'draft'))
+            ->editColumn('status', fn ($g) => StatusBadge::html('master', $g->status))
             ->addColumn('action', function ($g) use ($canEdit, $canDelete, $canLokasi) {
                 $buttons = [];
                 if ($canLokasi) {

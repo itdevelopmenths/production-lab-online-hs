@@ -131,14 +131,7 @@
                 },
                 {
                     data: 'status',
-                    className: 'text-center',
-                    render: function(data) {
-                        const isAktif = /(^|>)\s*aktif\s*(<|$)/i.test(String(data));  // data berupa HTML statusPill dari server
-                        const cls = isAktif
-                            ? 'bg-card text-foreground dark:text-foreground border-border'
-                            : 'bg-muted text-muted-foreground border-border';
-                        return '<span class="tbl-status"><i class="tbl-dot ' + (isAktif ? 'tbl-dot--ok' : 'tbl-dot--bad') + '" aria-hidden="true"></i>' + (isAktif ? 'Aktif' : 'Nonaktif') + '</span>';
-                    }
+                    className: 'text-center'
                 },
                 { data: 'action', orderable: false, searchable: false, className: 'text-center' }
             ]

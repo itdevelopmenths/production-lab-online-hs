@@ -103,7 +103,7 @@ class AnalisaStatusOrderProfilTest extends TestCase
 
         // Sedikit di atas Batas Min (masih di bawah 1,2 x) -> Aman pada aturan impor.
         $this->assertStringContainsString('Aman', $label($min + 1));
-        $this->assertStringContainsString('Perlu Order', $label($min - 1));
+        $this->assertStringContainsString('Order', $label($min - 1));
     }
 
     public function test_label_halaman_stok_memakai_aturan_yang_sama(): void
@@ -123,7 +123,7 @@ class AnalisaStatusOrderProfilTest extends TestCase
             return strip_tags($row['status_stok']);
         };
 
-        $this->assertStringContainsString('Perlu Order', $label(floor(1.2 * $min) - 1));
+        $this->assertStringContainsString('Order', $label(floor(1.2 * $min) - 1));
         $this->assertStringContainsString('Aman', $label(ceil(1.2 * $min) + 1));
     }
 }

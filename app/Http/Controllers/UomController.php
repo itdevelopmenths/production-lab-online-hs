@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Produk;
 use App\Models\Uom;
+use App\Support\Status\StatusBadge;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -42,7 +43,7 @@ class UomController extends Controller
                 return '1 ' . e($u->kode) . ' = ' . $fFormatted . ' ' . e($u->satuan_dasar);
             })
             ->addColumn('produk_count', fn ($u) => number_format($u->produk_count) . ' SKU')
-            ->editColumn('is_active', fn ($u) => $u->is_active ? 'Aktif' : 'Nonaktif')
+            ->editColumn('is_active', fn ($u) => StatusBadge::html('master', $u->is_active ? 'aktif' : 'nonaktif'))
             ->addColumn('action', function ($u) use ($canEdit, $canDelete) {
                 $buttons = [];
                 if ($canEdit) {
@@ -54,7 +55,7 @@ class UomController extends Controller
 
                 return UiTableHelper::actionGroup($buttons);
             })
-            ->rawColumns(['action'])
+            ->rawColumns(['is_active', 'action'])
             ->toJson();
     }
 

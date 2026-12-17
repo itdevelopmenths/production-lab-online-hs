@@ -241,11 +241,11 @@ class HppProdukJadiDetailTest extends TestCase
         StokLapisan::create(['produk_id' => $this->pj->id, 'gudang_id' => $this->ops->id, 'sumber' => 'penyesuaian', 'tanggal_produksi' => '2026-04-01', 'qty_awal' => 1, 'qty_sisa' => 1, 'hpp_satuan' => 900]);
 
         $baris = collect($this->masuk())->keyBy('tanggal_produksi');
-        $this->assertStringContainsString('biaya tidak lengkap', $baris['01/12/2025']['kode_batch']);
+        $this->assertStringContainsString('Biaya kurang', $baris['01/12/2025']['kode_batch']);
         $this->assertStringContainsString('Saldo awal', $baris['01/12/2025']['kode_batch']);
-        $this->assertStringContainsString('biaya tidak lengkap', $baris['01/02/2026']['kode_batch']);
+        $this->assertStringContainsString('Biaya kurang', $baris['01/02/2026']['kode_batch']);
         $this->assertStringContainsString('Pindahan (tanpa batch)', $baris['01/02/2026']['kode_batch']);
-        $this->assertStringNotContainsString('biaya tidak lengkap', $baris['01/04/2026']['kode_batch']);
+        $this->assertStringNotContainsString('Biaya kurang', $baris['01/04/2026']['kode_batch']);
 
         $this->actingAs($this->manager)->get(route('stok.hpp-produk-jadi.show', $this->pj->id))
             ->assertOk()
@@ -381,10 +381,10 @@ class HppProdukJadiDetailTest extends TestCase
         $baris = collect($this->masuk())->keyBy(fn ($r) => collect([$normal, $estimasi, $tidakLengkap])
             ->first(fn ($b) => str_contains($r['kode_batch'], $b->no_batch))->id);
 
-        $this->assertStringNotContainsString('estimasi', $baris[$normal->id]['kode_batch']);
+        $this->assertStringNotContainsString('Estimasi', $baris[$normal->id]['kode_batch']);
         $this->assertStringNotContainsString('tidak lengkap', $baris[$normal->id]['kode_batch']);
-        $this->assertStringContainsString('estimasi', $baris[$estimasi->id]['kode_batch']);
-        $this->assertStringContainsString('biaya tidak lengkap', $baris[$tidakLengkap->id]['kode_batch']);
+        $this->assertStringContainsString('Estimasi', $baris[$estimasi->id]['kode_batch']);
+        $this->assertStringContainsString('Biaya kurang', $baris[$tidakLengkap->id]['kode_batch']);
 
         $this->actingAs($this->manager)->get(route('stok.hpp-produk-jadi.show', $this->pj->id))
             ->assertOk()->assertSee('2 batch perlu dicek');

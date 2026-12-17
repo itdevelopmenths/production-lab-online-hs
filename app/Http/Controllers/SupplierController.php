@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Produk;
 use App\Models\Supplier;
+use App\Support\Status\StatusBadge;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -37,14 +38,11 @@ class SupplierController extends Controller
             ->editColumn('kategori', fn ($s) => ucfirst($s->kategori))
             ->editColumn('termin_default', fn ($s) => $s->termin_default ? ucfirst($s->termin_default) : '-')
             ->editColumn('is_active', fn ($s) => $s->is_active
-                ? UiTableHelper::statusPill('Aktif', 'completed')
-                : UiTableHelper::statusPill('Nonaktif', 'cancelled'))
+                ? StatusBadge::html('master', 'aktif')
+                    : StatusBadge::html('master', 'nonaktif'))
             ->addColumn('produk_count', function ($s) {
                 $count = (int) ($s->active_produks_count ?? 0);
-                if ($count > 0) {
-                    return '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/20">' . $count . ' Produk</span>';
-                }
-                return '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-gray-700">0 Produk</span>';
+                return UiTableHelper::tag($count.' Produk');
             })
             ->addColumn('action', function ($s) use ($canEdit, $canDelete) {
                 $buttons = [];

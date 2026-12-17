@@ -62,14 +62,10 @@ class RoleController extends Controller
             ->addColumn('permissions_summary', function (Role $role) {
                 $count = $role->permissions->count();
 
-                return '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700">
-                            '.$count.' wewenang
-                        </span>';
+                return UiTableHelper::tag($count.' wewenang');
             })
             ->addColumn('users_count_badge', function (Role $role) {
-                return '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium '.($role->users_count > 0 ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-500/20' : 'bg-gray-50 dark:bg-gray-800 text-text-muted border border-gray-200/60 dark:border-gray-700').'">
-                            '.$role->users_count.' pengguna
-                        </span>';
+                return UiTableHelper::tag($role->users_count.' pengguna');
             })
             ->addColumn('action', function (Role $role) {
                 $buttons = [

@@ -67,7 +67,7 @@
             </div>
         </div>
 
-        <x-card class="tbl-modern" title="Buku Saldo & Alert Ketersediaan Stok" subtitle="Status dihitung dari (Stok Aktual + Stok Berjalan) − Batas Min (Analisa)" :noPadding="true">
+        <x-card class="tbl-modern tbl-stok" title="Buku Saldo & Alert Ketersediaan Stok" subtitle="Status dihitung dari (Stok Aktual + Stok Berjalan) − Batas Min (Analisa)" :noPadding="true">
             <x-slot:icon>
                 <svg class="size-5 text-[#111111] dark:text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
             </x-slot:icon>
@@ -75,13 +75,12 @@
                 <table id="tbl" class="w-full text-sm">
                     <thead class="sticky top-0 z-10 bg-[#f8fafb] dark:bg-gray-800/95">
                         <tr class="border-b border-[#E8E8E8] dark:border-gray-800 text-[#667085] dark:text-gray-400 text-[13px] font-medium">
-                            <th scope="col" class="px-4 py-3 text-left">SKU</th>
                             <th scope="col" class="px-4 py-3 text-left">Produk</th>
                             <th scope="col" class="px-4 py-3 text-left">Gudang</th>
                             <th scope="col" class="px-4 py-3 text-right">Batas Min (Analisa)</th>
                             <th scope="col" class="px-4 py-3 text-right">Stok Aktual</th>
                             <th scope="col" class="px-4 py-3 text-right">Stok Berjalan</th>
-                            <th scope="col" class="px-4 py-3 text-center">Status</th>
+                            <th scope="col" class="px-4 py-3 text-center kol-status">Status</th>
                             <th scope="col" class="px-4 py-3 text-right kol-gerak">Masuk</th>
                             <th scope="col" class="px-4 py-3 text-right kol-gerak">Masuk Free</th>
                             <th scope="col" class="px-4 py-3 text-right kol-gerak">Keluar</th>
@@ -449,13 +448,14 @@
 
         const canSeePrice = {{ $canSeePrice ? 'true' : 'false' }};
         const cols = [
-            { data: 'sku', orderable: false, searchable: true },
-            { data: 'nama', orderable: false, searchable: true },
-            { data: 'gudang_nama', orderable: false, searchable: true },
+            // SKU jadi baris kedua di bawah nama; kedua nilai sudah di-escape server.
+            { data: 'nama', className: 'kol-produk', orderable: false, searchable: true,
+              render: (nama, type, row) => `<span class="tbl-primary">${nama ?? ''}</span><span class="tbl-sub">${row.sku ?? ''}</span>` },
+            { data: 'gudang_nama', className: 'kol-gudang', orderable: false, searchable: true },
             { data: 'batas_minimum', className: 'text-right tabular-nums', orderable: false, searchable: false },
             { data: 'stok_aktual', className: 'text-right tabular-nums font-medium text-[#101828] dark:text-white', orderable: false, searchable: false },
             { data: 'stok_berjalan', className: 'text-right tabular-nums', orderable: false, searchable: false },
-            { data: 'status_stok', className: 'text-center', orderable: false, searchable: false },
+            { data: 'status_stok', className: 'text-center kol-status', orderable: false, searchable: false },
             { data: 'masuk', className: 'text-right tabular-nums kol-gerak', orderable: false, searchable: false, visible: false },
             { data: 'masuk_free', className: 'text-right tabular-nums kol-gerak', orderable: false, searchable: false, visible: false },
             { data: 'keluar', className: 'text-right tabular-nums kol-gerak', orderable: false, searchable: false, visible: false }
@@ -476,6 +476,7 @@
         const tbl = $('#tbl').DataTable({
             processing: true,
             serverSide: true,
+            order: [],
             stateSave: true,
             stateDuration: -1,
             stateSaveParams: function(settings, data) {
