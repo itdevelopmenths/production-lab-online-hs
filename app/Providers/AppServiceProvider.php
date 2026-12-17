@@ -4,11 +4,14 @@ namespace App\Providers;
 
 use App\Services\Qa\QaClock;
 use App\Services\SidebarCounterService;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -25,6 +28,8 @@ class AppServiceProvider extends ServiceProvider
         // Tanpa subsetting, tiap PDF menanam font DejaVu utuh (sekitar 1,2 MB).
         // Diatur di sini karena config/dompdf.php sebagian akan membuang opsi lain dari paket.
         config(['dompdf.options.enable_font_subsetting' => true]);
+
+        $this->batasiPerIp('login', 20);
 
         // QA Clock: terapkan offset waktu di console (artisan, scheduler) dan sebelum tiap job queue.
         // No-op bila APP_ENV bukan local (termasuk saat test).
@@ -168,5 +173,15 @@ class AppServiceProvider extends ServiceProvider
                 }
             });
         }
+    }
+
+    /** Limiter per IP untuk form tamu: kembali ke form dengan pesan, bukan halaman 429. */
+    private function batasiPerIp(string $nama, int $perMenit): void
+    {
+        RateLimiter::for($nama, fn (Request $request) => Limit::perMinute($perMenit)
+            ->by($request->ip())
+            ->response(fn (Request $request, array $headers) => back()
+                ->withErrors(['email' => "Terlalu banyak percobaan. Coba lagi dalam {$headers['Retry-After']} detik."])
+                ->withInput($request->only('email'))));
     }
 }
