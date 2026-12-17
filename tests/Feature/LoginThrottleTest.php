@@ -68,7 +68,7 @@ class LoginThrottleTest extends TestCase
             $this->coba("orang{$i}@heavenscent.id");
         }
 
-        $this->coba($user, 'password');
+        $this->coba($user, 'password')->assertSessionHasErrors('email');
 
         $this->assertGuest();
         $this->assertStringStartsWith('Terlalu banyak percobaan.', session('errors')->first('email'));
