@@ -42,10 +42,10 @@
                                 <span class="block md:hidden text-[11px] text-[#6a7282] dark:text-gray-400">{{ $row['detail'] }}</span>
                                 <div class="mt-1.5 flex flex-wrap items-center gap-1.5 md:hidden">
                                     @if ($row['badge'])
-                                        <x-badge :variant="$row['varian']" :dot="true" :pill="true" size="sm">{{ $row['badge'] }}</x-badge>
+                                        <x-status :tone="\App\Support\Status\StatusTone::fromVariant($row['varian'])">{{ $row['badge'] }}</x-status>
                                     @endif
                                     @if ($row['terlambat'])
-                                        <x-badge variant="danger" :dot="true" :pill="true" size="sm">Terlambat</x-badge>
+                                        <x-status tone="urgent">Terlambat</x-status>
                                     @endif
                                     @if ($row['umur'])
                                         <span class="text-[11px] tabular-nums {{ $umurClass($row['umurStatus']) }}">{{ $row['umur'] }}</span>
@@ -56,10 +56,10 @@
                             <td class="px-3 py-3 hidden md:table-cell">
                                 <div class="flex flex-wrap items-center gap-1.5">
                                     @if ($row['badge'])
-                                        <x-badge :variant="$row['varian']" :dot="true" :pill="true" size="sm">{{ $row['badge'] }}</x-badge>
+                                        <x-status :tone="\App\Support\Status\StatusTone::fromVariant($row['varian'])">{{ $row['badge'] }}</x-status>
                                     @endif
                                     @if ($row['terlambat'])
-                                        <x-badge variant="danger" :dot="true" :pill="true" size="sm">Terlambat</x-badge>
+                                        <x-status tone="urgent">Terlambat</x-status>
                                     @endif
                                 </div>
                             </td>

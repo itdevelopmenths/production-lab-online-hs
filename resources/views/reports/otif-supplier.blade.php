@@ -67,13 +67,13 @@
                         </div>
                         <div class="flex flex-wrap items-center gap-2 shrink-0">
                             @if($t['on_time'] === null)
-                                <x-badge variant="muted" size="sm">Tanpa ETA</x-badge>
+                                <x-status tone="idle">Tanpa ETA</x-status>
                             @elseif($t['on_time'])
-                                <x-badge variant="success" size="sm">Tepat Waktu</x-badge>
+                                <x-status tone="done">Tepat Waktu</x-status>
                             @else
-                                <x-badge variant="danger" size="sm">Telat {{ $t['hari_telat'] }} hari</x-badge>
+                                <x-status tone="bad">Telat {{ $t['hari_telat'] }} hari</x-status>
                             @endif
-                            <x-badge :variant="$t['in_full'] ? 'success' : 'danger'" size="sm">{{ $t['in_full'] ? 'In Full' : 'Tidak In Full' }}</x-badge>
+                            <x-status :tone="$t['in_full'] ? 'done' : 'bad'">{{ $t['in_full'] ? 'In Full' : 'Tidak In Full' }}</x-status>
                         </div>
                     </x-slot:header>
 
@@ -102,7 +102,7 @@
                                     <td class="py-2.5 px-5 align-top max-sm:col-span-2 max-sm:py-0 {{ $item['rincian'] ? '' : 'max-sm:hidden' }}">
                                         @forelse($item['rincian'] as $r)
                                             <div class="flex flex-wrap items-center gap-1.5 py-0.5">
-                                                <x-badge :variant="$r['kelompok'] === 'rugi' ? 'danger' : 'warning'" size="sm">{{ $r['label'] }}</x-badge>
+                                                <x-status :tone="$r['kelompok'] === 'rugi' ? 'bad' : 'waiting'">{{ $r['label'] }}</x-status>
                                                 <span class="tabular-nums font-medium text-foreground">{{ NumberHelper::formatQty($r['qty']) }} {{ $item['satuan'] }}</span>
                                                 @if($r['catatan'])
                                                     <span class="text-muted-foreground italic break-words">{{ $r['catatan'] }}</span>

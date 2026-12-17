@@ -124,7 +124,7 @@
                             <td class="px-4 py-3 text-right tabular-nums text-rose-600 dark:text-rose-400 font-medium">{{ number_format($b->qty_rusak, 0, ',', '.') }}</td>
                             <td class="px-4 py-3 text-center">
                                 @if($defect !== null)
-                                    <x-badge variant="danger" size="xs" :pill="true">{{ number_format($defect, 1) }}%</x-badge>
+                                    <x-status tone="bad">{{ number_format($defect, 1) }}%</x-status>
                                 @else
                                     <span class="text-[#667085] dark:text-gray-400">-</span>
                                 @endif

@@ -40,7 +40,7 @@
                         <p class="text-[11px] text-red-700 dark:text-red-300 mt-0.5">{{ $po->alasan_batal ?? 'Dokumen ini telah dibatalkan.' }}</p>
                     </div>
                 </div>
-                <x-badge variant="danger" size="xs" :pill="true">Dibatalkan</x-badge>
+                <x-status domain="po" value="dibatalkan" />
             </div>
         @else
             <nav aria-label="Tahapan Purchase Order Legacy">
@@ -166,7 +166,7 @@
                         <p class="text-[11px] text-red-700 dark:text-red-300 mt-0.5">{{ $po->alasan_batal ?? 'Dibatalkan oleh manajemen.' }}</p>
                     </div>
                 </div>
-                <x-badge variant="danger" size="xs" :pill="true">Dibatalkan</x-badge>
+                <x-status domain="po" value="dibatalkan" />
             </div>
         @endif
 

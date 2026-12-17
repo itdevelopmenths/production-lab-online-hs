@@ -25,7 +25,7 @@
                             <span class="text-[11px] text-[#6a7282] dark:text-gray-400 truncate mt-0.5">{{ $row['detail'] }}</span>
                         </div>
                         @if ($row['badge'])
-                            <x-badge :variant="$row['varian']" :dot="true" :pill="true" size="sm" class="shrink-0">{{ $row['badge'] }}</x-badge>
+                            <x-status :tone="\App\Support\Status\StatusTone::fromVariant($row['varian'])" class="shrink-0">{{ $row['badge'] }}</x-status>
                         @endif
                     </a>
                 </li>

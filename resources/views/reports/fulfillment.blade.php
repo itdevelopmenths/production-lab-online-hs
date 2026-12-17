@@ -53,9 +53,9 @@
                         </td>
                         <td class="px-4 py-3 text-center">
                             @if($isMasuk)
-                                <x-badge variant="success" size="xs" :pill="true">MASUK</x-badge>
+                                <x-badge size="xs" :pill="true">MASUK</x-badge>
                             @else
-                                <x-badge variant="warning" size="xs" :pill="true">KELUAR</x-badge>
+                                <x-badge size="xs" :pill="true">KELUAR</x-badge>
                             @endif
                         </td>
                         <td class="px-4 py-3 text-right tabular-nums font-medium {{ $isMasuk ? 'text-foreground dark:text-foreground' : 'text-foreground dark:text-foreground' }}">

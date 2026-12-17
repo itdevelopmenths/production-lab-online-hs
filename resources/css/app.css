@@ -852,14 +852,6 @@ textarea.po-field { height: auto; padding: 0.5rem 0.625rem; line-height: 1.4; re
 .tbl-modern .tbl-dash { color: #c4c9d4; }
 .tbl-tag { display: inline-flex; align-items: center; gap: 0.375rem; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 500; line-height: 1.4; white-space: nowrap; color: #344054; background: #f2f4f7; }
 .dark .tbl-tag { color: #d0d5dd; background: rgba(255, 255, 255, 0.08); }
-.tbl-dot { width: 6px; height: 6px; border-radius: 9999px; flex-shrink: 0; background: #98a2b3; }
-.tbl-dot--ok { background: #12b76a; }
-.tbl-dot--warn { background: #f79009; }
-.tbl-dot--bad { background: #f04438; }
-.tbl-dot--info { background: #2e90fa; }
-.tbl-dot--ink { background: #111; }
-.dark .tbl-dot--ink { background: #fff; }
-.tbl-status { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 13px; font-weight: 500; color: var(--tbl-text, #101828); white-space: nowrap; }
 
 /* Status: warna = urgensi (App\Support\Status\StatusTone). Satu-satunya gaya badge status. */
 .st { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 9999px; font-size: 11.5px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
@@ -958,7 +950,7 @@ textarea.po-field { height: auto; padding: 0.5rem 0.625rem; line-height: 1.4; re
 .tbl-modern table.dataTable td { vertical-align: middle; }
 
 /* ===== Kompatibilitas: badge lama di dalam sel `tbl-modern` tampil sebagai titik + teks =====
-   Mencakup UiTableHelper::statusPill, badge inline di controller, dan tautan/tombol berbentuk pil.
+   Mencakup badge inline di controller dan tautan/tombol berbentuk pil. Badge status memakai `.st`, tidak ikut aturan ini.
    Warna titik diambil dari kata warna pada class badge; tanpa warna (abu-abu) = teks polos. */
 .tbl-modern table.dataTable td :is(span, a, button)[class*="rounded-"][class*="bg-"][class*="border"] {
   display: inline-flex; align-items: center; gap: 0.4rem; margin-right: 0.625rem; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
@@ -1051,11 +1043,8 @@ textarea.po-field { height: auto; padding: 0.5rem 0.625rem; line-height: 1.4; re
 .tbl-fit table { width: 100% !important; min-width: 0 !important; max-width: 100%; table-layout: auto; }
 .tbl-fit table th,
 .tbl-fit table td,
-.tbl-fit table td .tbl-status,
 .tbl-fit table td:first-child { white-space: normal !important; overflow-wrap: normal; word-break: normal; }
 .tbl-fit table td:first-child { overflow-wrap: anywhere; }
 .tbl-fit table th, .tbl-fit table td { padding-left: 0.5rem !important; padding-right: 0.5rem !important; vertical-align: middle; }
 .tbl-fit table.dataTable { font-size: 12.5px; }
 .tbl-fit table th { line-height: 1.3; }
-.tbl-fit table td .tbl-status { align-items: flex-start; }
-.tbl-fit table td .tbl-status .tbl-dot { margin-top: 0.4em; }

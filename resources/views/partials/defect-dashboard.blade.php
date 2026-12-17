@@ -22,7 +22,7 @@
                     <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
                             <h2 class="text-[16px] leading-[1.4] font-semibold tracking-[-0.176px] text-[#101828] dark:text-white">Dashboard Barang Rusak & Defect Mutasi</h2>
-                            <x-badge variant="neutral" size="sm" :pill="true">{{ !empty($isCombinedDefectSources) ? 'PO, Batch & Mutasi' : 'Audit Logistik' }}</x-badge>
+                            <x-badge size="sm" :pill="true">{{ !empty($isCombinedDefectSources) ? 'PO, Batch & Mutasi' : 'Audit Logistik' }}</x-badge>
                         </div>
                         <p class="text-[12px] leading-[18px] tracking-[-0.132px] text-[#6a7282] dark:text-gray-400 mt-0.5">
                             @if(!empty($isCombinedDefectSources))

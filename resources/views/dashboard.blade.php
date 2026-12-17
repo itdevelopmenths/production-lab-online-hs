@@ -7,7 +7,7 @@
                     Diperbarui {{ $generatedAt->format('H:i') }}
                 </span>
                 <span class="text-xs text-text-muted hidden sm:inline">User: <strong class="text-text-active font-medium">{{ auth()->user()->name }}</strong></span>
-                <x-badge variant="neutral" size="sm" :pill="true">{{ auth()->user()->roles->first()?->name ?? 'Staff' }}</x-badge>
+                <x-badge size="sm" :pill="true">{{ auth()->user()->roles->first()?->name ?? 'Staff' }}</x-badge>
                 @can('analisa.view')
                 <x-button href="{{ route('analisa.index') }}" variant="secondary" size="sm">
                     <x-slot:icon>

@@ -104,7 +104,7 @@
                                 {{ $s['supplier_nama'] }}
                             </td>
                             <td class="px-4 py-3 text-center">
-                                <x-badge :variant="$s['kategori'] === 'impor' ? 'purple' : 'success'" size="xs" :pill="true">
+                                <x-badge size="xs" :pill="true">
                                     {{ strtoupper($s['kategori']) }}
                                 </x-badge>
                             </td>
@@ -252,9 +252,9 @@
                             </td>
                             <td class="px-4 py-3 text-center">
                                 @if($lt->is_valid)
-                                    <x-badge variant="success" size="xs" :pill="true">VALID</x-badge>
+                                    <x-status tone="done">VALID</x-status>
                                 @else
-                                    <x-badge variant="danger" size="xs" :pill="true">DIINVALIDASI</x-badge>
+                                    <x-status tone="idle">DIINVALIDASI</x-status>
                                 @endif
                             </td>
                             <td class="px-4 py-3 text-xs text-[#667085] dark:text-gray-400">

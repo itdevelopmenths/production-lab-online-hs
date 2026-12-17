@@ -62,7 +62,7 @@
                 @endif
 
                 @if($po->dari_analisa)
-                    <x-badge variant="neutral" size="sm">Dari Analisa</x-badge>
+                    <x-badge size="sm">Dari Analisa</x-badge>
                 @endif
 
                 @can('purchasing.edit')
@@ -257,9 +257,9 @@
                             <h2 id="pending-revisi-heading" class="text-sm font-semibold text-foreground tracking-tight">
                                 Antrean Persetujuan Revisi Komitmen
                             </h2>
-                            <x-badge variant="neutral" size="sm">Revisi ke-{{ $pendingRevisis->first()->revisi_ke }}</x-badge>
+                            <x-badge size="sm">Revisi ke-{{ $pendingRevisis->first()->revisi_ke }}</x-badge>
                             @if($pendingRevisis->count() > 1)
-                                <x-badge variant="neutral" size="sm">{{ $pendingRevisis->count() }} Antrean</x-badge>
+                                <x-badge size="sm">{{ $pendingRevisis->count() }} Antrean</x-badge>
                             @endif
                         </div>
                         <p class="text-[11px] text-muted-foreground mt-0.5">
@@ -341,7 +341,7 @@
                                         Rev ke-{{ (int) $po->revisi_ke }} &rarr; ke-{{ $rev->revisi_ke }}
                                     </span>
                                 </div>
-                                <x-badge variant="neutral" size="sm">Usulan</x-badge>
+                                <x-badge size="sm">Usulan</x-badge>
                             </div>
 
                             @if($canSeePrice)
@@ -1054,7 +1054,7 @@
                         <div class="border-t border-border pt-3 space-y-3">
                             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                                 <p class="text-xs font-medium text-foreground uppercase tracking-wider">Kuantitas Diterima &amp; Pengecekan Selisih:</p>
-                                <x-badge variant="neutral" size="sm">Penerimaan dicatat dalam satuan dasar (ml / gr / pcs)</x-badge>
+                                <x-badge size="sm">Penerimaan dicatat dalam satuan dasar (ml / gr / pcs)</x-badge>
                             </div>
 
                             @foreach($po->items as $i => $it)
@@ -1771,7 +1771,7 @@
                             <div class="rounded-xl border border-border bg-card p-3.5 space-y-1.5">
                                 <div class="flex items-center justify-between">
                                     <span class="text-xs font-medium text-foreground">Total Pembayaran Tunai</span>
-                                    <x-badge variant="neutral" size="sm">Lunas Penuh</x-badge>
+                                    <x-badge size="sm">Lunas Penuh</x-badge>
                                 </div>
                                 <div class="text-lg tabular-nums font-medium text-foreground">
                                     {{ $sisaPoLabel }}

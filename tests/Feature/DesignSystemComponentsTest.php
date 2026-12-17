@@ -31,10 +31,8 @@ class DesignSystemComponentsTest extends TestCase
         $this->assertStringContainsString('size-[42px]', $card);
         $this->assertStringContainsString('text-[16px]', $card);
 
-        $pill = Blade::render('<x-badge variant="completed" :pill="true">Selesai</x-badge>');
-        $this->assertStringContainsString('rounded-full', $pill);
-        $this->assertStringContainsString('dark:bg-transparent', $pill);
-        $this->assertStringContainsString('bg-emerald-500', $pill); // titik status
+        $pill = Blade::render('<x-status tone="done">Selesai</x-status>');
+        $this->assertSame('<span class="st st--done">Selesai</span>', trim($pill));
     }
 
     public function test_form_architecture_and_teleported_searchable_select(): void

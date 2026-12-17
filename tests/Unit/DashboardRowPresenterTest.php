@@ -73,7 +73,7 @@ class DashboardRowPresenterTest extends TestCase
         ]);
 
         $this->assertSame('[Transfer] 5 pcs Rusak', $row['badge']);
-        $this->assertSame('danger', $row['varian']);
+        $this->assertSame('bad', $row['varian']);
         $this->assertSame('TRF-1 · Lab · Pecah', $row['detail']);
     }
 

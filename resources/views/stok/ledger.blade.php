@@ -27,7 +27,7 @@
             </div>
             @if($selectedGudang)
                 <div class="pt-4 sm:pt-0 self-end sm:self-center">
-                    <x-badge variant="info" :pill="true">
+                    <x-badge :pill="true">
                         Lokasi Terpilih: {{ $selectedGudang->nama }}
                     </x-badge>
                 </div>

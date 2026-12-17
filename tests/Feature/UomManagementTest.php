@@ -110,7 +110,7 @@ class UomManagementTest extends TestCase
         $jsonDeactivated = $this->getJson(route('uom.data'))->json('data');
         $itemDeactivated = collect($jsonDeactivated)->firstWhere('id', $uom->id);
         $this->assertNotNull($itemDeactivated);
-        $this->assertEquals('Nonaktif', $itemDeactivated['is_active']);
+        $this->assertEquals('<span class="st st--idle">Nonaktif</span>', $itemDeactivated['is_active']);
 
         // 2. Aktifkan kembali UOM
         $respActivate = $this->put(route('uom.update', $uom), [
@@ -127,7 +127,7 @@ class UomManagementTest extends TestCase
         $jsonActivated = $this->getJson(route('uom.data'))->json('data');
         $itemActivated = collect($jsonActivated)->firstWhere('id', $uom->id);
         $this->assertNotNull($itemActivated);
-        $this->assertEquals('Aktif', $itemActivated['is_active']);
+        $this->assertEquals('<span class="st st--done">Aktif</span>', $itemActivated['is_active']);
     }
 
     public function test_uom_cannot_be_deleted_if_used_by_product(): void

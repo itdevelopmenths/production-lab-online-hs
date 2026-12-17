@@ -109,7 +109,7 @@ class DashboardRowPresenter
             $varian = match ($po->stage_aktif) {
                 'approval' => 'warning',
                 'pengiriman', 'unloading', 'input_sistem' => 'info',
-                default => 'neutral',
+                default => 'info',
             };
         }
         if (! empty($po->is_terlambat)) {
@@ -176,7 +176,7 @@ class DashboardRowPresenter
                 $item->keterangan_rusak ?: 'Kerusakan fisik',
             ])),
             'badge' => NumberHelper::formatQty($item->qty_rusak).' '.($item->produk?->satuan ?? 'pcs').' Rusak',
-            'varian' => 'danger',
+            'varian' => 'bad',
         ];
     }
 
@@ -191,7 +191,7 @@ class DashboardRowPresenter
                 $log->keterangan ?? 'Kerusakan fisik',
             ])),
             'badge' => '['.($log->source_badge ?? 'Defect').'] '.NumberHelper::formatQty($log->qty_rusak ?? 0).' '.($log->satuan ?? 'pcs').' Rusak',
-            'varian' => 'danger',
+            'varian' => 'bad',
         ];
     }
 

@@ -50,7 +50,7 @@
                         $qtyRencana = $b->outputs->isNotEmpty() && $b->outputs->sum('qty_rencana') > 0
                             ? $b->outputs->sum('qty_rencana')
                             : $b->qty_rencana;
-                        $yieldVariant = $yieldVal === null ? 'neutral' : ($yieldVal >= 98 ? 'success' : ($yieldVal >= 90 ? 'warning' : 'danger'));
+                        $yieldTone = $yieldVal === null ? 'idle' : ($yieldVal >= 98 ? 'done' : ($yieldVal >= 90 ? 'waiting' : 'bad'));
                     @endphp
                     <tr class="hover:bg-[#fafafa] dark:hover:bg-gray-800/40 transition-colors">
                         <td class="px-4 py-3 tabular-nums font-medium text-[#101828] dark:text-white">
@@ -67,7 +67,7 @@
                         <td class="px-4 py-3 text-right tabular-nums {{ $b->qty_rusak > 0 ? 'text-rose-600 dark:text-rose-400 font-medium' : 'text-[#667085] dark:text-gray-400' }}">{{ number_format($b->qty_rusak, 0, ',', '.') }}</td>
                         <td class="px-4 py-3 text-center">
                             @if($yieldVal !== null)
-                                <x-badge :variant="$yieldVariant" size="xs" :pill="true">{{ number_format($yieldVal, 1) }}%</x-badge>
+                                <x-status :tone="$yieldTone">{{ number_format($yieldVal, 1) }}%</x-status>
                             @else
                                 <span class="text-[#667085] dark:text-gray-400">-</span>
                             @endif

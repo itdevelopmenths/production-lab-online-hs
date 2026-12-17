@@ -682,7 +682,7 @@ class DashboardController extends Controller
                 'nomor' => $b->no_batch,
                 'meta' => ($b->produk?->nama ?? '-') . ' · ' . number_format($b->qty_rencana, 0) . ' ' . ($b->produk?->satuan ?? 'pcs'),
                 'badge_label' => $b->is_bom_ready ? 'Bahan Lengkap' : 'Kurang Bahan',
-                'badge_variant' => $b->is_bom_ready ? 'success' : 'warning',
+                'badge_variant' => $b->is_bom_ready ? 'success' : 'danger',
                 'url' => route('batches.show', $b),
                 'action_label' => 'Detail Batch',
                 'created_at' => $b->created_at,
