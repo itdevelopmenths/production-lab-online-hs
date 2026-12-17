@@ -1,12 +1,19 @@
 name: Deploy to Production
 
-# Setiap push ke main: build image (tag = git SHA + latest), lalu deploy
-# otomatis ke VPS produksi via SSH. VPS yang sama dengan POS-Harumnya —
-# stack ini ikut network + nginx-proxy/acme-companion milik POS-Harumnya.
+# Setiap push ke main: build image (tag = git SHA + latest), push ke GHCR,
+# lalu deploy ke VPS pos via SSH. Server TIDAK lagi melakukan git checkout:
+# kode 100% dari image. Stack di /var/www/lab-production/production
+# (ikut network + nginx-proxy/acme-companion milik POS-Harumnya).
+#
+# Server menjalankan /var/www/lab-production/shared/deploy.sh <sha>:
+# maintenance mode -> recreate app dgn image SHA -> migrate -> optimize ->
+# live, dengan rollback otomatis bila gagal. Rollback manual:
+#   /var/www/lab-production/shared/deploy.sh --rollback
 
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: production-deploy
@@ -18,8 +25,6 @@ env:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
-    # Opsional: aktifkan required reviewers di Settings -> Environments -> production
-    # supaya deploy perlu approval manual sebelum jalan.
     environment: production
     permissions:
       contents: read
@@ -62,84 +67,8 @@ jobs:
           username: ${{ secrets.VPS_USERNAME }}
           key: ${{ secrets.VPS_SSH_KEY }}
           envs: GIT_SHA,GHCR_TOKEN,GHCR_ACTOR
+          command_timeout: 20m
           script: |
             set -e
-            IMAGE="ghcr.io/itdevelopmenths/production-lab-online-hs"
-            HOST_UID="$(id -u)"
-            HOST_GID="$(id -g)"
-
-            cd /var/www/production-lab-online-hs
-
-            # 1. Pull image baru & deteksi proxy network terlebih dahulu sebelum
-            #    menyentuh file/permission host agar tidak memperpanjang jendela transisi.
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_ACTOR" --password-stdin
-            docker pull "$IMAGE:$GIT_SHA"
-            docker tag "$IMAGE:$GIT_SHA" "$IMAGE:latest"
-
-            export PROXY_NETWORK=$(docker inspect nginx-proxy \
-              -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' \
-              | awk '{print $1}')
-            echo "Proxy network: ${PROXY_NETWORK:-<not found>}"
-            if [ -z "$PROXY_NETWORK" ]; then
-              echo "ERROR: container nginx-proxy tidak ditemukan / tidak jalan."
-              exit 1
-            fi
-
-            # 2. Pastikan group deploy memiliki izin tulis ke storage/bootstrap-cache
-            #    TANPA mencabut ownership www-data — container aktif tetap bisa
-            #    menulis log/session/cache dan tidak memicu tempnam() saat checkout.
-            mkdir -p logs/nginx storage bootstrap/cache \
-                     storage/app/public storage/framework/cache/data \
-                     storage/framework/sessions storage/framework/views storage/logs
-
-            if [ "$(docker inspect -f '{{.State.Running}}' sc_online_app 2>/dev/null)" = "true" ]; then
-              docker compose exec -T --user root app sh -c \
-                "chown -R www-data:${HOST_GID} /var/www/storage /var/www/bootstrap/cache && find /var/www/storage /var/www/bootstrap/cache -type d -exec chmod 2775 {} + && find /var/www/storage /var/www/bootstrap/cache -type f -exec chmod 664 {} +"
-              docker compose exec -T app php artisan down --render="errors::503" --retry=10 --refresh=15 || true
-            else
-              sudo -n chown -R "${HOST_UID}:${HOST_GID}" /var/www/production-lab-online-hs/storage /var/www/production-lab-online-hs/bootstrap/cache
-            fi
-
-            # 3. Checkout commit yang persis dibangun (kode PHP dibaca dari host).
-            git fetch origin
-            git checkout -f "$GIT_SHA"
-
-            if [ ! -f .env ]; then
-              echo "ERROR: .env production tidak ada di /var/www/production-lab-online-hs" && exit 1
-            fi
-
-            docker compose up -d --remove-orphans
-
-            echo "Menunggu database..."
-            sleep 15
-
-            # key:generate hanya jika APP_KEY belum diisi.
-            if ! grep -q "^APP_KEY=base64:" .env; then
-              docker compose exec -T --user root app php artisan key:generate --force
-              docker compose exec -T --user root app chown www-data:www-data /var/www/.env
-            fi
-
-            # Pertahankan owner www-data dan group deploy + setgid (2775) agar
-            # baik PHP-FPM maupun git checkout deploy berikutnya sama-sama punya akses.
-            docker compose exec -T --user root app sh -c \
-              "chown -R www-data:${HOST_GID} /var/www/storage /var/www/bootstrap/cache && chown -R www-data:www-data /var/www/view-cache && find /var/www/storage /var/www/bootstrap/cache /var/www/view-cache -type d -exec chmod 2775 {} + && find /var/www/storage /var/www/bootstrap/cache /var/www/view-cache -type f -exec chmod 664 {} +"
-
-            docker compose exec -T app php artisan migrate --force
-            docker compose exec -T app php artisan storage:link --force
-            docker compose exec -T app php artisan optimize:clear
-            docker compose exec -T app php artisan optimize
-            docker compose exec -T app php artisan view:cache
-
-            # Restart paksa app agar OPcache (validate_timestamps=0) tidak
-            # menyajikan bytecode basi dari sebelum optimize di-refresh di atas -
-            # kode di-mount dari host, jadi container kadang tidak otomatis
-            # di-recreate meski app/resources/config berubah.
-            docker compose restart app
-            docker compose exec -T app php artisan up || true
-
-            # default.conf di-mount dari host: container nginx tidak di-recreate
-            # saat file berubah, jadi reload agar konfigurasi terbaru terbaca.
-            docker compose exec -T nginx nginx -t && docker compose exec -T nginx nginx -s reload
-
-            echo "Deploy selesai untuk commit $GIT_SHA"
-            docker compose ps
+            /var/www/lab-production/shared/deploy.sh "$GIT_SHA"
