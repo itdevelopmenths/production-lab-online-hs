@@ -21,15 +21,15 @@
 
         <x-slot:footer>
             <div class="w-full grid gap-2" :class="kind === 'confirm' ? 'grid-cols-2' : 'grid-cols-1'">
-                <button type="button" x-ref="cancelBtn" x-show="kind === 'confirm'" @click="dismiss()"
-                        class="px-3.5 py-2 text-sm font-medium rounded-lg border border-[#E8E8E8] dark:border-border bg-white dark:bg-gray-900 text-text-active hover:bg-gray-50 dark:hover:bg-gray-800 transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900/20 dark:focus-visible:ring-white/30"
-                        x-text="cancelText"></button>
-                <button type="button" x-ref="okBtn" @click="accept()"
-                        class="px-3.5 py-2 text-sm font-medium rounded-lg transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900"
-                        :class="tone === 'danger'
-                            ? 'bg-rose-600 hover:bg-rose-700 text-white focus-visible:ring-rose-600/40'
-                            : 'bg-gray-900 hover:bg-gray-800 dark:bg-white dark:hover:bg-gray-100 text-white dark:text-gray-900 focus-visible:ring-gray-900/30 dark:focus-visible:ring-white/40'"
-                        x-text="confirmText"></button>
+                <x-button variant="secondary" size="sm" class="w-full" x-ref="cancelBtn" x-show="kind === 'confirm'" @click="dismiss()">
+                    <span x-text="cancelText"></span>
+                </x-button>
+                <x-button size="sm" class="w-full" x-ref="okBtn" x-show="!isDestructive" @click="accept()">
+                    <span x-text="confirmText"></span>
+                </x-button>
+                <x-button variant="danger" size="sm" class="w-full" x-show="isDestructive" @click="accept()">
+                    <span x-text="confirmText"></span>
+                </x-button>
             </div>
         </x-slot:footer>
     </x-modal>
@@ -46,6 +46,11 @@
             confirmText: 'Mengerti',
             cancelText: 'Batal',
             resolver: null,
+
+            // Hanya konfirmasi hapus/batal yang merah; alert "Gagal" cukup tombol utama.
+            get isDestructive() {
+                return this.kind === 'confirm' && this.tone === 'danger';
+            },
 
             get toneIcon() {
                 return {
@@ -79,7 +84,7 @@
                 this.cancelText = o.cancelText || 'Batal';
                 this.open = true;
                 this.$nextTick(() => {
-                    const target = (kind === 'confirm' && this.tone === 'danger') ? this.$refs.cancelBtn : this.$refs.okBtn;
+                    const target = this.isDestructive ? this.$refs.cancelBtn : this.$refs.okBtn;
                     target && target.focus();
                 });
                 return new Promise((resolve) => { this.resolver = resolve; });

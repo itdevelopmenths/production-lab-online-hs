@@ -308,8 +308,8 @@
                 </div>
 
                 <div class="flex items-center justify-end gap-2 pt-2">
-                    <x-button type="button" variant="secondary" @click="openReceiveModal = false">Batal</x-button>
-                    <x-button type="submit" variant="primary" x-bind:disabled="!isReceiveValid()">Konfirmasi &amp; Terima Stok</x-button>
+                    <x-button type="button" variant="secondary" size="sm" @click="openReceiveModal = false">Batal</x-button>
+                    <x-button type="submit" variant="primary" size="sm" x-bind:disabled="!isReceiveValid()">Konfirmasi &amp; Terima Stok</x-button>
                 </div>
             </form>
         </x-modal>
@@ -345,10 +345,10 @@
                               placeholder="{{ $isInTransitCancel ? 'Jelaskan alasan pembatalan pengiriman In Transit...' : 'Alasan pembatalan draft transfer...' }}" />
                 </x-form-field>
                 <div class="flex justify-end gap-2 pt-2">
-                    <x-button type="button" variant="secondary" @click="openCancelModal = false">Tutup</x-button>
-                    <button type="submit" class="px-4 py-2 text-xs font-medium bg-rose-600 hover:bg-rose-700 text-white transition cursor-pointer rounded-[6px]">
+                    <x-button type="button" variant="secondary" size="sm" @click="openCancelModal = false">Tutup</x-button>
+                    <x-button type="submit" variant="danger" size="sm">
                         {{ $isInTransitCancel ? 'Konfirmasi Batalkan Transfer' : 'Batalkan Transfer' }}
-                    </button>
+                    </x-button>
                 </div>
             </form>
         </x-modal>

@@ -39,7 +39,7 @@
                         </div>
                         <p class="text-[11px] text-[#667085] dark:text-gray-400">Lead time diatur per tahap di tab Lead Time (atau otomatis dari histori PO).</p>
                     </div>
-                    <button type="button" @click="showManualImporModal = false; imporSubTab = 'stages'; page = 1" class="px-3 py-1.5 text-xs font-medium transition cursor-pointer btn-soft rounded-[6px]">Ubah di tab Lead Time</button>
+                    <x-button variant="secondary" size="sm" @click="showManualImporModal = false; imporSubTab = 'stages'; page = 1">Ubah di tab Lead Time</x-button>
                 </div>
             </div>
 

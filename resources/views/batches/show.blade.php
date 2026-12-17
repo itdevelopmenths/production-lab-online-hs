@@ -169,12 +169,12 @@
 
                                     <x-slot:footer>
                                         <div class="w-full grid grid-cols-2 gap-2">
-                                        <button type="button" id="batch-cancel-keep" @click="cancelOpen = false" class="px-3.5 py-2 text-sm font-medium border border-[#E8E8E8] dark:border-border bg-white dark:bg-gray-900 text-text-active hover:bg-gray-50 dark:hover:bg-gray-800 transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900/20 dark:focus-visible:ring-white/30 rounded-[6px]">
+                                        <x-button variant="secondary" size="sm" id="batch-cancel-keep" @click="cancelOpen = false">
                                             Jangan batalkan
-                                        </button>
-                                        <button type="submit" form="batch-cancel-form" :disabled="submitting" class="px-3.5 py-2 text-sm font-medium bg-rose-600 hover:bg-rose-700 text-white transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-600/40 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 rounded-[6px]">
+                                        </x-button>
+                                        <x-button type="submit" variant="danger" size="sm" form="batch-cancel-form" x-bind:disabled="submitting">
                                             <span x-text="submitting ? 'Membatalkan…' : 'Batalkan batch'">Batalkan batch</span>
-                                        </button>
+                                        </x-button>
                                         </div>
                                     </x-slot:footer>
                                 </x-modal>
@@ -299,12 +299,12 @@
 
                                     <x-slot:footer>
                                         <span class="mr-auto text-[11px] text-text-muted tabular-nums" x-text="filled > 0 ? filled + ' bahan akan diminta' : 'Belum ada qty diisi'"></span>
-                                        <button type="button" @click="adjustOpen = false" class="px-3.5 py-2 text-sm font-medium border border-[#E8E8E8] dark:border-border bg-white dark:bg-gray-900 text-text-active hover:bg-gray-50 dark:hover:bg-gray-800 transition cursor-pointer rounded-[6px] focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900/20 dark:focus-visible:ring-white/30">
+                                        <x-button variant="secondary" size="sm" @click="adjustOpen = false">
                                             Batal
-                                        </button>
-                                        <button type="submit" form="batch-adjust-form" :disabled="submitting || filled === 0" class="px-3.5 py-2 text-sm font-medium bg-[#111111] hover:bg-black text-white dark:bg-white dark:text-gray-900 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed rounded-[6px] focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900/30 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900">
+                                        </x-button>
+                                        <x-button type="submit" size="sm" form="batch-adjust-form" x-bind:disabled="submitting || filled === 0">
                                             <span x-text="submitting ? 'Membuat request…' : 'Buat Request Bahan'">Buat Request Bahan</span>
-                                        </button>
+                                        </x-button>
                                     </x-slot:footer>
                                 </x-modal>
                             </div>

@@ -244,7 +244,7 @@
                 </div>
                 <div class="bg-white dark:bg-gray-900 border-t border-[#E8E8E8] dark:border-border px-4 py-3 flex justify-end gap-2">
                     <x-button type="button" variant="secondary" size="sm" @click="openApproveModal = false">Batal</x-button>
-                    <x-button type="submit" variant="success" size="sm">Konfirmasi Setujui</x-button>
+                    <x-button type="submit" variant="primary" size="sm">Konfirmasi Setujui</x-button>
                 </div>
             </form>
         </x-modal>

@@ -2343,8 +2343,8 @@
                         </x-form-field>
                     </div>
                     <div class="bg-white dark:bg-gray-900 border-t border-[#E8E8E8] dark:border-border px-4 py-3 flex justify-end gap-2">
-                        <x-button type="button" variant="secondary" size="xs" @click="openInvalidateModal = false">Batal</x-button>
-                        <x-button type="submit" variant="danger" size="xs">Invalidasi</x-button>
+                        <x-button type="button" variant="secondary" size="sm" @click="openInvalidateModal = false">Batal</x-button>
+                        <x-button type="submit" variant="danger" size="sm">Invalidasi</x-button>
                     </div>
                 </form>
             </div>
@@ -2380,8 +2380,8 @@
             </form>
 
             <x-slot:footer>
-                <x-button type="button" variant="secondary" size="xs" @click="openInvoiceEtaModal = false">Batal</x-button>
-                <x-button type="submit" form="form-invoice-eta" variant="primary" size="xs">Simpan Perubahan</x-button>
+                <x-button type="button" variant="secondary" size="sm" @click="openInvoiceEtaModal = false">Batal</x-button>
+                <x-button type="submit" form="form-invoice-eta" variant="primary" size="sm">Simpan Perubahan</x-button>
             </x-slot:footer>
         </x-modal>
         @endif

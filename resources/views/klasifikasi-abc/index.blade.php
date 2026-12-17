@@ -125,14 +125,9 @@
                             <span class="text-[11px] text-[#667085] dark:text-gray-400">
                                 Terpilih: <strong class="text-[#101828] dark:text-white" x-text="selectedSkuIds.length"></strong> SKU
                             </span>
-                            <button
-                                type="button"
-                                @click="assignSelectedSkus()"
-                                :disabled="selectedSkuIds.length === 0 || assigningSkus"
-                                class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white dark:text-[#111111] bg-[#111111] dark:bg-white hover:bg-[#292929] dark:hover:bg-gray-100 shadow-xs transition disabled:opacity-50 cursor-pointer rounded-[6px]"
-                            >
+                            <x-button size="sm" @click="assignSelectedSkus()" x-bind:disabled="selectedSkuIds.length === 0 || assigningSkus">
                                 <span x-text="assigningSkus ? 'Menyimpan...' : 'Tambahkan SKU Terpilih (' + selectedSkuIds.length + ')'"></span>
-                            </button>
+                            </x-button>
                         </div>
                     </div>
                     @endcan
