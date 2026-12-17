@@ -251,11 +251,11 @@
                 };
             }
         </script>
-        <x-modal name="openMutasi" title="Mutasi Stok Manual" maxWidth="md">
+        <x-modal name="openMutasi" title="Mutasi Stok Manual" maxWidth="xl">
             @php
                 $mutasiInitialGudangId = (string) old('gudang_id', $defaultMutasiGudangId ?? $gudang->first()?->id ?? '');
             @endphp
-            <form method="POST" action="{{ route('stok.mutasi') }}" id="form-mutasi-manual" class="space-y-4"
+            <form method="POST" action="{{ route('stok.mutasi') }}" id="form-mutasi-manual" class="grid grid-cols-1 sm:grid-cols-2 gap-x-3.5 gap-y-4 items-start"
                 x-data="stokMutasiForm('{{ $mutasiInitialGudangId }}', '{{ route('stok.current-stock') }}', '{{ route('stok.lokasi-info') }}')"
                 @product-selected="onProductSelected($event.detail)"
                 @submit="konfirmasiHpp($event)"
@@ -265,7 +265,7 @@
                     <x-product-search-select
                         name="produk_id"
                         variant="seamless"
-                        placeholder="— Cari & Pilih Produk / Bahan —"
+                        placeholder="Cari & Pilih Produk / Bahan"
                         :required="true"
                     />
                 </x-form-field>
@@ -279,7 +279,7 @@
                 </x-form-field>
 
                 {{-- Box Informasi Stok Tercatat di Sistem --}}
-                <div x-show="produkId && gudangId" x-cloak class="p-3 bg-card dark:bg-card border border-border dark:border-border rounded-xl space-y-1.5">
+                <div x-show="produkId && gudangId" x-cloak class="sm:col-span-2 p-3 bg-card dark:bg-card border border-border dark:border-border rounded-xl space-y-1.5">
                     <div class="flex items-center justify-between">
                         <span class="text-[11px] font-medium text-foreground dark:text-foreground flex items-center gap-1.5">
                             <svg class="w-3.5 h-3.5 text-foreground dark:text-foreground shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
@@ -309,22 +309,20 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-3.5">
-                    <x-form-field name="tipe" label="Tipe Mutasi">
-                        <x-select name="tipe" x-model="tipe" variant="seamless">
-                            <option value="stok_awal">Stok Awal</option>
-                            <option value="in" selected>Masuk (IN)</option>
-                            <option value="in_free">Masuk (IN) – Free</option>
-                            <option value="out">Keluar (OUT)</option>
-                        </x-select>
-                    </x-form-field>
-                    <x-form-field name="qty" label="Qty" :required="true">
-                        <div class="relative flex items-center">
-                            <input type="number" step="1" min="1" name="qty" x-model="qty" class="w-full h-9 border-0 bg-transparent text-xs py-1.5 pr-14 tabular-nums text-[#101828] dark:text-white outline-none focus:ring-0 rounded-[6px]" placeholder="0.00" required>
-                            <span class="absolute right-0 px-1.5 py-0.5 text-[10px] tabular-nums font-medium text-[#101828] dark:text-white bg-gray-100 dark:bg-gray-800 border border-[#E8E8E8] dark:border-gray-700 rounded-md uppercase tracking-wider pointer-events-none" x-text="mutasiUom || 'Unit'"></span>
-                        </div>
-                    </x-form-field>
-                </div>
+                <x-form-field name="tipe" label="Tipe Mutasi">
+                    <x-select name="tipe" x-model="tipe" variant="seamless">
+                        <option value="stok_awal">Stok Awal</option>
+                        <option value="in" selected>Masuk (IN)</option>
+                        <option value="in_free">Masuk (IN) – Free</option>
+                        <option value="out">Keluar (OUT)</option>
+                    </x-select>
+                </x-form-field>
+                <x-form-field name="qty" label="Qty" :required="true">
+                    <div class="relative flex w-full items-center">
+                        <input type="number" step="1" min="1" name="qty" x-model="qty" class="w-full h-9 border-0 bg-transparent text-xs py-1.5 pr-14 tabular-nums text-[#101828] dark:text-white outline-none focus:ring-0 rounded-[6px]" placeholder="0.00" required>
+                        <span class="absolute right-0 px-1.5 py-0.5 text-[10px] tabular-nums font-medium text-[#101828] dark:text-white bg-gray-100 dark:bg-gray-800 border border-[#E8E8E8] dark:border-gray-700 rounded-md uppercase tracking-wider pointer-events-none" x-text="mutasiUom || 'Unit'"></span>
+                    </div>
+                </x-form-field>
 
                 {{-- Harga modal: wajib untuk Stok Awal, boleh kosong untuk Masuk --}}
                 <div x-show="tipeBerharga()" x-cloak class="space-y-1.5">
@@ -344,9 +342,13 @@
                     </p>
                 </div>
 
+                <x-form-field name="catatan" label="Catatan / Alasan Mutasi" x-bind:class="!tipeBerharga() && 'sm:col-span-2'">
+                    <x-input type="text" name="catatan" variant="seamless" placeholder="Penyesuaian stok / rusak / sampel" x-bind:required="tipe === 'out' && !!lotId" />
+                </x-form-field>
+
                 {{-- Barang yang dicatat per rak: pilih lokasinya --}}
                 <template x-if="rak.berlaku">
-                    <div class="space-y-3 p-3 border border-border rounded-xl">
+                    <div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 items-start p-3 border border-border rounded-xl">
                         <label class="block text-xs font-medium text-foreground">
                             <span x-text="tipe !== 'out' ? 'Lokasi Tujuan' : 'Lokasi Asal'"></span>
                             <select name="lokasi_id" x-model="lokasiId" @change="lotId = ''" :required="tipe === 'out' && !lotId" class="mt-1 w-full rounded-lg border border-border bg-white dark:bg-gray-900 px-3 py-2 text-sm">
@@ -372,10 +374,6 @@
                         </label>
                     </div>
                 </template>
-
-                <x-form-field name="catatan" label="Catatan / Alasan Mutasi">
-                    <x-input type="text" name="catatan" variant="seamless" placeholder="Penyesuaian stok / rusak / sampel" x-bind:required="tipe === 'out' && !!lotId" />
-                </x-form-field>
             </form>
 
             <x-slot:footer>
