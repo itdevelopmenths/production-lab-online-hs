@@ -243,9 +243,8 @@ class LayarStokRakTest extends TestCase
 
         $this->assertSame('3 pcs', $data['B-RAK-1']['belum_ditempatkan']);
         $this->assertSame('1', $data['B-RAK-1']['jumlah_lokasi']);
-        $this->assertSame('02/11/2026', $data['B-RAK-1']['fifo_tertua']);
         $this->assertStringContainsString('Rincian Rak', $data['B-RAK-1']['action']);
-        $this->assertSame(['-', '-', '-'], [$data['NR-1']['belum_ditempatkan'], $data['NR-1']['jumlah_lokasi'], $data['NR-1']['fifo_tertua']]);
+        $this->assertSame(['-', '-'], [$data['NR-1']['belum_ditempatkan'], $data['NR-1']['jumlah_lokasi']]);
     }
 
     public function test_umur_rcv_dihitung_dari_kedatangan_terakhir_setelah_lot_kosong(): void

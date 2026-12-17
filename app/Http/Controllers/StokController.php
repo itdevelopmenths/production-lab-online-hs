@@ -202,7 +202,6 @@ class StokController extends Controller
             ->select('stok_lokasi.produk_id', 'stok_lokasi.gudang_id')
             ->selectRaw('SUM(CASE WHEN lokasi_rak.tipe = ? THEN stok_lokasi.qty_sisa ELSE 0 END) as belum', [LokasiRak::TIPE_PENERIMAAN])
             ->selectRaw('COUNT(DISTINCT CASE WHEN lokasi_rak.tipe <> ? THEN lokasi_rak.id END) as lokasi', [LokasiRak::TIPE_PENERIMAAN])
-            ->selectRaw('MIN(stok_lokasi.tanggal_fifo) as fifo')
             ->get()
             ->keyBy(fn ($r) => "{$r->produk_id}_{$r->gudang_id}");
         $diRak = fn (Stok $s) => isset($rakGudang[$s->gudang_id], $rakProduk[$s->produk_id]);
@@ -324,11 +323,6 @@ class StokController extends Controller
                 ? $this->formatQty((float) ($rakMap["{$s->produk_id}_{$s->gudang_id}"]->belum ?? 0)).' '.$s->produk?->satuan
                 : '-')
             ->addColumn('jumlah_lokasi', fn ($s) => $diRak($s) ? (string) ($rakMap["{$s->produk_id}_{$s->gudang_id}"]->lokasi ?? 0) : '-')
-            ->addColumn('fifo_tertua', function ($s) use ($diRak, $rakMap) {
-                $tanggal = $diRak($s) ? ($rakMap["{$s->produk_id}_{$s->gudang_id}"]->fifo ?? null) : null;
-
-                return $tanggal ? Carbon::parse($tanggal)->format('d/m/Y') : '-';
-            })
             ->addColumn('stok_berjalan', function ($s) use ($gudangPusatId, $inboundPo, $inboundRtMap, $rencanaBatchMap) {
                 $berjalan = $this->resolveStokBerjalan($s, $gudangPusatId, $inboundPo, $inboundRtMap, $rencanaBatchMap);
                 $val = $this->formatQty($berjalan) . ' ' . $s->produk?->satuan;

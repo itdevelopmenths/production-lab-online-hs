@@ -88,7 +88,6 @@
                             @if($adaRak)
                                 <th scope="col" class="px-4 py-3 text-right">Belum Ditempatkan</th>
                                 <th scope="col" class="px-4 py-3 text-right">Jumlah Lokasi</th>
-                                <th scope="col" class="px-4 py-3 text-left">FIFO Tertua</th>
                             @endif
                             @if($canSeePrice)
                                 <th scope="col" class="px-4 py-3 text-right">HPP</th>
@@ -465,7 +464,6 @@
         @if($adaRak)
             cols.push({ data: 'belum_ditempatkan', className: 'text-right tabular-nums', orderable: false, searchable: false });
             cols.push({ data: 'jumlah_lokasi', className: 'text-right tabular-nums', orderable: false, searchable: false });
-            cols.push({ data: 'fifo_tertua', className: 'tabular-nums', orderable: false, searchable: false });
         @endif
 
         if (canSeePrice) {
