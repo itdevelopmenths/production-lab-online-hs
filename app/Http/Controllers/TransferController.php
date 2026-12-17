@@ -68,12 +68,7 @@ class TransferController extends Controller
                 'creator:id,name',
                 'items.produk:id,nama,sku,satuan',
             ])
-            ->when($accessibleIds !== null, function ($q) use ($accessibleIds) {
-                $q->where(function ($sub) use ($accessibleIds) {
-                    $sub->whereIn('gudang_asal_id', $accessibleIds)
-                        ->orWhereIn('gudang_tujuan_id', $accessibleIds);
-                });
-            })
+            ->terlihat($accessibleIds)
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
             ->when($request->filled('jenis'), fn ($q) => $q->where('jenis', $request->jenis))
             ->latest('id');

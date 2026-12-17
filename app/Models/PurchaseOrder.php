@@ -75,6 +75,13 @@ class PurchaseOrder extends Model
     ];
 
     public const STATUS = ['draft', 'berjalan', 'diajukan', 'disetujui', 'dikirim_ke_gudang', 'selesai', 'dibatalkan'];
+
+    public const STATUS_FINAL = ['selesai', 'dibatalkan'];
+
+    public function scopeBelumSelesai(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->whereNotIn($this->qualifyColumn('status'), self::STATUS_FINAL);
+    }
     public const SKEMA_BAYAR = ['tempo', 'termin', 'pelunasan', 'cash'];
     public const STATUS_PEMBAYARAN = ['belum_lunas', 'lunas', 'overdue', 'batal'];
 

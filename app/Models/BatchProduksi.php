@@ -47,6 +47,13 @@ class BatchProduksi extends Model
 
     public const STATUS = ['rencana', 'release', 'selesai', 'dibatalkan'];
 
+    public const STATUS_FINAL = ['selesai', 'dibatalkan'];
+
+    public function scopeBelumSelesai(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->whereNotIn($this->qualifyColumn('status'), self::STATUS_FINAL);
+    }
+
     public function produk(): BelongsTo
     {
         return $this->belongsTo(Produk::class, 'produk_id');

@@ -41,10 +41,26 @@ class StockRequest extends Model
     public const JENIS = ['request_bahan', 'request_produk_jadi'];
     public const STATUS = ['draft', 'diajukan', 'disetujui', 'diproses', 'selesai', 'ditolak', 'dibatalkan'];
 
+    public const STATUS_FINAL = ['selesai', 'ditolak', 'dibatalkan'];
+
+    public function scopeBelumSelesai(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->whereNotIn($this->qualifyColumn('status'), self::STATUS_FINAL);
+    }
+
     public const JENIS_LABELS = [
         'request_bahan' => 'Request Bahan Baku',
         'request_produk_jadi' => 'Request Produk Jadi',
     ];
+
+    /** Scope baris sesuai gudang yang boleh diakses; null berarti global. */
+    public function scopeTerlihat(\Illuminate\Database\Eloquent\Builder $query, ?array $gudangIds, int $userId): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->when($gudangIds !== null, fn ($q) => $q->where(fn ($sub) => $sub
+            ->whereIn('gudang_asal_id', $gudangIds)
+            ->orWhereIn('gudang_tujuan_id', $gudangIds)
+            ->orWhere('created_by', $userId)));
+    }
 
     public function items(): HasMany
     {

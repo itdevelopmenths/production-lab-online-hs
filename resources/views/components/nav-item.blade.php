@@ -29,7 +29,7 @@
     </span>
 
     @if ($badge !== null && $badge > 0)
-        <span class="min-w-5 px-1.5 py-0.5 text-[11px] leading-tight inline-flex items-center justify-center font-medium rounded-full {{ $active ? 'bg-[#111111] text-white dark:bg-white dark:text-[#111111]' : 'bg-[#F3F4F6] dark:bg-gray-800 text-[#6A7282] dark:text-gray-300' }}">
+        <span title="{{ $badge }} belum selesai" class="min-w-5 px-1.5 py-0.5 text-[11px] leading-tight inline-flex items-center justify-center font-medium rounded-full {{ $active ? 'bg-[#111111] text-white dark:bg-white dark:text-[#111111]' : 'bg-[#F3F4F6] dark:bg-gray-800 text-[#6A7282] dark:text-gray-300' }}">
             {{ $badge > 99 ? '99+' : $badge }}
         </span>
     @endif
@@ -61,10 +61,11 @@
 
     @if ($badge !== null && $badge > 0)
         <span
+            title="{{ $badge }} belum selesai"
             :class="collapsed 
-                ? 'absolute top-1 right-1 size-4 text-[9px] ring-2 ring-white dark:ring-[#0A0A0A]' 
-                : 'min-w-5 px-1.5 py-0.5 text-[11px] leading-tight'"
-            class="relative z-10 inline-flex items-center justify-center font-medium rounded-full {{ $active ? 'bg-white text-[#111111]' : 'bg-[#F3F4F6] dark:bg-gray-800 text-[#101828] dark:text-gray-200' }}"
+                ? 'absolute z-10 top-1 right-1 size-4 text-[9px] ring-2 ring-white dark:ring-[#0A0A0A]' 
+                : 'relative z-10 min-w-5 px-1.5 py-0.5 text-[11px] leading-tight'"
+            class="inline-flex items-center justify-center font-medium rounded-full {{ $active ? 'bg-white text-[#111111]' : 'bg-[#F3F4F6] dark:bg-gray-800 text-[#101828] dark:text-gray-200' }}"
         >
             {{ $badge > 99 ? '99+' : $badge }}
         </span>

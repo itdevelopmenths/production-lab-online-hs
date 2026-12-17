@@ -205,7 +205,7 @@
                         <ul class="space-y-1 w-full">
                             @can('purchasing.view')
                             <li class="w-full" x-show="!menuQuery || 'purchasing order po'.includes(menuQuery.toLowerCase())">
-                                <x-nav-item href="{{ route('purchasing.index') }}" :active="request()->routeIs('purchasing.*')">
+                                <x-nav-item href="{{ route('purchasing.index') }}" :active="request()->routeIs('purchasing.*')" :badge="$navCounts['purchasing'] ?? null">
                                     <x-slot:icon>
                                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
                                     </x-slot:icon>
@@ -216,7 +216,7 @@
 
                             @can('batch.view')
                             <li class="w-full" x-show="!menuQuery || 'produksi batch rilis'.includes(menuQuery.toLowerCase())">
-                                <x-nav-item href="{{ route('batches.index') }}" :active="request()->routeIs('batches.*')">
+                                <x-nav-item href="{{ route('batches.index') }}" :active="request()->routeIs('batches.*')" :badge="$navCounts['batches'] ?? null">
                                     <x-slot:icon>
                                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
                                     </x-slot:icon>
@@ -227,7 +227,7 @@
 
                             @canany(['request.view', 'rt.view'])
                             <li class="w-full" x-show="!menuQuery || 'request permintaan bahan produk jadi'.includes(menuQuery.toLowerCase())">
-                                <x-nav-item href="{{ route('requests.index') }}" :active="request()->routeIs('requests.*', 'picking-list.*')">
+                                <x-nav-item href="{{ route('requests.index') }}" :active="request()->routeIs('requests.*', 'picking-list.*')" :badge="$navCounts['requests'] ?? null">
                                     <x-slot:icon>
                                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                                     </x-slot:icon>
@@ -238,7 +238,7 @@
 
                             @canany(['transfer.view', 'rt.view'])
                             <li class="w-full" x-show="!menuQuery || 'transfer mutasi kirim logistik defect'.includes(menuQuery.toLowerCase())">
-                                <x-nav-item href="{{ route('transfers.index') }}" :active="request()->routeIs('transfers.*')">
+                                <x-nav-item href="{{ route('transfers.index') }}" :active="request()->routeIs('transfers.*')" :badge="$navCounts['transfers'] ?? null">
                                     <x-slot:icon>
                                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
                                     </x-slot:icon>

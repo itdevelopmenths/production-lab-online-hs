@@ -3,12 +3,14 @@
 namespace App\Providers;
 
 use App\Services\Qa\QaClock;
+use App\Services\SidebarCounterService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -32,6 +34,12 @@ class AppServiceProvider extends ServiceProvider
         // looping: dipicu tiap siklus polling worker (termasuk saat idle), before: sebelum tiap job.
         Queue::looping(fn () => app(QaClock::class)->apply());
         Queue::before(fn () => app(QaClock::class)->apply());
+
+        // Badge sidebar: jumlah dokumen yang belum selesai per modul.
+        View::composer('components.app-layout', function ($view) {
+            $user = auth()->user();
+            $view->with('navCounts', $user ? app(SidebarCounterService::class)->untuk($user) : []);
+        });
 
         // Force HTTPS in production / behind proxy
         if (config('app.env') !== 'local' || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https')) {

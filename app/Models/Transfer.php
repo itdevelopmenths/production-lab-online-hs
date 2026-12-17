@@ -46,6 +46,13 @@ class Transfer extends Model
 
     public const STATUS = ['draft', 'dikirim', 'selesai', 'dibatalkan'];
 
+    public const STATUS_FINAL = ['selesai', 'dibatalkan'];
+
+    public function scopeBelumSelesai(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->whereNotIn($this->qualifyColumn('status'), self::STATUS_FINAL);
+    }
+
     public const JENIS_LABELS = [
         'pemenuhan_request_bahan' => 'Transfer / Pemenuhan Bahan Baku',
         'retur_bahan' => 'Retur Bahan Baku',
@@ -53,6 +60,14 @@ class Transfer extends Model
         'antar_fulfillment' => 'Transfer Antar Fulfillment',
         'retur_produk_jadi' => 'Retur Produk Jadi',
     ];
+
+    /** Scope baris sesuai gudang yang boleh diakses; null berarti global. */
+    public function scopeTerlihat(\Illuminate\Database\Eloquent\Builder $query, ?array $gudangIds): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->when($gudangIds !== null, fn ($q) => $q->where(fn ($sub) => $sub
+            ->whereIn('gudang_asal_id', $gudangIds)
+            ->orWhereIn('gudang_tujuan_id', $gudangIds)));
+    }
 
     public function items(): HasMany
     {
