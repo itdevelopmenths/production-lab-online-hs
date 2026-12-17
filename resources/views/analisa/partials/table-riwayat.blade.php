@@ -110,13 +110,11 @@
                             <td class="py-3 px-2 text-center">
                                 <template x-if="r.sumber_lt === 'otomatis'">
                                     <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium text-foreground dark:text-foreground bg-card dark:bg-card border border-border dark:border-border" title="Sumber: Histori PO Otomatis">
-                                        <span class="size-1 rounded-full bg-gray-400 shrink-0"></span>
                                         <span>Otomatis</span>
                                     </span>
                                 </template>
                                 <template x-if="r.sumber_lt === 'manual'">
                                     <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium text-foreground dark:text-foreground bg-card dark:bg-card border border-border dark:border-border" title="Sumber: Estimasi Input Manual">
-                                        <span class="size-1 rounded-full bg-gray-400 shrink-0"></span>
                                         <span>Manual</span>
                                     </span>
                                 </template>

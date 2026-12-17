@@ -528,14 +528,10 @@
           return v ?? '-';
         },
         badge(s){
+          const peta = @js(\App\Support\Status\StatusMap::domain('analisa'));
           const st = String(s || '').toLowerCase();
-          if (st === 'order' || st === 'po') {
-            return '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800/50 uppercase tracking-wide">ORDER</span>';
-          }
-          if (st === 'aman' || st === 'tidak') {
-            return '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-card dark:bg-card text-foreground dark:text-foreground border border-border dark:border-border uppercase tracking-wide">AMAN</span>';
-          }
-          return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 uppercase tracking-wide">${st}</span>`;
+          const m = peta[st] || { label: st.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), tone: 'idle' };
+          return `<span class="st st--${m.tone}">${m.label}</span>`;
         },
         kpiOrderCount(){
           return this.rows.filter(r => {

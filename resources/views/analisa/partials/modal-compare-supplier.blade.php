@@ -63,7 +63,7 @@
                                 <td class="py-3 px-4">
                                     <div class="flex items-center gap-2">
                                         <div class="font-medium text-[#101828] dark:text-white" x-text="s.supplier_nama"></div>
-                                        <span x-show="s.is_current" class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-card text-foreground dark:bg-card dark:text-foreground border border-border dark:border-border">AKTIF</span>
+                                        <x-status domain="master" value="aktif" x-show="s.is_current" />
                                     </div>
                                     <div class="text-[10px] text-[#667085] dark:text-gray-400 tabular-nums mt-0.5" x-text="s.total_po_selesai > 0 ? 'Riwayat Empiris PO' : 'Manual (Fallback)'"></div>
                                 </td>
@@ -87,7 +87,7 @@
                                 <td class="py-3 px-4 text-right tabular-nums text-[#667085] dark:text-gray-400" x-text="formatNumber(s.min_order_qty)"></td>
                                 <td class="py-3 px-4 text-center">
                                     <template x-if="s.is_current">
-                                        <span class="text-xs font-medium text-foreground dark:text-foreground">Aktif</span>
+                                        <x-status domain="master" value="aktif" />
                                     </template>
                                     <template x-if="!s.is_current">
                                         @can('analisa.manage')

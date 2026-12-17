@@ -342,9 +342,8 @@ function produkFormState(categories, initialKategoriId, initialVarianId, initial
                                 </span>
                             </td>
                             <td class="px-3 py-2.5 text-center">
-                                <button type="button" @click="toggleSupplierStatus(idx)" class="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium border transition-colors cursor-pointer rounded-[6px]"
-                                        :class="item.status === 'aktif' ? 'bg-card dark:bg-card text-foreground dark:text-foreground border-border dark:border-border' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 border-gray-200 dark:border-gray-700'">
-                                    <span class="size-1.5 rounded-full" :class="item.status === 'aktif' ? 'bg-gray-400' : 'bg-gray-400'"></span>
+                                <button type="button" @click="toggleSupplierStatus(idx)" class="cursor-pointer"
+                                        :class="item.status === 'aktif' ? 'st st--done' : 'st st--idle'">
                                     <span x-text="item.status === 'aktif' ? 'Aktif' : 'Nonaktif'"></span>
                                 </button>
                             </td>

@@ -61,13 +61,11 @@
                                             </button>
                                             <template x-if="r.sumber_lt === 'otomatis'">
                                                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium text-foreground dark:text-foreground bg-card dark:bg-card border border-border dark:border-border" title="Sumber: Histori PO Otomatis">
-                                                    <span class="size-1 rounded-full bg-gray-400 shrink-0"></span>
                                                     <span>Otomatis</span>
                                                 </span>
                                             </template>
                                             <template x-if="r.sumber_lt !== 'otomatis'">
                                                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium text-foreground dark:text-foreground bg-card dark:bg-card border border-border dark:border-border" title="Sumber: Estimasi Input Manual">
-                                                    <span class="size-1 rounded-full bg-gray-400 shrink-0"></span>
                                                     <span>Manual</span>
                                                 </span>
                                             </template>
@@ -194,17 +192,15 @@
                                                 <svg class="size-3 text-[#667085] dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l4-4 4 4m0 6l-4 4-4-4"/></svg>
                                             </button>
                                             <template x-if="r.is_active_supplier && r.supplier_id">
-                                                <span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-medium uppercase bg-card text-foreground dark:bg-card dark:text-foreground border border-border dark:border-border">Aktif</span>
+                                                <x-status domain="master" value="aktif" />
                                             </template>
                                             <template x-if="r.sumber_lt === 'otomatis'">
                                                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium text-foreground dark:text-foreground bg-card dark:bg-card border border-border dark:border-border" :title="'Sumber: Histori PO Otomatis (' + (r.total_po_selesai || 0) + ' PO)'">
-                                                    <span class="size-1 rounded-full bg-gray-400 shrink-0"></span>
                                                     <span x-text="'Otomatis (' + (r.total_po_selesai || 0) + ' PO)'"></span>
                                                 </span>
                                             </template>
                                             <template x-if="r.sumber_lt !== 'otomatis'">
                                                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium text-foreground dark:text-foreground bg-card dark:bg-card border border-border dark:border-border" title="Sumber: Estimasi Input Manual">
-                                                    <span class="size-1 rounded-full bg-gray-400 shrink-0"></span>
                                                     <span>Manual</span>
                                                 </span>
                                             </template>
