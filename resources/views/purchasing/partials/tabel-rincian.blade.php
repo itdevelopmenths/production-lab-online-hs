@@ -24,7 +24,7 @@
                         <td rowspan="{{ $barisJenis->count() }}" class="py-2.5 px-3 text-right align-top! tabular-nums text-muted-foreground whitespace-nowrap">{{ $fmtQtyDisplay((float) ($poItem?->qty ?? 0)) }} {{ $satuan }}</td>
                     @endif
                     <td class="py-2.5 px-3 whitespace-nowrap">
-                        <x-badge :variant="['sesuai' => 'success', 'rugi' => 'danger', 'untung' => 'warning'][$baris['kelompok']]" size="sm">{{ $baris['label'] }}</x-badge>
+                        <x-status :tone="['sesuai' => 'done', 'rugi' => 'bad', 'untung' => 'waiting'][$baris['kelompok']]">{{ $baris['label'] }}</x-status>
                     </td>
                     <td class="py-2.5 px-3 text-right tabular-nums font-medium text-foreground whitespace-nowrap">
                         {{ $fmtQtyDisplay($baris['qty']) }}

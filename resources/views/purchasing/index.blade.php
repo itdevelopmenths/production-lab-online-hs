@@ -451,31 +451,6 @@
     $(function(){
         const canSeePrice = {{ $canSeePrice ? 'true' : 'false' }};
 
-        // Status modern: titik warna + label (gaya tabel `tbl-modern`)
-        function tblStatus(label, tone) {
-            return `<span class="tbl-status"><i class="tbl-dot ${tone ? 'tbl-dot--' + tone : ''}" aria-hidden="true"></i>${label}</span>`;
-        }
-
-        function renderStatusApPriorityBadge(data) {
-            if (!data || data === '—') return '—';
-            let norm = data.toLowerCase().replace(/_/g, ' ');
-            if (norm.includes('batal')) return tblStatus('Batal', 'bad');
-            if (norm.includes('overdue')) return tblStatus('Overdue', 'bad');
-            if (norm.includes('belum')) return tblStatus('Belum Lunas', 'warn');
-            if (norm.includes('lunas')) return tblStatus('Lunas', 'ok');
-            return tblStatus(data.replace(/_/g, ' '), '');
-        }
-
-        function renderStatusPoBadge(data) {
-            let norm = (data || '').toLowerCase();
-            let tone = '';
-            if (norm.includes('diajukan')) tone = 'warn';
-            else if (norm.includes('disetujui') || norm.includes('berjalan') || norm.includes('gudang')) tone = 'info';
-            else if (norm.includes('selesai')) tone = 'ok';
-            else if (norm.includes('batal')) tone = 'bad';
-            return tblStatus(data, tone);
-        }
-
         // ==========================================
         // 1. DataTables: Daftar Purchase Order (10 Kolom)
         // No Invoice | Supplier | Lokasi | Tgl PO | ETA | Tgl Tiba | Status PO | Stage Aktif | SLA | Aksi
@@ -500,7 +475,7 @@
                     render: function(data, type, row) {
                         let invTitle = data && data !== '—' ? data : row.no_po;
                         let sub = row.no_po && row.no_po !== invTitle ? `<span class="block text-[10px] text-muted-foreground font-normal">PO: ${row.no_po}</span>` : '';
-                        let revisiBadge = row.has_pending_revisi ? `<span class="tbl-status mt-1" style="font-size:11.5px"><i class="tbl-dot tbl-dot--warn" aria-hidden="true"></i>Revisi menunggu</span>` : '';
+                        let revisiBadge = row.revisi_badge ? `<span class="block mt-1">${row.revisi_badge}</span>` : '';
                         return `<span class="tabular-nums font-medium text-foreground">${invTitle}</span>${sub}${revisiBadge}`;
                     }
                 },
@@ -511,8 +486,8 @@
                 { data: 'tgl_aktual_tiba', className: 'tabular-nums' },
                 {
                     data: 'status',
-                    render: function(data) {
-                        return renderStatusPoBadge(data);
+                    render: function(data, type, row) {
+                        return row.status_badge;
                     }
                 },
                 {
@@ -614,8 +589,8 @@
                     },
                     {
                         data: 'status_pembayaran',
-                        render: function(data) {
-                            return renderStatusApPriorityBadge(data);
+                        render: function(data, type, row) {
+                            return row.status_bayar_badge;
                         }
                     },
                     { data: 'action', orderable: false, searchable: false, className: 'text-center' }
@@ -664,8 +639,7 @@
                 {
                     data: 'status',
                     render: function(data, type, row) {
-                        let label = row.stage_label || 'Menunggu Approval';
-                        return tblStatus(label, 'warn');
+                        return row.stage_waiting_badge;
                     }
                 },
                 {

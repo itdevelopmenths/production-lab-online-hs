@@ -1,10 +1,6 @@
 <x-app-layout title="Detail Purchase Order {{ $purchaseOrder->no_po }}">
     @php
         $po = $purchaseOrder;
-        $poBadgeVariant = match($po->status) {
-            'dibatalkan' => 'danger',
-            default => 'neutral',
-        };
         $canSeePrice = $canSeePrice ?? auth()->user()->can('purchasing.price.view');
         $hasStages = $po->relationLoaded('stages') && $po->stages->isNotEmpty();
         $uomList = $uomList ?? \App\Models\Uom::active()->orderBy('nama')->get(['id', 'kode', 'nama', 'kategori', 'satuan_dasar', 'faktor_konversi']);
@@ -41,10 +37,6 @@
         ];
 
         $effectivePayStatus = $po->status === 'dibatalkan' ? 'batal' : ($po->status_pembayaran ?? 'belum_lunas');
-        $payBadge = match($effectivePayStatus) {
-            'overdue', 'batal' => 'danger',
-            default => 'neutral',
-        };
         $isTempoOverdue = $po->status !== 'dibatalkan' && $po->skema_bayar === 'tempo' && $po->tanggal_tempo && $po->tanggal_tempo->isPast() && !$po->isLunas();
         $isEtaPast = $po->eta && $po->eta->isPast() && $po->status !== 'selesai';
         // Qty stok ditampilkan tanpa angka di belakang koma.
@@ -63,14 +55,10 @@
             :backUrl="route('purchasing.index')"
         >
             <x-slot:actions>
-                <x-badge :variant="$poBadgeVariant" :dot="true" size="sm">
-                    {{ ucwords(str_replace('_',' ',$po->status)) }}
-                </x-badge>
+                <x-status domain="po" :value="$po->status" />
 
                 @if($canSeePrice && $effectivePayStatus)
-                    <x-badge :variant="$payBadge" :dot="true" size="sm">
-                        AP: {{ ucwords(str_replace('_',' ',$effectivePayStatus)) }}
-                    </x-badge>
+                    <x-status domain="bayar" :value="$effectivePayStatus" prefix="AP: " />
                 @endif
 
                 @if($po->dari_analisa)
@@ -279,7 +267,7 @@
                         </p>
                     </div>
                 </div>
-                <x-badge variant="neutral" :dot="true" size="sm">Menunggu Approval Manager</x-badge>
+                <x-status tone="waiting">Approval</x-status>
             </div>
 
             <div class="divide-y divide-border">
@@ -341,9 +329,9 @@
                                         {{ $changedItemCount }} / {{ $totalItemCount }} item
                                     </span>
                                 </div>
-                                <x-badge :variant="$changedItemCount > 0 ? 'warning' : 'neutral'" size="sm">
+                                <x-status :tone="$changedItemCount > 0 ? 'waiting' : 'idle'">
                                     {{ $changedItemCount > 0 ? 'Ada Perubahan' : 'Item Tetap' }}
-                                </x-badge>
+                                </x-status>
                             </div>
 
                             <div class="rounded-xl border border-border bg-card px-3.5 py-2.5 flex items-center justify-between gap-3">
@@ -367,10 +355,7 @@
                                 <div class="rounded-xl border {{ abs($deltaGrandTotal) >= 0.5 ? 'border-border bg-card' : 'border-border bg-card' }} px-3.5 py-2.5">
                                     <div class="flex items-center justify-between gap-2">
                                         <span class="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">Grand Total Usulan Baru</span>
-                                        @php
-                                            $deltaGtVariant = $deltaGrandTotal > 0.5 ? 'warning' : ($deltaGrandTotal < -0.5 ? 'success' : 'neutral');
-                                        @endphp
-                                        <x-badge :variant="$deltaGtVariant" size="sm">{{ $fmtSignedRp($deltaGrandTotal) }}</x-badge>
+                                        <x-badge size="sm">{{ $fmtSignedRp($deltaGrandTotal) }}</x-badge>
                                     </div>
                                     <span class=" tabular-nums text-sm font-medium text-foreground mt-0.5 block whitespace-nowrap">
                                         {{ $fmtRp($newGrandTotal) }}
@@ -408,9 +393,9 @@
                                                     <th scope="row" class="py-3 px-3.5 font-normal text-left align-top">
                                                         <div class="flex flex-wrap items-center gap-2">
                                                             <span class="font-medium text-foreground leading-snug">{{ $itRow['nama'] }}</span>
-                                                            <x-badge :variant="$itRow['changed'] ? 'warning' : 'muted'" size="sm">
+                                                            <x-status :tone="$itRow['changed'] ? 'waiting' : 'idle'">
                                                                 {{ $itRow['changed'] ? 'Berubah' : 'Tetap' }}
-                                                            </x-badge>
+                                                            </x-status>
                                                         </div>
                                                         <div class="tabular-nums text-[10px] text-muted-foreground mt-0.5">
                                                             {{ $itRow['sku'] }} · Satuan dasar: {{ $itRow['sat_dasar'] }}
@@ -1010,13 +995,13 @@
                             <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                                 <div class="flex flex-wrap items-center gap-2">
                                     <span class="font-medium text-foreground">Terima: {{ $bardat->tanggal_terima->format('d/m/Y') }}</span>
-                                    <x-badge :variant="\App\Models\BarangDatang::varianKondisi($bardat->kondisi)" size="sm">
+                                    <x-status :tone="\App\Models\BarangDatang::varianKondisi($bardat->kondisi)">
                                         {{ \App\Models\BarangDatang::labelKondisi($bardat->kondisi) }}
-                                    </x-badge>
+                                    </x-status>
                                     @if($hasStages && $bardat->status_posting === 'belum')
-                                        <x-badge variant="neutral" size="sm">Menunggu Posting Stok</x-badge>
+                                        <x-status tone="waiting">Menunggu Posting Stok</x-status>
                                     @elseif($hasStages && $bardat->status_posting === 'diposting')
-                                        <x-badge variant="neutral" :dot="true" size="sm">Stok Diposting</x-badge>
+                                        <x-status tone="done">Stok Diposting</x-status>
                                     @endif
                                 </div>
                                 <div class="flex flex-wrap items-center gap-2 text-muted-foreground text-[11px]">
@@ -1227,9 +1212,9 @@
                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-lg bg-gray-50 dark:bg-gray-800/40 border border-border">
                             <div class="flex items-center gap-2.5 flex-wrap">
                                 <span class="font-medium text-foreground">Kondisi Hasil Bongkar:</span>
-                                <x-badge :variant="\App\Models\BarangDatang::varianKondisi($latestBardat->kondisi)" size="sm">
-                                    {{ \App\Models\BarangDatang::labelKondisi($latestBardat->kondisi) }}
-                                </x-badge>
+                                <x-status :tone="\App\Models\BarangDatang::varianKondisi($latestBardat->kondisi)">
+                                        {{ \App\Models\BarangDatang::labelKondisi($latestBardat->kondisi) }}
+                                    </x-status>
                                 <span class="text-muted-foreground text-[11px] hidden sm:inline">
                                     · Waktu: {{ $latestBardat->created_at?->format('d/m/Y H:i') }}
                                 </span>
@@ -1664,15 +1649,13 @@
                         <div class="flex justify-between items-center">
                             <span class="text-muted-foreground">Status Pembayaran (AP)</span>
                             <span>
-                                <x-badge :variant="$payBadge" :dot="true" size="sm">
-                                    {{ ucwords(str_replace('_',' ',$effectivePayStatus)) }}
-                                </x-badge>
+                                <x-status domain="bayar" :value="$effectivePayStatus" />
                             </span>
                         </div>
                         <div class="flex justify-between items-center">
                             <span class="text-muted-foreground">Skema Transaksi</span>
                             <span>
-                                <x-badge :variant="$po->skema_bayar === 'cash' ? 'success' : ($po->skema_bayar === 'tempo' ? 'warning' : 'neutral')" size="sm">
+                                <x-badge size="sm">
                                     @if($po->skema_bayar === 'cash')
                                         Tunai (Cash / Penuh)
                                     @elseif($po->skema_bayar === 'tempo')
@@ -1721,14 +1704,6 @@
                         <p class="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mb-2">Jadwal Termin Tagihan:</p>
                         <div class="space-y-1.5">
                             @foreach($po->termins as $tm)
-                            @php
-                                $tmBadge = match($tm->status) {
-                                    'overdue' => 'danger',
-                                    'belum_dibayar' => 'warning',
-                                    'lunas' => 'success',
-                                    default => 'neutral',
-                                };
-                            @endphp
                             <div class="p-2.5 bg-gray-50 dark:bg-gray-800/40 rounded-lg border border-border text-xs flex items-center justify-between gap-2">
                                 <div class="min-w-0">
                                     <div class="font-medium text-foreground truncate">Termin {{ $tm->termin_ke }} ({{ $tm->keterangan ?? 'Tagihan' }})</div>
@@ -1736,7 +1711,7 @@
                                 </div>
                                 <div class="text-right shrink-0">
                                     <div class="tabular-nums font-medium text-foreground">{{ ($valasPo && $tm->nominal_valas !== null) ? $mu->format((float) $tm->nominal_valas) : $po->uang((float) $tm->nominal_tagihan) }}</div>
-                                    <x-badge :variant="$tmBadge" :dot="true" size="sm">{{ $tm->status === 'parsial' ? 'Belum lunas' : ucfirst(str_replace('_',' ', $tm->status)) }}</x-badge>
+                                    <x-status domain="bayar" :value="$tm->status" />
                                 </div>
                             </div>
                             @endforeach
@@ -2040,12 +2015,6 @@
         {{-- Tabel Histori Revisi Komitmen (tampil hanya jika PO memiliki histori revisi) --}}
         @if($hasRevisis)
         @php
-            $revisionStatusMap = [
-                \App\Models\PoRevisi::STATUS_DISETUJUI => ['label' => 'Disetujui', 'variant' => 'success', 'dot' => true],
-                \App\Models\PoRevisi::STATUS_DITOLAK => ['label' => 'Ditolak', 'variant' => 'danger', 'dot' => true],
-                \App\Models\PoRevisi::STATUS_DIBATALKAN => ['label' => 'Dibatalkan', 'variant' => 'neutral', 'dot' => false],
-                \App\Models\PoRevisi::STATUS_MENUNGGU => ['label' => 'Menunggu Approval', 'variant' => 'warning', 'dot' => true],
-            ];
             $sortedRevisis = $po->revisis->sortByDesc('revisi_ke')->values();
         @endphp
         <div class="mt-6">
@@ -2073,8 +2042,6 @@
                             @foreach($sortedRevisis as $rev)
                                 @php
                                     $diff = $buildRevisionComparison($rev, $rev->status === \App\Models\PoRevisi::STATUS_MENUNGGU);
-                                    $statusMeta = $revisionStatusMap[$rev->status]
-                                        ?? ['label' => ucfirst((string) $rev->status), 'variant' => 'neutral', 'dot' => false];
                                     $deltaGtClass = $diff['deltaGrandTotal'] > 0.5
                                         ? 'text-foreground'
                                         : ($diff['deltaGrandTotal'] < -0.5 ? 'text-foreground' : 'text-muted-foreground');
@@ -2085,9 +2052,7 @@
                                             Revisi ke-{{ $rev->revisi_ke }}
                                         </div>
                                         <div class="mt-1">
-                                            <x-badge :variant="$statusMeta['variant']" :dot="$statusMeta['dot']" size="sm">
-                                                {{ $statusMeta['label'] }}
-                                            </x-badge>
+                                            <x-status domain="revisi" :value="$rev->status" />
                                         </div>
                                         <div class="text-[11px] text-muted-foreground mt-1">
                                             Stage: {{ $diff['stageLabel'] }}

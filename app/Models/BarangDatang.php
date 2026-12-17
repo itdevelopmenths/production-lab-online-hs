@@ -68,9 +68,9 @@ class BarangDatang extends Model
     public static function varianKondisi(string $kondisi): string
     {
         return match ($kondisi) {
-            'sesuai', 'baik' => 'success',
-            'tidak_sesuai_rugi' => 'danger',
-            default => 'warning',
+            'sesuai', 'baik' => 'done',
+            'tidak_sesuai_rugi' => 'bad',
+            default => 'waiting',
         };
     }
 

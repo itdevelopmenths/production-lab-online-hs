@@ -159,7 +159,7 @@ class PurchasingCancelledPaymentStatusTest extends TestCase
 
         $res->assertOk();
         $res->assertSee('<option value="batal">', false);
-        $res->assertSee("norm.includes('batal')", false);
+        $res->assertSee('row.status_bayar_badge', false);
     }
 
     public function test_purchasing_show_displays_batal_ap_status_and_does_not_mark_cancelled_po_as_overdue(): void
@@ -176,7 +176,7 @@ class PurchasingCancelledPaymentStatusTest extends TestCase
 
         $res->assertOk();
         $res->assertSee('AP: Batal');
-        $res->assertDontSee('AP: Belum Lunas');
+        $res->assertDontSee('AP: Belum lunas');
         $res->assertDontSee('AP: Overdue');
         $res->assertDontSee('(Overdue)');
 

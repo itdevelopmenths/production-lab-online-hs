@@ -26,6 +26,7 @@ use App\Services\Purchasing\PurchasingPaymentService;
 use App\Services\Purchasing\PurchasingStageService;
 use App\Services\Purchasing\SupplierLeadTimeService;
 use App\Services\StokService;
+use App\Support\Status\StatusBadge;
 use App\Support\UiTableHelper;
 use App\Traits\ResolvesGudangOnlyUser;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -213,6 +214,13 @@ class PurchasingController extends Controller
                 return ! $po->isFinal() && $po->revisis->where('status', PoRevisi::STATUS_MENUNGGU)->isNotEmpty();
             })
             ->addColumn('sla', fn ($po) => $this->resolvePoSlaLabel($po))
+            ->addColumn('status_badge', fn ($po) => StatusBadge::html('po', $po->status))
+            ->addColumn('revisi_badge', fn ($po) => ! $po->isFinal() && $po->revisis->contains('status', PoRevisi::STATUS_MENUNGGU)
+                ? StatusBadge::html('po', 'revisi')
+                : '')
+            ->addColumn('stage_waiting_badge', fn ($po) => StatusBadge::make(
+                PoStage::STAGE_LABELS[$po->stage_aktif] ?? 'Approval', 'waiting'))
+            ->addColumn('status_bayar_badge', fn ($po) => $canSeePrice ? StatusBadge::html('bayar', $this->resolveEffectivePaymentStatus($po)) : '—')
             ->addColumn('status_pembayaran', fn ($po) => $canSeePrice ? ucwords(str_replace('_', ' ', $this->resolveEffectivePaymentStatus($po))) : '—')
             ->addColumn('total_nilai', fn ($po) => $canSeePrice ? number_format((float) $po->totalNilai(), 0, ',', '.') : '—')
             ->addColumn('sisa', fn ($po) => $canSeePrice ? number_format((float) $po->sisaTagihan(), 0, ',', '.') : '—')
@@ -240,7 +248,7 @@ class PurchasingController extends Controller
 
                 return UiTableHelper::actionGroup($buttons);
             })
-            ->rawColumns(['action'])
+            ->rawColumns(['status_badge', 'revisi_badge', 'stage_waiting_badge', 'status_bayar_badge', 'action'])
             ->toJson();
     }
 
@@ -303,6 +311,7 @@ class PurchasingController extends Controller
                 return $nextTermin ? $nextTermin->tanggal_tempo->format('d/m/Y') : ($po->eta ? $po->eta->format('d/m/Y') : '—');
             })
             ->addColumn('status_pembayaran', fn ($po) => $this->resolveEffectivePaymentStatus($po))
+            ->addColumn('status_bayar_badge', fn ($po) => StatusBadge::html('bayar', $this->resolveEffectivePaymentStatus($po)))
             ->addColumn('action', function ($po) {
                 $showUrl = route('purchasing.show', $po);
                 $buttons = [
@@ -314,7 +323,7 @@ class PurchasingController extends Controller
 
                 return UiTableHelper::actionGroup($buttons);
             })
-            ->rawColumns(['action'])
+            ->rawColumns(['status_bayar_badge', 'action'])
             ->toJson();
     }
 
