@@ -393,4 +393,29 @@ class PurchasingFlowTest extends TestCase
         $response->assertOk();
         $response->assertSee($po->no_po);
     }
+
+    public function test_edit_po_button_visible_until_konfirmasi_supplier_stage(): void
+    {
+        $purchasing = User::where('email', 'purchasing@heavenscent.id')->firstOrFail();
+        $supplier = Supplier::active()->firstOrFail();
+        $item = Produk::bahan()->active()->firstOrFail();
+
+        $this->actingAs($purchasing);
+        $this->post(route('purchasing.store'), [
+            'supplier_id' => $supplier->id,
+            'tanggal' => now()->toDateString(),
+            'items' => [
+                ['produk_id' => $item->id, 'qty' => 10, 'harga_total' => 100000],
+            ],
+        ]);
+        $po = PurchaseOrder::latest()->firstOrFail();
+        $editLink = 'href="'.route('purchasing.edit', $po).'"';
+        $stageService = app(\App\Services\Purchasing\PurchasingStageService::class);
+
+        $stageService->completeStage1($po, $purchasing);
+        $this->get(route('purchasing.show', $po))->assertSee($editLink, false);
+
+        $stageService->completeStage3($po->fresh(), $purchasing);
+        $this->get(route('purchasing.show', $po))->assertDontSee($editLink, false);
+    }
 }

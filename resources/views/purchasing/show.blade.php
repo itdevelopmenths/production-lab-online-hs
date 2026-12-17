@@ -78,7 +78,7 @@
                 @endif
 
                 @can('purchasing.edit')
-                    @if(($po->stage_aktif === null || in_array($po->stage_aktif, [\App\Models\PoStage::STAGE_1, \App\Models\PoStage::STAGE_3], true)) && in_array($po->status, ['draft', 'diajukan', 'disetujui'], true) && $po->barangDatang->isEmpty())
+                    @if(($po->stage_aktif === null || in_array($po->stage_aktif, [\App\Models\PoStage::STAGE_1, \App\Models\PoStage::STAGE_3], true)) && in_array($po->status, ['draft', 'diajukan', 'disetujui', 'berjalan'], true) && $po->barangDatang->isEmpty())
                         <x-button href="{{ route('purchasing.edit', $po) }}" variant="outline" size="xs">
                             <x-slot:icon>
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
