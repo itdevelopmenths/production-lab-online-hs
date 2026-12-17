@@ -807,7 +807,7 @@ class ProductionFlowTest extends TestCase
         $doneRes->assertSee('Saldo Pasca-Issue');
         $doneRes->assertSee('Waktu Dilepas');
         $doneRes->assertSee('Terpakai');
-        $doneRes->assertSee('Dilepas · Selesai');
+        $doneRes->assertSee('st--done">Dilepas<', false);
         $doneRes->assertSee('Sesuai BOM');
     }
 
@@ -843,7 +843,7 @@ class ProductionFlowTest extends TestCase
         $doneRes->assertOk();
         $doneRes->assertSee('Selesai Dipakai');
         $doneRes->assertDontSee('Stok Kurang');
-        $doneRes->assertSee('Dilepas · Selesai');
+        $doneRes->assertSee('st--done">Dilepas<', false);
         $doneRes->assertSee('Belum opname');
 
         // Catat opname hemat (variance negatif) pada batch selesai tanpa KartuStok

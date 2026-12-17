@@ -14,6 +14,7 @@ use App\Services\BahanTambahanService;
 use App\Services\Lokasi\CadanganService;
 use App\Services\Picking\PickingListService;
 use App\Services\RequestService;
+use App\Support\Status\StatusBadge;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -64,12 +65,12 @@ class RequestController extends Controller
         return DataTables::eloquent($query)
             ->orderColumn('tanggal_request', fn ($q, $order) => $q->orderBy('created_at', $order))
             ->editColumn('jenis', fn ($r) => match ($r->jenis) {
-                'request_bahan' => '<span class="inline-flex items-center px-2 py-0.5 rounded-[5px] text-xs font-medium bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-400 border border-amber-200 dark:border-amber-500/20">Bahan Baku (Operasional)</span>',
-                'request_produk_jadi' => '<span class="inline-flex items-center px-2 py-0.5 rounded-[5px] text-xs font-medium bg-sky-50 dark:bg-sky-500/10 text-sky-800 dark:text-sky-400 border border-sky-200 dark:border-sky-500/20">Produk Jadi (Fulfillment)</span>',
+                'request_bahan' => UiTableHelper::tag('Bahan Baku (Operasional)'),
+                'request_produk_jadi' => UiTableHelper::tag('Produk Jadi (Fulfillment)'),
                 default => e($r->jenis),
             })
             ->editColumn('status', function ($r) {
-                return UiTableHelper::statusPill(ucfirst($r->status), (string) $r->status);
+                return StatusBadge::html('request', $r->status);
             })
             ->editColumn('tanggal_request', fn ($r) => $r->tanggal_request ? $r->tanggal_request->format('d/m/Y') : '-')
             ->addColumn('pemohon', fn ($r) => $r->gudangPemohon?->nama ?? '-')

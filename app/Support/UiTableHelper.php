@@ -69,23 +69,6 @@ class UiTableHelper
         return '<span class="tbl-tag">' . e($label) . '</span>';
     }
 
-    public static function statusPill(string $label, string $tone = 'draft'): string
-    {
-        $toneClasses = match ($tone) {
-            'pending', 'diajukan', 'warning', 'amber' => 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20',
-            'in_transit', 'diproses', 'dikirim', 'dikirim_ke_gudang', 'info', 'blue' => 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/20',
-            'received', 'diterima', 'parsial', 'teal' => 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-500/10 dark:text-teal-400 dark:border-teal-500/20',
-            'completed', 'selesai', 'disetujui', 'aktif', 'success', 'emerald' => 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20',
-            'cancelled', 'ditolak', 'dibatalkan', 'nonaktif', 'danger', 'red' => 'bg-red-50 text-red-700 border-red-200 dark:bg-red-500/10 dark:text-red-400 dark:border-red-500/20',
-            'progress', 'indigo' => 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/10 dark:text-indigo-400 dark:border-indigo-500/20',
-            default => 'bg-gray-100 border-gray-200 text-gray-700 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-300',
-        };
-
-        return '<span class="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide whitespace-nowrap ' . $toneClasses . '">'
-            . e($label)
-            . '</span>';
-    }
-
     private static function buttonClasses(string $tone, string $extraClass = ''): string
     {
         $base = 'size-[32px] rounded-[6px] bg-white dark:bg-gray-900 inline-flex items-center justify-center transition-colors border shrink-0 cursor-pointer';

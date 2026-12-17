@@ -11,6 +11,7 @@ use App\Services\Lokasi\BacaCsv;
 use App\Services\Picking\PickingListService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
+use App\Support\Status\StatusBadge;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -52,9 +53,10 @@ class PickingListController extends Controller
         }
 
         return $table
+            ->editColumn('status', fn (PickingList $pl) => StatusBadge::html('picking', $pl->status))
             ->editColumn('no_picking', fn (PickingList $pl) => '<a class="font-medium underline underline-offset-4" href="'.e(route('transfers.show', $pl->transfer_id)).'">'.e($pl->no_picking).'</a>')
             ->only(array_keys(self::KOLOM))
-            ->rawColumns(['no_picking'])
+            ->rawColumns(['no_picking', 'status'])
             ->toJson();
     }
 

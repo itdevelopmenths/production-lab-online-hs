@@ -14,6 +14,7 @@ use App\Services\Authorization\LocationScopeService;
 use App\Services\Picking\PickingListService;
 use App\Services\StokService;
 use App\Services\TransferService;
+use App\Support\Status\StatusBadge;
 use App\Support\UiTableHelper;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
@@ -78,32 +79,17 @@ class TransferController extends Controller
             ->orderColumn('no_transfer', fn ($q, $order) => $q->orderBy('no_transaksi', $order))
             ->addColumn('no_transfer', fn ($t) => $t->no_transaksi)
             ->editColumn('status', function ($t) {
-                $tone = match ($t->status) {
-                    'draft' => 'draft',
-                    'dikirim' => 'in_transit',
-                    'selesai' => 'completed',
-                    'dibatalkan' => 'cancelled',
-                    default => 'draft',
-                };
-                $label = match ($t->status) {
-                    'draft' => 'Draft',
-                    'dikirim' => 'In Transit',
-                    'selesai' => 'Selesai',
-                    'dibatalkan' => 'Dibatalkan',
-                    default => ucfirst($t->status),
-                };
-
-                return UiTableHelper::statusPill($label, $tone);
+                return StatusBadge::html('transfer', $t->status);
             })
             ->editColumn('jenis', fn ($t) => match ($t->jenis) {
-                'pemenuhan_request_bahan' => '<span class="inline-flex items-center px-2 py-0.5 rounded-[5px] text-xs font-medium bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-400 border border-amber-200 dark:border-amber-500/20">Bahan Baku</span>',
-                'retur_bahan' => '<span class="inline-flex items-center px-2 py-0.5 rounded-[5px] text-xs font-medium bg-orange-50 dark:bg-orange-500/10 text-orange-800 dark:text-orange-400 border border-orange-200 dark:border-orange-500/20">Retur Bahan</span>',
-                'kirim_produk_jadi' => '<span class="inline-flex items-center px-2 py-0.5 rounded-[5px] text-xs font-medium bg-sky-50 dark:bg-sky-500/10 text-sky-800 dark:text-sky-400 border border-sky-200 dark:border-sky-500/20">Produk Jadi</span>',
-                'antar_fulfillment' => '<span class="inline-flex items-center px-2 py-0.5 rounded-[5px] text-xs font-medium bg-indigo-50 dark:bg-indigo-500/10 text-indigo-800 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-500/20">Antar Fulfillment</span>',
-                'retur_produk_jadi' => '<span class="inline-flex items-center px-2 py-0.5 rounded-[5px] text-xs font-medium bg-rose-50 dark:bg-rose-500/10 text-rose-800 dark:text-rose-400 border border-rose-200 dark:border-rose-500/20">Retur Produk Jadi</span>',
-                'request_bahan' => '<span class="inline-flex items-center px-2 py-0.5 rounded-[5px] text-xs font-medium bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-400 border border-amber-200 dark:border-amber-500/20">Bahan Baku</span>',
-                'request_produk_jadi' => '<span class="inline-flex items-center px-2 py-0.5 rounded-[5px] text-xs font-medium bg-sky-50 dark:bg-sky-500/10 text-sky-800 dark:text-sky-400 border border-sky-200 dark:border-sky-500/20">Produk Jadi</span>',
-                'distribusi' => '<span class="inline-flex items-center px-2 py-0.5 rounded-[5px] text-xs font-medium bg-indigo-50 dark:bg-indigo-500/10 text-indigo-800 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-500/20">Distribusi</span>',
+                'pemenuhan_request_bahan' => UiTableHelper::tag('Bahan Baku'),
+                'retur_bahan' => UiTableHelper::tag('Retur Bahan'),
+                'kirim_produk_jadi' => UiTableHelper::tag('Produk Jadi'),
+                'antar_fulfillment' => UiTableHelper::tag('Antar Fulfillment'),
+                'retur_produk_jadi' => UiTableHelper::tag('Retur Produk Jadi'),
+                'request_bahan' => UiTableHelper::tag('Bahan Baku'),
+                'request_produk_jadi' => UiTableHelper::tag('Produk Jadi'),
+                'distribusi' => UiTableHelper::tag('Distribusi'),
                 default => e(Transfer::JENIS_LABELS[$t->jenis] ?? $t->jenis),
             })
             ->editColumn('tanggal_transfer', fn ($t) => $t->tanggal_transfer ? $t->tanggal_transfer->format('d/m/Y') : ($t->created_at ? $t->created_at->format('d/m/Y') : '-'))

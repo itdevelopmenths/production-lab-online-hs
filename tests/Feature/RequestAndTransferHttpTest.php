@@ -520,7 +520,7 @@ class RequestAndTransferHttpTest extends TestCase
         // Pada status In Transit (dikirim), tombol Batalkan Transfer muncul untuk Manager dan pembuat berizin cancel
         $managerShow = $this->actingAs($this->manager)->get(route('transfers.show', $transfer));
         $managerShow->assertOk();
-        $managerShow->assertSee('In Transit (Dikirim)');
+        $managerShow->assertSee('st--active">Dikirim<', false);
         $managerShow->assertSee('Batalkan Transfer');
         $managerShow->assertSee('Batalkan Transfer In Transit');
 

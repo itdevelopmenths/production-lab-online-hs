@@ -120,9 +120,7 @@
                                     Revisi Pasca Approval (FR-REQ-08)
                                 </span>
                             @else
-                                <x-badge :variant="$stockRequest->status" :pill="true">
-                                    Status Saat Ini: {{ ucfirst($stockRequest->status) }}
-                                </x-badge>
+                                <x-status domain="request" :value="$stockRequest->status" />
                             @endif
                         </div>
                     </div>

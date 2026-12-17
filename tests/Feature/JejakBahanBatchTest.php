@@ -213,8 +213,8 @@ class JejakBahanBatchTest extends TestCase
         $html = $this->actingAs($this->user)->get(route('batches.show', $this->batch))->assertOk()->getContent();
         $tabel = str($html)->after('aria-label="Dokumen Request dan Transfer"')->before('</table>')->toString();
 
-        $this->assertStringContainsString('bg-emerald-500', $tabel); // request selesai
-        $this->assertStringContainsString('bg-sky-500', $tabel);     // transfer dikirim
-        $this->assertStringNotContainsString('bg-amber-500', $tabel);
+        $this->assertStringContainsString('st--done">Selesai<', $tabel);    // request selesai
+        $this->assertStringContainsString('st--active">Dikirim<', $tabel);  // transfer dikirim
+        $this->assertStringNotContainsString('st--waiting', $tabel);
     }
 }

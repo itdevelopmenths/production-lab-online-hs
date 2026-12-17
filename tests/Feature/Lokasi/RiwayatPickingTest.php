@@ -60,8 +60,8 @@ class RiwayatPickingTest extends TestCase
         $kurang = $baris[$this->kurang->pickingList->no_picking];
 
         $this->assertSame($this->penuh->no_transfer, $penuh['no_transfer']);
-        $this->assertSame(['REQ-RIW-1', 'Draft', '-', '-'], [$penuh['no_request'], $penuh['status'], $penuh['pic'], $penuh['selisih']]);
-        $this->assertSame(['-', 'Siap Ambil', auth()->user()->name, 'Ada selisih'], [$kurang['no_request'], $kurang['status'], $kurang['pic'], $kurang['selisih']]);
+        $this->assertSame(['REQ-RIW-1', '<span class="st st--idle">Draft</span>', '-', '-'], [$penuh['no_request'], $penuh['status'], $penuh['pic'], $penuh['selisih']]);
+        $this->assertSame(['-', '<span class="st st--waiting">Siap ambil</span>', auth()->user()->name, 'Ada selisih'], [$kurang['no_request'], $kurang['status'], $kurang['pic'], $kurang['selisih']]);
         $this->get(route('picking-list.index'))->assertOk()->assertSee('Export CSV');
     }
 

@@ -32,7 +32,7 @@
         <x-doc-hero :title="$stockRequest->no_request" :meta="'Dibuat oleh <span class=&quot;font-medium text-text-active&quot;>' . e($stockRequest->creator?->name ?? 'Sistem') . '</span> pada ' . $stockRequest->created_at->format('d/m/Y H:i')">
             <x-slot:icon><svg class="size-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg></x-slot:icon>
             <x-slot:badge>
-                <x-badge :variant="$stockRequest->status" :pill="true">{{ ucfirst($stockRequest->status) }}</x-badge>
+                <x-status domain="request" :value="$stockRequest->status" />
             </x-slot:badge>
             <x-slot:actions>
                 @if($canSubmit)
@@ -211,9 +211,7 @@
                             <td class="px-4 py-3 text-foreground">{{ $tr->gudangAsal?->nama }}</td>
                             <td class="px-4 py-3 text-foreground">{{ $tr->gudangTujuan?->nama }}</td>
                             <td class="px-4 py-3">
-                                <span class="px-2 py-0.5 rounded-full text-xs font-medium {{ $tr->status === 'selesai' ? 'bg-card text-foreground' : 'bg-card text-foreground' }}">
-                                    {{ ucfirst($tr->status) }}
-                                </span>
+                                <x-status domain="transfer" :value="$tr->status" />
                             </td>
                             <td class="px-4 py-3 text-center">
                                 <x-button href="{{ route('transfers.show', $tr) }}" variant="outline" size="sm">

@@ -11,18 +11,7 @@
         :backUrl="route('batches.index')"
     >
         <x-slot:actions>
-            @php
-                $statusVariant = match($batch->status) {
-                    'rencana' => 'warning',
-                    'release' => 'info',
-                    'selesai' => 'success',
-                    'dibatalkan' => 'danger',
-                    default => 'gray',
-                };
-            @endphp
-            <x-badge :variant="$statusVariant" :dot="true" size="sm">
-                {{ $batch->status === 'release' ? 'Release (Berjalan)' : ucfirst($batch->status) }}
-            </x-badge>
+            <x-status domain="batch" :value="$batch->status" />
 
         </x-slot:actions>
     </x-page-header>
@@ -315,7 +304,7 @@
 
             @if($batch->status === 'selesai')
                 @if($batch->transferKirim)
-                    <x-badge :variant="$batch->transferKirim->status" size="xs">{{ ucfirst($batch->transferKirim->status) }}</x-badge>
+                    <x-status domain="transfer" :value="$batch->transferKirim->status" />
                     <x-button href="{{ route('transfers.show', $batch->transferKirim) }}" variant="secondary" size="sm">
                         Transfer {{ $batch->transferKirim->no_transaksi }}
                     </x-button>
@@ -862,11 +851,7 @@
                                         <td class="num">{{ ($audit[$kolom] ?? null) !== null ? $angkaQty($audit[$kolom]) : '-' }}</td>
                                     @endforeach
                                     <td>
-                                        @if($a->status === 'dilepas')
-                                            <x-badge variant="success" size="sm" :pill="true">Dilepas · Selesai</x-badge>
-                                        @else
-                                            <x-badge variant="neutral" :pill="true">{{ ucfirst($a->status) }}</x-badge>
-                                        @endif
+                                        <x-status domain="alokasi" :value="$a->status" />
                                     </td>
                                 @else
                                     <td class="num">{{ $angkaQty($w['stok_fisik_op'] ?? 0) }}</td>
@@ -878,11 +863,11 @@
                                 <td class="num redup">{{ $w ? $angkaQty($w['stok_pusat']) : '-' }}</td>
                                 <td>
                                     @if($batch->status !== 'rencana')
-                                        <x-badge variant="gray">{{ ucfirst($a->status) }}</x-badge>
+                                        <x-status domain="alokasi" :value="$a->status" />
                                     @elseif($w && $w['is_cukup_fisik'])
-                                        <x-badge variant="success" size="xs">Cukup</x-badge>
+                                        <x-status tone="done">Cukup</x-status>
                                     @else
-                                        <x-badge variant="danger" size="xs">Kurang {{ $angkaQty($w['kurang_fisik'] ?? 0) }}</x-badge>
+                                        <x-status tone="urgent">Kurang {{ $angkaQty($w['kurang_fisik'] ?? 0) }}</x-status>
                                     @endif
                                 </td>
                             @endif
@@ -922,11 +907,11 @@
                             <td class="num {{ $sisa > 0 ? 'font-semibold' : 'redup' }}">{{ $sisa > 0 ? \App\Helpers\NumberHelper::formatQty($sisa) : '-' }}</td>
                             <td>
                                 @if($rb['diterima'] >= $rb['kebutuhan'])
-                                    <x-badge variant="success" size="xs">Lengkap</x-badge>
+                                    <x-status tone="done">Lengkap</x-status>
                                 @elseif($rb['diminta'] >= $rb['kebutuhan'])
-                                    <x-badge variant="primary" size="xs">{{ $batch->status === 'release' ? 'Menunggu' : 'Dikirim' }}</x-badge>
+                                    <x-status :tone="$batch->status === 'release' ? 'waiting' : 'active'">{{ $batch->status === 'release' ? 'Menunggu' : 'Dikirim' }}</x-status>
                                 @else
-                                    <x-badge variant="warning" size="xs">Kurang diminta</x-badge>
+                                    <x-status tone="urgent">Kurang diminta</x-status>
                                 @endif
                             </td>
                         </tr>
@@ -963,7 +948,7 @@
                             </td>
                             <td class="redup">{{ $sr->gudangPemohon?->nama ?? '-' }}</td>
                             <td class="redup">{{ $sr->gudangTujuan?->nama ?? '-' }}</td>
-                            <td><x-badge :variant="$sr->status" size="xs">{{ ucfirst(str_replace('_', ' ', $sr->status)) }}</x-badge></td>
+                            <td><x-status domain="request" :value="$sr->status" /></td>
                         </tr>
                         @endforeach
                         @foreach($batch->modernTransfers as $trf)
@@ -974,7 +959,7 @@
                             </td>
                             <td class="redup">{{ $trf->gudangAsal?->nama ?? '-' }}</td>
                             <td class="redup">{{ $trf->gudangTujuan?->nama ?? '-' }}</td>
-                            <td><x-badge :variant="$trf->status" size="xs">{{ ucfirst($trf->status) }}</x-badge></td>
+                            <td><x-status domain="transfer" :value="$trf->status" /></td>
                         </tr>
                         @endforeach
                     </tbody>

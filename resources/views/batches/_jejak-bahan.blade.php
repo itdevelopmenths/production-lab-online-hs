@@ -40,7 +40,7 @@
                             <div class="flex flex-wrap items-center gap-1.5">
                                 <a href="{{ route('transfers.show', $t->transfer_id) }}" class="{{ $tautan }} tabular-nums">{{ $t->no_transaksi }}</a>
                                 @if($t->status !== 'selesai')
-                                    <x-badge :variant="$t->status" size="xs">{{ ucfirst($t->status) }}</x-badge>
+                                    <x-status domain="transfer" :value="$t->status" />
                                 @endif
                             </div>
                             <span class="sub">

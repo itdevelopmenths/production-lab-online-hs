@@ -24,9 +24,5 @@ class UiTableHelperTest extends TestCase
 
         $this->assertStringContainsString('border-[#a4f4cf] dark:border-emerald-500/30', $ok);
         $this->assertStringContainsString('<span class="sr-only">Setujui</span>', $ok);
-
-        $pill = UiTableHelper::statusPill('Selesai', 'completed');
-        $this->assertStringContainsString('rounded-full', $pill);
-        $this->assertStringContainsString('dark:bg-emerald-500/10', $pill);
     }
 }

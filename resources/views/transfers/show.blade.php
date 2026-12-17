@@ -47,13 +47,6 @@
         </x-page-header>
 
         @php
-            $statusLabel = match($transfer->status) {
-                'draft' => 'Draft',
-                'dikirim' => 'In Transit (Dikirim)',
-                'selesai' => 'Selesai Diterima',
-                'dibatalkan' => 'Dibatalkan',
-                default => ucfirst($transfer->status),
-            };
             $trfSteps = [
                 ['label' => 'Draft', 'hint' => 'Disiapkan gudang asal'],
                 ['label' => 'Dikirim', 'hint' => 'In transit'],
@@ -69,7 +62,7 @@
         <x-doc-hero :title="$transfer->no_transfer" :meta="'Dibuat oleh <span class=&quot;font-medium text-text-active&quot;>' . e($transfer->creator?->name ?? 'Sistem') . '</span> pada ' . $transfer->created_at->format('d/m/Y H:i')">
             <x-slot:icon><svg class="size-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg></x-slot:icon>
             <x-slot:badge>
-                <x-badge :variant="$transfer->status" :pill="true">{{ $statusLabel }}</x-badge>
+                <x-status domain="transfer" :value="$transfer->status" />
             </x-slot:badge>
             <x-slot:actions>
                 @php
@@ -230,7 +223,7 @@
                             </td>
                             <td class="px-4 py-3">
                                 @if(($it->qty_rusak ?? 0) > 0)
-                                    <x-badge variant="danger" size="xs" :pill="true">{{ $it->keterangan_rusak }}</x-badge>
+                                    <x-status tone="bad">{{ $it->keterangan_rusak }}</x-status>
                                 @else
                                     <span class="text-[#667085] dark:text-gray-400">{{ $it->keterangan ?? '-' }}</span>
                                 @endif

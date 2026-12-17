@@ -38,7 +38,7 @@
                             <td class="px-4 py-2" colspan="6">
                                 <span class="font-medium">{{ $item->produk?->sku }} · {{ $item->produk?->nama }}</span>
                                 <span class="ml-2 text-xs text-muted-foreground">Diminta {{ $angka($item->qty_diminta ?? $item->qty_dikirim) }}, diambil {{ $angka($item->qty_dikirim) }} {{ $item->produk?->satuan }}</span>
-                                <x-badge :variant="$rincian['cukup'] ? 'success' : 'warning'" :pill="true">{{ $rincian['cukup'] ? 'Cukup' : 'Tidak Cukup' }}</x-badge>
+                                <x-status :tone="$rincian['cukup'] ? 'done' : 'urgent'">{{ $rincian['cukup'] ? 'Cukup' : 'Tidak Cukup' }}</x-status>
                             </td>
                         </tr>
                         @foreach($rincian['baris'] as $baris)

@@ -22,6 +22,7 @@ use App\Services\Stok\BatchBiayaService;
 use App\Services\Stok\LapisanKonteks;
 use App\Services\StokService;
 use App\Services\TransferService;
+use App\Support\Status\StatusBadge;
 use App\Support\UiTableHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -73,16 +74,7 @@ class BatchController extends Controller
             ->addColumn('qty_rusak', fn ($b) => $b->qty_rusak !== null ? \App\Helpers\NumberHelper::formatQty($b->qty_rusak) : '-')
             ->editColumn('tanggal', fn ($b) => $b->tanggal?->format('d/m/Y'))
             ->editColumn('status', function ($b) {
-                $tone = match ($b->status) {
-                    'rencana' => 'pending',
-                    'release' => 'in_transit',
-                    'selesai' => 'completed',
-                    'dibatalkan' => 'cancelled',
-                    default => 'draft',
-                };
-                $label = $b->status === 'release' ? 'Release' : ucfirst($b->status);
-
-                return UiTableHelper::statusPill($label, $tone);
+                return StatusBadge::html('batch', $b->status);
             })
             ->addColumn('yield', function ($b) {
                 $y = $b->yield();

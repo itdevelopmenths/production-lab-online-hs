@@ -430,7 +430,7 @@
                             <div class="text-[11px] text-foreground dark:text-foreground mt-0.5">Permintaan dari {{ $stockRequest->gudangPemohon?->nama }} ke {{ $stockRequest->gudangTujuan?->nama }}</div>
                         </div>
                     </div>
-                    <x-badge variant="completed" :pill="true">Disetujui</x-badge>
+                    <x-status domain="request" value="disetujui" />
                 </div>
                 @endif
 
@@ -446,7 +446,7 @@
                             <div class="text-[11px] text-foreground dark:text-foreground mt-0.5">Pengiriman hasil produksi dari {{ $batch->gudangOperasional?->nama }} ke {{ $batch->gudangTujuan?->nama ?? 'Fulfillment Pusat' }}</div>
                         </div>
                     </div>
-                    <x-badge variant="completed" :pill="true">{{ ucfirst($batch->status) }}</x-badge>
+                    <x-status domain="batch" :value="$batch->status" />
                 </div>
                 @endif
 
