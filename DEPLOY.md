@@ -96,6 +96,26 @@ docker compose exec app php artisan stok:rekonsiliasi-lapisan
 Perintah tambal hanya mengisi selisih positif (stok lebih besar dari lapisan);
 selisih negatif harus diperiksa manual.
 
+### Email (lupa password)
+
+Isi `.env` production, lalu jalankan `docker compose exec app php artisan optimize`:
+
+- `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`.
+  Selama mailer masih `log` atau `array`, link reset tidak dibuat: halaman tetap
+  menjawab seperti biasa, dan peringatannya ada di log.
+- `APP_URL` harus alamat `https://` yang benar, karena link reset dibuat darinya.
+
+Sebelum dipakai:
+
+- Domain email semua user harus milik perusahaan. Link reset dikirim ke alamat itu.
+- Ganti atau nonaktifkan akun hasil seeder yang masih memakai password `password`.
+- Jika ada CDN atau proxy lain di depan `nginx-proxy`, tambahkan rentang IP-nya ke
+  `trustProxies` di `bootstrap/app.php`. Tanpa itu, batas percobaan per IP dipakai
+  bersama oleh semua orang.
+
+Token reset ada di URL, sehingga bisa tercatat di access log nginx. Link berlaku
+30 menit dan hanya sekali pakai.
+
 ---
 
 ## Catatan
