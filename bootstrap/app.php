@@ -21,6 +21,14 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->appendToGroup('web', ApplyQaClock::class);
+
+        // Request di server lewat nginx-proxy di jaringan Docker. Tanpa ini IP yang terbaca adalah
+        // IP proxy, sehingga batas percobaan per IP dipakai bersama semua orang. X-Forwarded-Host
+        // sengaja tidak dipercaya.
+        $middleware->trustProxies(
+            at: ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'],
+            headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO,
+        );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // fetch() halaman (Accept: application/json) juga butuh error JSON, mis. 422 validasi di modal Analisa.
