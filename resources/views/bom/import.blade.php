@@ -427,19 +427,16 @@
                                 {{-- Kolom 4: Status Validasi --}}
                                 <td class="px-3 py-1.5 text-center">
                                     <template x-if="row.valid === true">
-                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-card text-foreground dark:text-foreground border border-border">
-                                            &check; Siap Disimpan
-                                        </span>
+                                        <span class="st st--done">Siap disimpan</span>
                                     </template>
                                     <template x-if="row.isExisting === true">
-                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-card text-foreground dark:text-foreground border border-border" :title="row.error">
-                                            ⚠️ Resep Sudah Terdaftar
-                                        </span>
+                                        <span class="st st--waiting" :title="row.error">Sudah terdaftar</span>
                                     </template>
                                     <template x-if="row.valid === false && !row.isExisting">
-                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-destructive/10 text-destructive border border-destructive/20" :title="row.error">
-                                            &times; <span x-text="row.error || 'Data Tidak Valid'"></span>
-                                        </span>
+                                        <div>
+                                            <span class="st st--bad">Tidak valid</span>
+                                            <span class="block mt-1 text-[10px] text-destructive" x-show="row.error" x-text="row.error"></span>
+                                        </div>
                                     </template>
                                     <template x-if="row.valid === null">
                                         <span class="text-[10px] text-muted-foreground">Belum diisi</span>

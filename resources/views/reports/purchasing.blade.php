@@ -69,7 +69,7 @@
                         $poSisa = $po->sisaTagihan();
                         $stageLabel = $po->stage_aktif ? (\App\Models\PoStage::STAGE_LABELS[$po->stage_aktif] ?? ucwords(str_replace('_', ' ', $po->stage_aktif))) : null;
                     @endphp
-                    <tr class="hover:bg-[#fafafa] dark:hover:bg-gray-800/40 transition-colors {{ $po->status === 'dibatalkan' ? 'opacity-60 bg-gray-50 dark:bg-gray-900/40' : '' }}">
+                    <tr class="hover:bg-[#fafafa] dark:hover:bg-gray-800/40 transition-colors @if($po->status === 'dibatalkan') [&>td:not([data-status])]:opacity-60 bg-gray-50 dark:bg-gray-900/40 @endif">
                         <td class="px-4 py-3 tabular-nums font-medium text-[#101828] dark:text-white">
                             @can('purchasing.view')
                                 <a href="{{ route('purchasing.show', $po) }}" class="underline decoration-gray-400 hover:decoration-current">{{ $po->no_po }}</a>
@@ -80,7 +80,7 @@
                         <td class="px-4 py-3 font-medium text-[#101828] dark:text-white">
                             {{ $po->supplier?->nama ?? '—' }}
                         </td>
-                        <td class="px-4 py-3 text-center">
+                        <td class="px-4 py-3 text-center" data-status>
                             <x-status domain="po" :value="$po->status" />
                         </td>
                         <td class="px-4 py-3 text-center">

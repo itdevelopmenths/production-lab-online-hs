@@ -743,9 +743,10 @@
 
         let html = '';
         transaksiList.forEach(t => {
+            const alasan = String(t.alasan_tidak_valid || '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
             let statusBadge = t.is_valid
-                ? '<span class="px-2 py-0.5 rounded text-[10px] font-medium bg-card text-foreground border border-border">Valid</span>'
-                : `<span class="px-2 py-0.5 rounded text-[10px] font-medium bg-rose-50 text-rose-700 border border-rose-200" title="${t.alasan_tidak_valid || ''}">Dibatalkan</span>`;
+                ? @js(\App\Support\Status\StatusBadge::make('VALID', 'done'))
+                : `<span title="${alasan}">${@js(\App\Support\Status\StatusBadge::make('DIINVALIDASI', 'idle'))}</span>`;
 
             let actionBtn = '—';
             if (canInvalidateLt && t.is_valid) {

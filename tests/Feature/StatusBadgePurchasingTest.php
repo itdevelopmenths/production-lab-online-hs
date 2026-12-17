@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\Produk;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Support\Status\StatusBadge;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Js;
 use Tests\TestCase;
 
 class StatusBadgePurchasingTest extends TestCase
@@ -57,5 +60,66 @@ class StatusBadgePurchasingTest extends TestCase
             ->assertOk()
             ->assertSee('<span class="st st--idle">Batal</span>', false)
             ->assertSee('<span class="st st--idle">AP: Batal</span>', false);
+    }
+
+    public function test_baris_po_batal_di_laporan_tidak_meredupkan_badge(): void
+    {
+        $this->get(route('reports.purchasing'))
+            ->assertOk()
+            ->assertSee('<td class="px-4 py-3 text-center" data-status>', false)
+            ->assertSee('[&>td:not([data-status])]:opacity-60', false)
+            ->assertDontSee(' opacity-60 bg-gray-50', false);
+    }
+
+    public function test_setiap_overdue_di_detail_po_berblok_penuh(): void
+    {
+        $po = $this->buatPo('PO-BADGE-02', 'berjalan', ['tanggal_tempo' => now()->subDays(3)->toDateString()]);
+
+        $html = $this->get(route('purchasing.show', $po))->assertOk()->getContent();
+
+        preg_match_all('/<span class="([^"]*)">\s*(?:AP: )?Overdue\s*<\/span>/', $html, $cocok);
+        $this->assertGreaterThanOrEqual(2, count($cocok[1]));
+        foreach ($cocok[1] as $kelas) {
+            $this->assertStringContainsString('st--urgent', $kelas);
+        }
+    }
+
+    public function test_tabel_lead_time_memakai_badge_bersama(): void
+    {
+        $this->get(route('purchasing.index'))
+            ->assertOk()
+            ->assertSee(Js::from(StatusBadge::make('VALID', 'done'))->toHtml(), false)
+            ->assertSee(Js::from(StatusBadge::make('DIINVALIDASI', 'idle'))->toHtml(), false);
+    }
+
+    public function test_selisih_penerimaan_memakai_badge_bersama(): void
+    {
+        $po = $this->buatPo('PO-BADGE-03', 'dikirim_ke_gudang');
+        $po->items()->create([
+            'produk_id' => Produk::firstOrFail()->id,
+            'qty' => 100,
+            'harga_total' => 1000000,
+            'hpp_per_satuan' => 10000,
+        ]);
+
+        $this->get(route('purchasing.show', $po))
+            ->assertOk()
+            ->assertSee('<span class="st st--bad" x-text="\'Kurang: \'', false)
+            ->assertSee('<span class="st st--waiting" x-text="\'Lebih: +\'', false)
+            ->assertSee('<span class="st st--done">Sesuai</span>', false);
+    }
+
+    private function buatPo(string $no, string $status, array $tambahan = []): PurchaseOrder
+    {
+        return PurchaseOrder::create($tambahan + [
+            'no_po' => $no,
+            'supplier_id' => Supplier::active()->firstOrFail()->id,
+            'tanggal' => now()->toDateString(),
+            'skema_bayar' => 'tempo',
+            'grand_total' => 1000000,
+            'status' => $status,
+            'status_pembayaran' => $status === 'berjalan' ? 'overdue' : 'belum_lunas',
+            'created_by' => auth()->id(),
+        ]);
     }
 }

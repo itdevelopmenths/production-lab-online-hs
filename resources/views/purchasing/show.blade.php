@@ -779,7 +779,7 @@
                         <dd class="tabular-nums text-[13px] mt-1 {{ $isTempoOverdue ? 'text-destructive font-semibold' : 'text-foreground font-medium' }}">
                             {{ $po->tanggal_tempo ? $po->tanggal_tempo->format('d/m/Y') : ($po->eta ? $po->eta->format('d/m/Y') : '—') }}
                             @if($isTempoOverdue)
-                                <span class="ml-1 text-[11px] font-medium text-destructive bg-destructive/10 px-1.5 py-0.5 rounded border border-destructive/20">Overdue</span>
+                                <x-status domain="bayar" value="overdue" class="ml-1" />
                             @endif
                         </dd>
                     </div>
@@ -1083,13 +1083,13 @@
                                         <span class="text-muted-foreground">{{ $it->produk->satuan }}</span>
 
                                         <template x-if="getDiff({{ $i }}) < 0">
-                                            <span class="px-2 py-0.5 rounded text-[10px] tabular-nums font-medium bg-destructive/10 text-destructive border border-destructive/20" x-text="'Kurang: ' + getDiff({{ $i }})"></span>
+                                            <span class="st st--bad" x-text="'Kurang: ' + getDiff({{ $i }})"></span>
                                         </template>
                                         <template x-if="getDiff({{ $i }}) > 0">
-                                            <span class="px-2 py-0.5 rounded text-[10px] tabular-nums font-medium bg-card text-foreground border border-border" x-text="'Lebih: +' + getDiff({{ $i }})"></span>
+                                            <span class="st st--waiting" x-text="'Lebih: +' + getDiff({{ $i }})"></span>
                                         </template>
                                         <template x-if="getDiff({{ $i }}) === 0">
-                                            <span class="px-2 py-0.5 rounded text-[10px] tabular-nums font-medium bg-card text-foreground border border-border">✓ Sesuai</span>
+                                            <span class="st st--done">Sesuai</span>
                                         </template>
                                     </div>
                                 </div>
