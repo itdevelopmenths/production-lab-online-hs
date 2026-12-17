@@ -6,7 +6,9 @@ use App\Services\Qa\QaClock;
 use App\Services\SidebarCounterService;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Validation\UncompromisedVerifier;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -16,12 +18,17 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\NotPwnedVerifier;
 
 class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
         $this->app->singleton(QaClock::class);
+
+        // Cek password bocor (Password::uncompromised) menunggu 30 detik secara bawaan; cukup 5.
+        // Pakai extend: provider validasi bersifat deferred dan akan menimpa binding biasa.
+        $this->app->extend(UncompromisedVerifier::class, fn ($verifier, $app) => new NotPwnedVerifier($app[HttpFactory::class], 5));
     }
 
     public function boot(): void
@@ -32,6 +39,7 @@ class AppServiceProvider extends ServiceProvider
 
         $this->batasiPerIp('login', 20);
         $this->batasiPerIp('lupa-password', 5);
+        $this->batasiPerIp('reset-password', 5);
 
         // Dari APP_URL, bukan header Host, supaya link di email tidak bisa dibelokkan ke domain lain.
         ResetPassword::createUrlUsing(fn ($user, string $token) => rtrim(config('app.url'), '/')

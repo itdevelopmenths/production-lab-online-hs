@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\LupaPasswordController;
+use App\Http\Controllers\Auth\ResetPasswordController;
 use App\Http\Controllers\Auth\SessionSecurityController;
 use App\Http\Controllers\BatchController;
 use App\Http\Controllers\BomController;
@@ -42,7 +43,9 @@ Route::middleware('guest')->group(function () {
     Route::get('lupa-password', [LupaPasswordController::class, 'create'])->name('password.request');
     Route::post('lupa-password', [LupaPasswordController::class, 'store'])
         ->middleware('throttle:lupa-password')->name('password.email');
-    Route::get('reset-password/{token}', fn () => abort(404))->name('password.reset');
+    Route::get('reset-password/{token}', [ResetPasswordController::class, 'create'])->name('password.reset');
+    Route::post('reset-password', [ResetPasswordController::class, 'store'])
+        ->middleware('throttle:reset-password')->name('password.update');
 });
 
 // Session Lifecycle & Heartbeat
