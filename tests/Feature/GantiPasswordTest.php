@@ -164,4 +164,13 @@ class GantiPasswordTest extends TestCase
 
         $this->assertTrue(Hash::check(self::BARU, $user->fresh()->password));
     }
+
+    public function test_menu_user_punya_item_ganti_password(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->get(route('akun.password.edit'))
+            ->assertSee('href="'.route('akun.password.edit').'"', false)
+            ->assertSee('Ganti password');
+    }
 }

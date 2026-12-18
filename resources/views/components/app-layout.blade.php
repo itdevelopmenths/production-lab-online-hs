@@ -584,6 +584,11 @@
                         </a>
                         @endif
 
+                        <a href="{{ route('akun.password.edit') }}" class="hover:bg-gray-100 dark:hover:bg-gray-800 text-text-active flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition-colors">
+                            <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+                            <span>Ganti password</span>
+                        </a>
+
                         <form method="POST" action="{{ route('logout') }}" class="mt-1">
                             @csrf
                             <button type="submit" class="hover:bg-red-50 dark:hover:bg-red-500/10 text-red-600 dark:text-red-400 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium cursor-pointer transition-colors">
