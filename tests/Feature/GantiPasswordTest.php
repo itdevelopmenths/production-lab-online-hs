@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Notifications\PasswordDigantiNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
@@ -172,5 +173,35 @@ class GantiPasswordTest extends TestCase
         $this->actingAs($user)->get(route('akun.password.edit'))
             ->assertSee('href="'.route('akun.password.edit').'"', false)
             ->assertSee('Ganti password');
+    }
+
+    public function test_cookie_ingat_saya_perangkat_ini_diperbarui(): void
+    {
+        $user = User::factory()->create();
+        $nama = Auth::guard()->getRecallerName();
+
+        $cookie = $this->withCookie($nama, 'lama')->ganti($user)->getCookie($nama);
+
+        $this->assertNotNull($cookie, 'cookie ingat saya baru harus dikirim');
+        $this->assertStringStartsWith($user->id.'|'.$user->fresh()->remember_token.'|', $cookie->getValue());
+    }
+
+    public function test_tanpa_cookie_ingat_saya_tidak_dibuat_cookie_baru(): void
+    {
+        $user = User::factory()->create();
+
+        $this->ganti($user)->assertCookieMissing(Auth::guard()->getRecallerName());
+    }
+
+    public function test_dengan_driver_database_hanya_sesi_saat_ini_yang_tersisa(): void
+    {
+        Notification::fake();
+        config(['session.driver' => 'database']);
+        $user = User::factory()->create();
+        DB::table('sessions')->insert(['id' => 'perangkat-lain', 'user_id' => $user->id, 'payload' => '', 'last_activity' => time()]);
+
+        $this->ganti($user)->assertSessionHas('success');
+
+        $this->assertSame([session()->getId()], DB::table('sessions')->where('user_id', $user->id)->pluck('id')->all());
     }
 }

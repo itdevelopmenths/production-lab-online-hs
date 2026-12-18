@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Notifications\PasswordDigantiNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -45,8 +46,12 @@ class AkunPasswordController extends Controller
         $user->setRememberToken(Str::random(60));
         $user->save();
 
-        // Sesi saat ini tetap login; sesi di perangkat lain keluar (hanya untuk driver `database`).
-        $request->session()->regenerate();
+        // Sesi saat ini tetap login dan sesinya diganti id-nya. Token "ingat saya" sudah diganti, jadi bila
+        // perangkat ini memakainya, cookie barunya dikirim; perangkat lain kehilangan cookie lamanya.
+        $guard = Auth::guard();
+        $guard->login($user, $request->cookies->has($guard->getRecallerName()));
+
+        // Sesi di perangkat lain keluar (hanya untuk driver `database`).
         DB::table(config('session.table', 'sessions'))
             ->where('user_id', $user->id)
             ->where('id', '!=', $request->session()->getId())
