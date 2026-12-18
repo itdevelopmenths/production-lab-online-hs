@@ -11,7 +11,7 @@ class ResetPasswordNotification extends ResetPassword
     protected function buildMailMessage($url)
     {
         return (new MailMessage)
-            ->subject('Reset password Heaven Scent')
+            ->subject('Reset password Supply Chain Heaven Scent')
             ->view('emails.reset-password', [
                 'url' => $url,
                 'menit' => config('auth.passwords.users.expire'),

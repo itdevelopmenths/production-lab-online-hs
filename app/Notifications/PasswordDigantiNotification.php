@@ -18,7 +18,7 @@ class PasswordDigantiNotification extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('Password Anda telah diganti')
+            ->subject('Password Anda telah diganti — Supply Chain Heaven Scent')
             ->view('emails.password-diganti', ['nama' => $notifiable->name, 'cara' => $this->cara]);
     }
 }

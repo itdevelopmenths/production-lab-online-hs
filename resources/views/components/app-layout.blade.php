@@ -1,5 +1,5 @@
 @props([
-    'title' => 'Heaven Scent',
+    'title' => 'Supply Chain Heaven Scent',
     'subtitle' => null,
     'breadcrumbs' => [],
     'backUrl' => null,
@@ -22,7 +22,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#F9FAFB">
-    <title>{{ $title }} — Heaven Scent</title>
+    <title>{{ $title }} — Supply Chain Heaven Scent</title>
 
     <style>
         html, body {
@@ -133,11 +133,11 @@
                     <a href="{{ route('dashboard') }}" class="flex items-center gap-2.5 min-w-0"
                        :class="collapsed ? 'justify-center' : ''">
                         <span class="relative overflow-hidden size-9 rounded-[8px] flex items-center justify-center shrink-0 border border-white/25 bg-gradient-to-b from-[#2c2c2c] to-[#0a0a0a] shadow-[inset_0_1px_1px_rgba(255,255,255,0.2),0_2px_4px_rgba(0,0,0,0.12)]">
-                            <img src="{{ asset('Logo HS - black.png') }}" alt="Heaven Scent" class="size-5 object-contain brightness-0 invert" />
+                            <img src="{{ asset('Logo HS - black.png') }}" alt="Supply Chain Heaven Scent" class="size-5 object-contain brightness-0 invert" />
                         </span>
                         <div x-show="!collapsed" class="leading-tight min-w-0">
-                            <span class="block text-xs font-medium tracking-tight text-[#111111] dark:text-white truncate">HEAVEN SCENT</span>
-                            <span class="block text-[11px] font-medium text-text-muted truncate">Production Lab</span>
+                            <span class="block text-xs font-medium tracking-tight text-[#111111] dark:text-white truncate">SUPPLY CHAIN</span>
+                            <span class="block text-[11px] font-medium text-text-muted truncate">Heaven Scent</span>
                         </div>
                     </a>
 
@@ -729,7 +729,7 @@
 
             {{-- Footer --}}
             <footer class="py-2.5 px-4 sm:px-6 text-[11px] text-text-muted flex justify-between items-center border-t border-[#E8E8E8] dark:border-border bg-white dark:bg-[#0A0A0A]">
-                <span>&copy; {{ date('Y') }} Heaven Scent Lab Enterprise. All rights reserved.</span>
+                <span>&copy; {{ date('Y') }} Supply Chain Heaven Scent. All rights reserved.</span>
             </footer>
         </div>
     </div>

@@ -117,6 +117,6 @@
             </tr>
         </table>
 
-        <div class="kecil tengah" style="margin-top: 14px;">Dicetak pada {{ now()->format('d/m/Y H:i') }} WIB — Production Lab Online</div>
+        <div class="kecil tengah" style="margin-top: 14px;">Dicetak pada {{ now()->format('d/m/Y H:i') }} WIB — Supply Chain Heaven Scent</div>
     </div>
 @endsection

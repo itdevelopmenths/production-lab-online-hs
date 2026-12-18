@@ -9,7 +9,7 @@ class UserSeeder extends Seeder
 {
     public function run(): void
     {
-        // Satu user per role SC Online (PRD §2). Password default: "password".
+        // Satu user per role Supply Chain Heaven Scent (PRD §2). Password default: "password".
         $users = [
             ['Administrator', 'admin@heavenscent.id', 'manager', 'manajemen', 'global'],
             ['Andyka (Manager)', 'manager@heavenscent.id', 'manager', 'manajemen', 'global'],

@@ -13,7 +13,7 @@
     </script>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Masuk — Heaven Scent</title>
+    <title>Masuk — Supply Chain Heaven Scent</title>
     <link rel="icon" type="image/png" href="{{ asset('Logo HS - black.png') }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
@@ -46,11 +46,11 @@
         <div class="px-6 py-5 bg-white dark:bg-gray-900 border-b border-[#E8E8E8] dark:border-border flex items-center gap-4">
             <div class="relative size-[56px] rounded-[12px] bg-gradient-to-b from-[#292929] from-[17%] to-[#0a0a0a] border border-[#212121] shadow-[0_2px_6px_rgba(0,0,0,0.12),inset_0_1px_1px_0_rgba(255,255,255,0.15),inset_0_-1px_2px_0_rgba(255,255,255,0.35)] flex items-center justify-center shrink-0">
                 <div class="w-[42px] h-[24px] shrink-0 pointer-events-none">
-                    <img src="{{ asset('Logo HS - black.png') }}" alt="Heaven Scent" class="w-full h-full object-contain brightness-0 invert pointer-events-none select-none" />
+                    <img src="{{ asset('Logo HS - black.png') }}" alt="Supply Chain Heaven Scent" class="w-full h-full object-contain brightness-0 invert pointer-events-none select-none" />
                 </div>
             </div>
             <div class="min-w-0">
-                <h1 class="text-base font-semibold text-[#101828] dark:text-white tracking-tight leading-tight">Masuk ke Heaven Scent</h1>
+                <h1 class="text-base font-semibold text-[#101828] dark:text-white tracking-tight leading-tight">Masuk ke Supply Chain Heaven Scent</h1>
                 <p class="text-text-muted text-xs mt-1 leading-snug">Sistem Manajemen Laboratorium Produksi</p>
             </div>
         </div>
@@ -181,7 +181,7 @@
 
         {{-- Footer Form --}}
         <div class="px-6 py-3 bg-white dark:bg-gray-900 border-t border-[#E8E8E8] dark:border-border text-center text-[11px] text-text-muted">
-            <span>Heaven Scent Production System &copy; {{ date('Y') }}</span>
+            <span>Supply Chain Heaven Scent &copy; {{ date('Y') }}</span>
         </div>
     </div>
 
