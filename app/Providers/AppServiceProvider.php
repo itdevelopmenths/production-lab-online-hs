@@ -45,7 +45,8 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('ganti-password', fn (Request $request) => Limit::perMinute(5)
             ->by('user:'.($request->user()?->id ?? $request->ip()))
             ->response(fn (Request $request, array $headers) => back()
-                ->withErrors(['current_password' => "Terlalu banyak percobaan. Coba lagi dalam {$headers['Retry-After']} detik."])));
+                ->withErrors(['current_password' => "Terlalu banyak percobaan. Coba lagi dalam {$headers['Retry-After']} detik."])
+                ->withInput($request->only('_form'))));
 
         // Dari APP_URL, bukan header Host, supaya link di email tidak bisa dibelokkan ke domain lain.
         ResetPassword::createUrlUsing(fn ($user, string $token) => rtrim(config('app.url'), '/')

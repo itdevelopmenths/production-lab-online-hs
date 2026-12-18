@@ -161,11 +161,11 @@ class ResetPasswordTest extends TestCase
         $this->get('/reset-password/abc123?email[]=x')->assertOk();
     }
 
-    public function test_user_yang_sudah_login_diarahkan_ke_dashboard(): void
+    public function test_user_yang_sedang_login_tetap_bisa_membuka_link_reset(): void
     {
         $user = User::factory()->create();
 
-        $this->actingAs($user)->get('/reset-password/x')->assertRedirect('/');
+        $this->actingAs($user)->get('/reset-password/x')->assertOk();
     }
 
     public function test_permintaan_reset_keenam_per_ip_ditolak(): void

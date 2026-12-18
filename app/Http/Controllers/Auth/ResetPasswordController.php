@@ -9,6 +9,7 @@ use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password;
@@ -60,6 +61,13 @@ class ResetPasswordController extends Controller
 
         if ($status !== Password::PASSWORD_RESET) {
             return back()->withErrors(['email' => self::TIDAK_VALID])->withInput($request->only('email'));
+        }
+
+        // Bila link dibuka di browser yang masih login, perangkat ini ikut keluar seperti perangkat lain.
+        if (Auth::check()) {
+            Auth::guard()->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
         }
 
         return redirect()->route('login')->with('status', 'Password berhasil diganti. Silakan login dengan password baru.');

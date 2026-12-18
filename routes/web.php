@@ -40,14 +40,15 @@ if (app()->environment('local', 'testing')) {
 Route::middleware('guest')->group(function () {
     Route::get('login', [LoginController::class, 'showLoginForm'])->name('login');
     Route::post('login', [LoginController::class, 'login'])->middleware('throttle:login');
-
-    Route::get('lupa-password', [LupaPasswordController::class, 'create'])->name('password.request');
-    Route::post('lupa-password', [LupaPasswordController::class, 'store'])
-        ->middleware('throttle:lupa-password')->name('password.email');
-    Route::get('reset-password/{token}', [ResetPasswordController::class, 'create'])->name('password.reset');
-    Route::post('reset-password', [ResetPasswordController::class, 'store'])
-        ->middleware('throttle:reset-password')->name('password.update');
 });
+
+// Lupa password: tanpa middleware guest, karena user yang sedang login juga bisa lupa password lamanya (dari halaman Ganti Password).
+Route::get('lupa-password', [LupaPasswordController::class, 'create'])->name('password.request');
+Route::post('lupa-password', [LupaPasswordController::class, 'store'])
+    ->middleware('throttle:lupa-password')->name('password.email');
+Route::get('reset-password/{token}', [ResetPasswordController::class, 'create'])->name('password.reset');
+Route::post('reset-password', [ResetPasswordController::class, 'store'])
+    ->middleware('throttle:reset-password')->name('password.update');
 
 // Session Lifecycle & Heartbeat
 Route::get('session/ping', [SessionSecurityController::class, 'ping'])->name('session.ping');
@@ -55,7 +56,6 @@ Route::get('session/ping', [SessionSecurityController::class, 'ping'])->name('se
 Route::middleware('auth')->group(function () {
     Route::post('logout', [LoginController::class, 'logout'])->name('logout');
 
-    Route::get('akun/password', [AkunPasswordController::class, 'edit'])->name('akun.password.edit');
     Route::put('akun/password', [AkunPasswordController::class, 'update'])
         ->middleware('throttle:ganti-password')->name('akun.password.update');
 

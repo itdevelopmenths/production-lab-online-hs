@@ -1,4 +1,7 @@
-<x-auth-card title="Lupa password" subtitle="Kami kirim link untuk membuat password baru ke email Anda">
+<x-auth-card title="Lupa password"
+             subtitle="Kami kirim link untuk membuat password baru ke email Anda"
+             :kembali-url="$kembaliUrl"
+>
     <form method="POST" action="{{ route('password.email') }}" class="space-y-3">
         @csrf
 
@@ -9,9 +12,9 @@
             <input id="email"
                    type="email"
                    name="email"
-                   value="{{ is_string(old('email')) ? old('email') : '' }}"
+                   value="{{ is_string(old('email')) ? old('email') : ($emailAwal ?? '') }}"
                    required
-                   autofocus
+                   @unless($emailAwal ?? false) autofocus @endunless
                    autocomplete="email"
                    placeholder="nama@heavenscent.id"
                    class="w-full bg-transparent border-0 p-0 text-[14px] font-medium text-text-active placeholder:text-text-placeholder focus:outline-none focus:ring-0" />

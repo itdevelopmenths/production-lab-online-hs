@@ -15,9 +15,34 @@ use function Illuminate\Support\defer;
 
 class LupaPasswordController extends Controller
 {
-    public function create(): View
+    public function create(Request $request): View
     {
-        return view('auth.lupa-password');
+        $user = $request->user();
+
+        if ($user) {
+            // Halaman ini juga dibuka dari modal Ganti Password. Halaman asalnya diingat di sesi, karena setelah
+            // kirim email "halaman sebelumnya" adalah halaman ini sendiri.
+            $asal = url()->previous();
+            if ($this->halamanAsalValid($asal, $request)) {
+                $request->session()->put('lupa_kembali', $asal);
+            }
+        }
+
+        return view('auth.lupa-password', [
+            'kembaliUrl' => $user ? $request->session()->get('lupa_kembali', route('dashboard')) : route('login'),
+            'emailAwal' => $user?->email,
+        ]);
+    }
+
+    /** Hanya halaman di aplikasi ini, dan bukan halaman lupa/reset password itu sendiri. */
+    private function halamanAsalValid(string $url, Request $request): bool
+    {
+        $bagian = parse_url($url);
+        if (($bagian['host'] ?? null) !== $request->getHost()) {
+            return false;
+        }
+
+        return ! Str::startsWith(ltrim($bagian['path'] ?? '', '/'), ['lupa-password', 'reset-password']);
     }
 
     /** Jawabannya selalu sama, supaya orang luar tidak bisa menebak email mana yang terdaftar. */

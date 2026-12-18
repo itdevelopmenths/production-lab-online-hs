@@ -10,18 +10,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
-use Illuminate\View\View;
 
 // Bukan defer() global: ekstensi Swoole, bila terpasang, punya fungsi bernama sama yang menimpa helper Laravel.
 use function Illuminate\Support\defer;
 
 class AkunPasswordController extends Controller
 {
-    public function edit(): View
-    {
-        return view('akun.password');
-    }
-
+    /** Form-nya modal di layout, jadi pesan sukses dan error kembali ke halaman asal. */
     public function update(Request $request): RedirectResponse
     {
         $request->validate([
@@ -67,6 +62,6 @@ class AkunPasswordController extends Controller
             }
         });
 
-        return redirect()->route('akun.password.edit')->with('success', 'Password berhasil diganti.');
+        return back()->with('success', 'Password berhasil diganti.');
     }
 }

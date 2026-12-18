@@ -822,7 +822,7 @@ Untuk menjaga ketertiban stok dan keuangan, sistem menerapkan 7 aturan pengendal
 2. Link di email berlaku **30 menit** dan hanya bisa dipakai sekali. Permintaan baru membatalkan link lama. Satu akun hanya bisa minta satu link per 60 detik.
 3. Password baru minimal 8 karakter dan tidak boleh password yang pernah bocor di internet.
 4. Setelah password diganti, semua sesi login akun itu keluar dan pemiliknya mendapat email pemberitahuan.
-5. User yang sedang login mengganti password lewat menu user di pojok bawah sidebar, pilihan **Ganti password**. Password lama wajib diisi. Setelah berhasil, sesi di perangkat lain keluar (sesi yang dipakai tetap login) dan user mendapat email pemberitahuan.
+5. User yang sedang login mengganti password lewat menu user di pojok bawah sidebar, pilihan **Ganti password**, yang membuka modal di halaman yang sedang dipakai. Password lama wajib diisi. Bila lupa password lama, tautan "Lupa password lama?" di modal membuka halaman lupa password; tombol Kembali di sana membawa user ke halaman asalnya. Setelah berhasil, sesi di perangkat lain keluar (sesi yang dipakai tetap login) dan user mendapat email pemberitahuan.
 
 | Halaman | Batas |
 | :--- | :--- |

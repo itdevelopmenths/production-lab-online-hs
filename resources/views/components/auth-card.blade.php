@@ -1,4 +1,9 @@
-@props(['title', 'subtitle'])
+@props(['title', 'subtitle', 'kembaliUrl' => null, 'kembaliLabel' => null])
+@php
+    // Tamu kembali ke login; user yang sedang login (mis. dari modal Ganti Password) kembali ke aplikasi.
+    $kembaliUrl ??= auth()->check() ? route('dashboard') : route('login');
+    $kembaliLabel ??= auth()->check() ? 'Kembali' : 'Kembali ke halaman masuk';
+@endphp
 <!DOCTYPE html>
 <html lang="id" class="h-full">
 <head>
@@ -75,7 +80,7 @@
             {{ $slot }}
 
             <p class="text-center text-xs">
-                <a href="{{ route('login') }}" class="font-medium text-text-active underline underline-offset-2">Kembali ke halaman masuk</a>
+                <a href="{{ $kembaliUrl }}" class="font-medium text-text-active underline underline-offset-2">{{ $kembaliLabel }}</a>
             </p>
         </div>
 
