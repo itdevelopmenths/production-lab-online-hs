@@ -113,6 +113,13 @@ Sebelum dipakai:
   `trustProxies` di `bootstrap/app.php`. Tanpa itu, batas percobaan per IP dipakai
   bersama oleh semua orang.
 
+Setelah deploy, cek bahwa IP klien terbaca benar. Buka halaman login dari luar (termasuk dari
+jaringan IPv6 bila ada), lalu lihat kolom `ip_address` di tabel `sessions` atau baris
+`Permintaan reset password` di `storage/logs/laravel.log`. Harus muncul IP publik. Jika yang
+muncul `172.x.0.1`, koneksi lewat `docker-proxy` dan `X-Forwarded-For` bisa dipalsukan klien
+(batas percobaan bisa dilewati). Perbaiki dengan mempersempit `at:` di `trustProxies`
+(`bootstrap/app.php`) hanya ke alamat container nginx-proxy.
+
 Token reset ada di URL, sehingga bisa tercatat di access log nginx. Link berlaku
 30 menit dan hanya sekali pakai.
 
