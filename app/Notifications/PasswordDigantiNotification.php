@@ -5,9 +5,11 @@ namespace App\Notifications;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-/** Pemberitahuan ke pemilik akun setelah password diganti lewat link reset. */
+/** Pemberitahuan ke pemilik akun setelah password diganti. `$cara` masuk ke kalimat email. */
 class PasswordDigantiNotification extends Notification
 {
+    public function __construct(public readonly string $cara = 'lewat link reset') {}
+
     public function via(object $notifiable): array
     {
         return ['mail'];
@@ -17,6 +19,6 @@ class PasswordDigantiNotification extends Notification
     {
         return (new MailMessage)
             ->subject('Password Anda telah diganti')
-            ->view('emails.password-diganti', ['nama' => $notifiable->name]);
+            ->view('emails.password-diganti', ['nama' => $notifiable->name, 'cara' => $this->cara]);
     }
 }
