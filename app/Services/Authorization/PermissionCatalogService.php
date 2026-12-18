@@ -247,7 +247,7 @@ class PermissionCatalogService
                     'actions' => [
                         'report.view' => 'Lihat Ringkasan & Laporan',
                         'report.otif' => 'Lihat Performa Supplier (OTIF)',
-                        'audit.view' => 'Lihat Riwayat Audit Seluruh Modul (PO, Produksi, Request, Transfer)',
+                        'audit.view' => 'Lihat Riwayat Audit Seluruh Modul (PO, Produksi, Request, Transfer, Master Data & Lokasi Rak)',
                         'purchasing.audit' => 'Lihat Riwayat Audit Purchasing (PO)',
                         'batch.audit' => 'Lihat Riwayat Audit Batch Produksi',
                         'rt.audit' => 'Lihat Riwayat Audit Request & Transfer',

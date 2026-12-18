@@ -74,6 +74,10 @@ Route::middleware('auth')->group(function () {
     Route::get('produk/select-data', [ProdukController::class, 'selectData'])->name('produk.select-data');
     Route::get('varian/by-kategori/{kategoriId}', [VarianController::class, 'byKategori'])->name('varian.by-kategori');
     Route::get('operational-audit/data', [\App\Http\Controllers\OperationalAuditController::class, 'data'])->name('operational-audit.data');
+    Route::middleware('can:audit.view')->prefix('audit-master-data')->name('master-data-audit.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\MasterDataAuditController::class, 'index'])->name('index');
+        Route::get('data', [\App\Http\Controllers\MasterDataAuditController::class, 'data'])->name('data');
+    });
 
     // ===== Master Data =====
     // produk.view lolos jika user punya izin salah satu menu (Bahan & Kemasan / Produk Jadi);

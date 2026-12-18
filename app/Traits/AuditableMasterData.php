@@ -2,6 +2,7 @@
 
 namespace App\Traits;
 
+use App\Models\Bom;
 use App\Models\MasterDataAudit;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Facades\Auth;
@@ -13,8 +14,7 @@ trait AuditableMasterData
     {
         static::created(function ($model) {
             $user = Auth::user();
-            $newValues = $model->attributesToArray();
-            unset($newValues['created_at'], $newValues['updated_at']);
+            $newValues = $model->sanitizeAuditValues($model->attributesToArray());
 
             MasterDataAudit::create([
                 'auditable_type' => get_class($model),
@@ -32,8 +32,7 @@ trait AuditableMasterData
         });
 
         static::updated(function ($model) {
-            $changes = $model->getChanges();
-            unset($changes['updated_at']);
+            $changes = $model->sanitizeAuditValues($model->getChanges());
 
             if (empty($changes)) {
                 return;
@@ -74,8 +73,7 @@ trait AuditableMasterData
 
         static::deleted(function ($model) {
             $user = Auth::user();
-            $oldValues = $model->attributesToArray();
-            unset($oldValues['created_at'], $oldValues['updated_at']);
+            $oldValues = $model->sanitizeAuditValues($model->attributesToArray());
 
             MasterDataAudit::create([
                 'auditable_type' => get_class($model),
@@ -91,6 +89,20 @@ trait AuditableMasterData
                 'user_agent' => Request::userAgent(),
             ]);
         });
+    }
+
+    /**
+     * Buang kolom waktu dan kolom yang tidak boleh masuk log (mis. password).
+     * Model mengisinya lewat properti `$auditExclude`.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    public function sanitizeAuditValues(array $values): array
+    {
+        $buang = array_merge(['created_at', 'updated_at'], $this->auditExclude ?? []);
+
+        return array_diff_key($values, array_flip($buang));
     }
 
     public function audits(): MorphMany
@@ -112,12 +124,17 @@ trait AuditableMasterData
             return (string) $this->kode;
         }
 
-        if ($this instanceof \App\Models\Bom) {
+        if (isset($this->name)) {
+            return (string) $this->name;
+        }
+
+        if ($this instanceof Bom) {
             $produk = $this->produkJadi?->nama ?? "Produk #{$this->produk_jadi_id}";
             $bahan = $this->bahan?->nama ?? "Bahan #{$this->bahan_id}";
+
             return "BOM {$produk} &rarr; {$bahan}";
         }
 
-        return class_basename($this) . " #{$this->getKey()}";
+        return class_basename($this)." #{$this->getKey()}";
     }
 }

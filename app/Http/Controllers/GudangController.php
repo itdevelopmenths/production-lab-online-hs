@@ -138,7 +138,8 @@ class GudangController extends Controller
 
         DB::transaction(function () use ($gudang) {
             // Master lokasi tanpa riwayat boleh ikut terhapus bersama gudangnya.
-            LokasiRak::where('gudang_id', $gudang->id)->delete();
+            // Per model, bukan massal, supaya tiap lokasi tercatat di audit master data.
+            LokasiRak::where('gudang_id', $gudang->id)->get()->each->delete();
             $gudang->delete();
         });
 

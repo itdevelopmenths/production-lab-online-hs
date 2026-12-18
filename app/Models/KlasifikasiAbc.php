@@ -2,13 +2,14 @@
 
 namespace App\Models;
 
+use App\Traits\AuditableMasterData;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class KlasifikasiAbc extends Model
 {
-    use HasFactory;
+    use AuditableMasterData, HasFactory;
 
     protected $table = 'klasifikasi_abc';
 

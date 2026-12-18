@@ -3,18 +3,22 @@
 namespace App\Models;
 
 use App\Notifications\ResetPasswordNotification;
+use App\Traits\AuditableMasterData;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable, HasRoles;
+    use AuditableMasterData, HasFactory, HasRoles, Notifiable;
+
+    /** Kredensial tidak boleh masuk log audit. */
+    protected array $auditExclude = ['password', 'remember_token'];
 
     protected $fillable = [
         'name',
@@ -64,6 +68,7 @@ class User extends Authenticatable
     public function roleDisplayName(): ?string
     {
         $role = $this->roles->first();
+
         return $role?->display_name ?: $this->roleName();
     }
 
@@ -87,11 +92,12 @@ class User extends Authenticatable
             return $this->divisiRelation->nama;
         }
 
-        if (!empty($this->divisi)) {
+        if (! empty($this->divisi)) {
             $divisiModel = Divisi::where('kode', $this->divisi)->first();
             if ($divisiModel) {
                 return $divisiModel->nama;
             }
+
             return self::DIVISI_LIST[$this->divisi] ?? ucwords(str_replace(['_', '-'], ' ', $this->divisi));
         }
 
