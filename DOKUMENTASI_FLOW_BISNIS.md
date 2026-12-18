@@ -816,6 +816,19 @@ Untuk menjaga ketertiban stok dan keuangan, sistem menerapkan 7 aturan pengendal
 | **6** | **Pemisahan Petugas Pengirim & Penerima** | Petugas yang mengirim barang pada dokumen **Transfer** **dilarang mengonfirmasi penerimaan** atas kiriman tersebut di gudang tujuan (kecuali Manager). |
 | **7** | **Pencegahan Stok Minus** | Gudang menolak pengeluaran stok apabila jumlah fisik yang diminta melebihi saldo yang tersedia di gudang saat itu. |
 
+### Lupa Password & Batas Percobaan Login
+
+1. Di halaman masuk, pilih **Lupa password?** lalu isi email. Jawabannya selalu "Jika email terdaftar, link reset sudah dikirim.", baik email terdaftar maupun tidak.
+2. Link di email berlaku **30 menit** dan hanya bisa dipakai sekali. Permintaan baru membatalkan link lama. Satu akun hanya bisa minta satu link per 60 detik.
+3. Password baru minimal 8 karakter dan tidak boleh password yang pernah bocor di internet.
+4. Setelah password diganti, semua sesi login akun itu keluar dan pemiliknya mendapat email pemberitahuan.
+
+| Halaman | Batas |
+| :--- | :--- |
+| Masuk | 5 kali gagal per email per IP dalam 1 menit, dan 20 percobaan per IP per menit |
+| Lupa password | 5 permintaan per IP per menit |
+| Buat password baru | 5 percobaan per IP per menit |
+
 ---
 
 ## 7. Matriks Hak Akses & Kewenangan per Peran
