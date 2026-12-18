@@ -11,6 +11,7 @@ use App\Http\Controllers\DivisiController;
 use App\Http\Controllers\GudangController;
 use App\Http\Controllers\GudangLokasiController;
 use App\Http\Controllers\HppProdukJadiController;
+use App\Http\Controllers\AkunPasswordController;
 use App\Http\Controllers\AnalisaController;
 use App\Http\Controllers\KategoriController;
 use App\Http\Controllers\LokasiRakController;
@@ -53,6 +54,10 @@ Route::get('session/ping', [SessionSecurityController::class, 'ping'])->name('se
 
 Route::middleware('auth')->group(function () {
     Route::post('logout', [LoginController::class, 'logout'])->name('logout');
+
+    Route::get('akun/password', [AkunPasswordController::class, 'edit'])->name('akun.password.edit');
+    Route::put('akun/password', [AkunPasswordController::class, 'update'])
+        ->middleware('throttle:ganti-password')->name('akun.password.update');
 
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
 

@@ -41,6 +41,12 @@ class AppServiceProvider extends ServiceProvider
         $this->batasiPerIp('lupa-password', 5);
         $this->batasiPerIp('reset-password', 5);
 
+        // Ganti password: batas per user (bukan IP), supaya password lama tidak bisa ditebak dari akun yang sedang dipakai.
+        RateLimiter::for('ganti-password', fn (Request $request) => Limit::perMinute(5)
+            ->by('user:'.($request->user()?->id ?? $request->ip()))
+            ->response(fn (Request $request, array $headers) => back()
+                ->withErrors(['current_password' => "Terlalu banyak percobaan. Coba lagi dalam {$headers['Retry-After']} detik."])));
+
         // Dari APP_URL, bukan header Host, supaya link di email tidak bisa dibelokkan ke domain lain.
         ResetPassword::createUrlUsing(fn ($user, string $token) => rtrim(config('app.url'), '/')
             .route('password.reset', ['token' => $token, 'email' => $user->getEmailForPasswordReset()], false));

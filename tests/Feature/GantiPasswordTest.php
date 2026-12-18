@@ -1,0 +1,167 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Notifications\PasswordDigantiNotification;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
+use Tests\TestCase;
+
+class GantiPasswordTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const BARU = 'kebun-melati-pagi-17';
+
+    /** Jawaban palsu layanan cek kebocoran; test yang butuh jawaban lain mengubah dua properti ini. */
+    private string $jawabanBocor = '';
+
+    private int $statusBocor = 200;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutVite();
+        $this->withoutDefer();
+        Http::fake(['api.pwnedpasswords.com/*' => fn () => Http::response($this->jawabanBocor, $this->statusBocor)]);
+    }
+
+    private function ganti(User $user, array $data = [])
+    {
+        return $this->actingAs($user)->put('/akun/password', $data + [
+            'current_password' => 'password',
+            'password' => self::BARU,
+            'password_confirmation' => self::BARU,
+        ]);
+    }
+
+    public function test_berhasil_ganti_password_dan_membatalkan_sesi_lain(): void
+    {
+        Notification::fake();
+        $user = User::factory()->create(['remember_token' => 'token-lama']);
+        DB::table('sessions')->insert(['id' => 'perangkat-lain', 'user_id' => $user->id, 'payload' => '', 'last_activity' => time()]);
+
+        $this->ganti($user)
+            ->assertRedirect(route('akun.password.edit'))
+            ->assertSessionHas('success', 'Password berhasil diganti.');
+
+        $this->assertTrue(Hash::check(self::BARU, $user->fresh()->password));
+        $this->assertNotSame('token-lama', $user->fresh()->remember_token);
+        $this->assertDatabaseMissing('sessions', ['id' => 'perangkat-lain']);
+        $this->assertAuthenticatedAs($user);
+        $this->get(route('akun.password.edit'))->assertOk();
+        Notification::assertSentTo($user, PasswordDigantiNotification::class, function ($n) use ($user) {
+            return str_contains((string) $n->toMail($user)->render(), 'lewat halaman ganti password');
+        });
+    }
+
+    public function test_password_baru_sama_dengan_lama_ditolak(): void
+    {
+        $user = User::factory()->create();
+
+        $this->ganti($user, ['password' => 'password', 'password_confirmation' => 'password'])
+            ->assertSessionHasErrors(['password' => 'Password baru harus berbeda dari password lama.']);
+    }
+
+    public function test_dua_user_dari_ip_sama_tidak_berbagi_batas(): void
+    {
+        [$a, $b] = User::factory()->count(2)->create();
+        for ($i = 0; $i < 5; $i++) {
+            $this->ganti($a, ['current_password' => 'salah']);
+        }
+
+        $this->ganti($a)->assertSessionHasErrors('current_password');
+        $this->assertStringStartsWith('Terlalu banyak percobaan.', session('errors')->first('current_password'));
+
+        $this->ganti($b)->assertSessionHasNoErrors();
+    }
+
+    public function test_tamu_diarahkan_ke_login(): void
+    {
+        $this->get('/akun/password')->assertRedirect(route('login'));
+        $this->put('/akun/password', [])->assertRedirect(route('login'));
+    }
+
+    public function test_semua_peran_bisa_membuka_halaman(): void
+    {
+        $this->seed();
+
+        foreach (['manager', 'purchasing', 'gudang', 'operasional', 'fulfillment'] as $peran) {
+            $user = User::where('email', "{$peran}@heavenscent.id")->firstOrFail();
+            $this->actingAs($user)->get('/akun/password')->assertOk();
+        }
+    }
+
+    public function test_halaman_memakai_atribut_password_manager(): void
+    {
+        $this->actingAs(User::factory()->create())->get('/akun/password')
+            ->assertSee('autocomplete="current-password"', false)
+            ->assertSee('autocomplete="new-password"', false);
+    }
+
+    public function test_password_lama_salah_ditolak(): void
+    {
+        $user = User::factory()->create();
+
+        $this->ganti($user, ['current_password' => 'salah'])
+            ->assertSessionHasErrors(['current_password' => 'Password lama salah.']);
+
+        $this->assertTrue(Hash::check('password', $user->fresh()->password));
+    }
+
+    public function test_password_lama_kosong_ditolak(): void
+    {
+        $this->ganti(User::factory()->create(), ['current_password' => ''])
+            ->assertSessionHasErrors(['current_password' => 'Password lama wajib diisi.']);
+    }
+
+    public function test_password_pendek_dan_konfirmasi_beda_ditolak(): void
+    {
+        $user = User::factory()->create();
+
+        $this->ganti($user, ['password' => 'tujuh77', 'password_confirmation' => 'tujuh77'])
+            ->assertSessionHasErrors(['password' => 'Password minimal 8 karakter.']);
+        $this->ganti($user, ['password_confirmation' => 'beda-sama-sekali'])
+            ->assertSessionHasErrors(['password' => 'Konfirmasi password tidak sama.']);
+    }
+
+    public function test_password_yang_pernah_bocor_ditolak(): void
+    {
+        $this->jawabanBocor = substr(strtoupper(sha1('password123')), 5).':9999';
+        $user = User::factory()->create();
+
+        $this->ganti($user, ['password' => 'password123', 'password_confirmation' => 'password123'])
+            ->assertSessionHasErrors(['password' => 'Password ini pernah bocor. Gunakan password lain.']);
+
+        $this->assertTrue(Hash::check('password', $user->fresh()->password));
+    }
+
+    public function test_layanan_cek_kebocoran_mati_tidak_menghalangi(): void
+    {
+        $this->statusBocor = 500;
+        $user = User::factory()->create();
+
+        $this->ganti($user)->assertSessionHas('success');
+
+        $this->assertTrue(Hash::check(self::BARU, $user->fresh()->password));
+    }
+
+    public function test_smtp_mati_tetap_berhasil(): void
+    {
+        $user = User::factory()->create();
+        Event::listen(MessageSending::class, fn () => throw new \RuntimeException('smtp mati'));
+
+        $this->ganti($user)
+            ->assertRedirect(route('akun.password.edit'))
+            ->assertSessionHas('success');
+
+        $this->assertTrue(Hash::check(self::BARU, $user->fresh()->password));
+    }
+}
